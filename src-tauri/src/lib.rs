@@ -203,6 +203,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::git::git_file_info,
             commands::system::path_fs_type,
             commands::system::path_space,
+            commands::locale::system_locale,
             commands::places::desktop_places,
             commands::system::net_rate,
             diagnostics::bug_report_info,

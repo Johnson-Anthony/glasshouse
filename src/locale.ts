@@ -1,0 +1,321 @@
+// Everything that follows the system's locale: the order names sort in, and
+// how sizes, dates, times and counts read. All of it comes from `Intl`;
+// there's no string table, and the app's own words stay English.
+//
+// Which locale: the backend's `system_locale` (the regional format on
+// Windows; LC_TIME, LC_NUMERIC and LC_COLLATE on Linux), which main.tsx asks
+// for before the first render and hands to `setLocales`. The webview's own
+// default is its display language, which is often English where the formats
+// are another country's. Until a locale is known, and when the system has
+// none ("C"), dates are ISO and the rest is Intl's default.
+// See docs/decisions/2026-11-23-locale-and-names-formats.md.
+
+/** BCP 47 tags per kind of format. `undefined`: Intl's default. For
+ *  `time`, `null`: no locale, so dates are ISO. */
+export interface Locales {
+  time?: string | null;
+  numeric?: string | null;
+  collate?: string | null;
+}
+
+/** The date setting: the system's format, or ISO whatever the system says. */
+export type DateStyle = "system" | "iso";
+
+/** `tag` if Intl takes it; undefined (Intl's default) otherwise. */
+function usable(tag: string | null | undefined): string | undefined {
+  if (!tag) return undefined;
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf([tag]).length > 0 ? tag : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// ─── The order names sort in ───────────────────────────────────────────────
+
+export interface NameOrder {
+  /** A sort key for `name`: two names that both have one compare as their
+   *  keys do, with `<`. Null when the name needs the collator itself. */
+  key(name: string): string | null;
+  /** The names' order by letters and numbers alone: 0 for "a.txt" and
+   *  "A.TXT", and for "a1" and "a01". Pass each name's `key`. */
+  primary(a: string, ka: string | null, b: string, kb: string | null): number;
+  /** The order names are shown in: `primary`, then a fixed order for the
+   *  names it calls equal. 0 only for the same string. */
+  compareKeyed(a: string, ka: string | null, b: string, kb: string | null): number;
+  compare(a: string, b: string): number;
+  /** Plain ASCII names sort by key under this locale. */
+  readonly fast: boolean;
+}
+
+/** The longest run of digits a key holds. */
+const MAX_DIGITS = 60;
+
+/** Each printable ASCII character's place in the collator's order (equal
+ *  characters share one; 0 for the rest), or null when names can't be
+ *  compared character by character under this locale: it ignores some
+ *  character, or sorts a pair of letters as one ("ch" in Czech, "aa" in
+ *  Danish). */
+function asciiRanks(primary: Intl.Collator): Uint8Array | null {
+  const chars: string[] = [];
+  for (let c = 0x20; c < 0x7f; c++) chars.push(String.fromCharCode(c));
+  if (chars.some(c => primary.compare(c, "") === 0)) return null;
+  chars.sort((a, b) => primary.compare(a, b));
+  const rank = new Uint8Array(128);
+  let r = 1;
+  for (let i = 0; i < chars.length; i++) {
+    if (i > 0 && primary.compare(chars[i - 1], chars[i]) !== 0) r++;
+    rank[chars[i].charCodeAt(0)] = r;
+  }
+  for (let d = 1; d <= 9; d++) if (rank[0x30 + d] !== rank[0x30] + d) return null;
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  for (const x of letters) {
+    for (const y of letters) {
+      for (const anchor of "az") {
+        const want = Math.sign(rank[y.charCodeAt(0)] - rank[anchor.charCodeAt(0)]);
+        if (Math.sign(primary.compare(x + y, x + anchor)) !== want) return null;
+      }
+    }
+  }
+  return rank;
+}
+
+/** The order for `locale` (Intl's default without one): natural ("2"
+ *  before "10"), ignoring case and accents until names are otherwise equal.
+ *
+ *  `Intl.Collator.compare` costs about three times a string `<`, and a
+ *  100k-row sort calls it 1.7M times. So a name of plain ASCII gets a key
+ *  that sorts as the collator would sort the name: each character's place
+ *  in the collator's own order, and each number as its length then its
+ *  digits. Names with anything else, and every name under a locale where
+ *  that isn't sound, go to the collator. */
+export function nameOrder(locale?: string): NameOrder {
+  const primary = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+  const exact = new Intl.Collator(locale, { numeric: true, sensitivity: "variant" });
+  const rank = asciiRanks(primary);
+  const digits = rank ? rank[0x30] : 0;
+  const buf: number[] = [];
+
+  const key = (name: string): string | null => {
+    if (!rank) return null;
+    const n = name.length;
+    buf.length = 0;
+    for (let i = 0; i < n; i++) {
+      const c = name.charCodeAt(i);
+      if (c >= 0x30 && c <= 0x39) {
+        // A number: leading zeros don't count, and a longer one is bigger.
+        let from = i;
+        while (from < n && name.charCodeAt(from) === 0x30) from++;
+        let to = from;
+        while (to < n && name.charCodeAt(to) >= 0x30 && name.charCodeAt(to) <= 0x39) to++;
+        if (to - from > MAX_DIGITS) return null;
+        buf.push(digits, 1 + to - from);
+        for (let d = from; d < to; d++) buf.push(name.charCodeAt(d));
+        i = to - 1;
+        continue;
+      }
+      const r = c < 128 ? rank[c] : 0;
+      if (r === 0) return null;
+      buf.push(r);
+    }
+    return String.fromCharCode.apply(null, buf);
+  };
+
+  const prim = (a: string, ka: string | null, b: string, kb: string | null): number =>
+    ka !== null && kb !== null ? (ka < kb ? -1 : ka > kb ? 1 : 0) : primary.compare(a, b);
+  const tie = (a: string, b: string): number =>
+    a === b ? 0 : exact.compare(a, b) || (a < b ? -1 : 1);
+  const compareKeyed = (a: string, ka: string | null, b: string, kb: string | null): number =>
+    prim(a, ka, b, kb) || tie(a, b);
+
+  return {
+    key,
+    primary: prim,
+    compareKeyed,
+    compare: (a, b) => primary.compare(a, b) || tie(a, b),
+    fast: rank !== null,
+  };
+}
+
+// ─── Sizes, dates and counts ───────────────────────────────────────────────
+
+const SIZE_UNITS = ["kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const isoMinute = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/** How many digit-wide columns `text` takes: two for a CJK character, none
+ *  for a mark that draws nothing. */
+function columns(text: string): number {
+  let n = 0;
+  for (const ch of text) {
+    if (/[\p{Mn}\p{Cf}]/u.test(ch)) continue;
+    n += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/.test(ch) ? 2 : 1;
+  }
+  return n;
+}
+
+export interface Formats {
+  size(bytes: number): string;
+  count(n: number): string;
+  date(ms: number | null | undefined, style: DateStyle): string;
+  dateLong(ms: number | null | undefined, style: DateStyle): string;
+  day(ms: number, style: DateStyle): string;
+  time(d: Date, style: DateStyle): string;
+  dateColumn(style: DateStyle): string;
+  sizeColumn(): string;
+}
+
+/** The formatters for `locales`. Tests make their own; the app uses the
+ *  shared ones below. */
+export function makeFormats(locales: Locales = {}): Formats {
+  const numeric = usable(locales.numeric);
+  // null: no locale, so ISO. A tag Intl won't take falls back to its default.
+  const time = locales.time === null ? null : usable(locales.time);
+
+  const number = new Intl.NumberFormat(numeric);
+  const bytesFmt = new Intl.NumberFormat(numeric, { style: "unit", unit: "byte", unitDisplay: "long" });
+  const unitFmts = new Map<string, Intl.NumberFormat>();
+  const unitFmt = (unit: string, fraction: number): Intl.NumberFormat => {
+    const id = unit + fraction;
+    let f = unitFmts.get(id);
+    if (!f) {
+      f = new Intl.NumberFormat(numeric, {
+        style: "unit", unit, unitDisplay: "short",
+        minimumFractionDigits: fraction, maximumFractionDigits: fraction,
+      });
+      unitFmts.set(id, f);
+    }
+    return f;
+  };
+
+  // Binary multiples, as Explorer and `ls -h` count, under the locale's own
+  // unit names ("kB", "ko"). One decimal below 100, none from there up:
+  // "5.2 kB", "52.0 kB", "520 kB".
+  const size = (bytes: number): string => {
+    if (!Number.isFinite(bytes) || bytes < 0) return "—";
+    if (bytes < 1024) return bytesFmt.format(bytes);
+    let v = bytes / 1024;
+    let u = 0;
+    // Round before choosing the unit, so 1023.9 kB reads "1.0 MB".
+    while (u < SIZE_UNITS.length - 1 && Math.round(v) >= 1024) { v /= 1024; u++; }
+    return unitFmt(SIZE_UNITS[u], v >= 99.95 ? 0 : 1).format(v);
+  };
+
+  let list: Intl.DateTimeFormat | null = null;
+  let long: Intl.DateTimeFormat | null = null;
+  let dayFmt: Intl.DateTimeFormat | null = null;
+  let clock: Intl.DateTimeFormat | null = null;
+  if (time !== null) {
+    // Two-digit day and month keep the column's dates one width.
+    list = new Intl.DateTimeFormat(time, { year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", minute: "2-digit" });
+    long = new Intl.DateTimeFormat(time, { dateStyle: "medium", timeStyle: "medium" });
+    dayFmt = new Intl.DateTimeFormat(time, { dateStyle: "medium" });
+    clock = new Intl.DateTimeFormat(time, { hour: "numeric", minute: "2-digit" });
+  }
+  const iso = (style: DateStyle) => style === "iso" || time === null;
+
+  const date = (ms: number | null | undefined, style: DateStyle): string => {
+    if (!ms) return "—";
+    const d = new Date(ms);
+    return iso(style) ? `${isoDay(d)} ${isoMinute(d)}` : list!.format(d);
+  };
+
+  const widths = new Map<string, string>();
+  const cached = (id: string, make: () => string): string => {
+    let w = widths.get(id);
+    if (w === undefined) { w = make(); widths.set(id, w); }
+    return w;
+  };
+
+  return {
+    size,
+    count: n => number.format(n),
+    date,
+    dateLong: (ms, style) => {
+      if (!ms) return "—";
+      const d = new Date(ms);
+      return iso(style) ? `${isoDay(d)} ${isoMinute(d)}:${pad(d.getSeconds())}` : long!.format(d);
+    },
+    day: (ms, style) => (iso(style) ? isoDay(new Date(ms)) : dayFmt!.format(new Date(ms))),
+    time: (d, style) => (iso(style) ? isoMinute(d) : clock!.format(d)),
+    // The widest date this locale gives: every digit is as wide as the
+    // next, so one late morning and one late evening cover it. 6.6px is a
+    // monospace character at the date's 11px; the ISO date comes to the
+    // 120px the column always had.
+    dateColumn: style => cached("date:" + style, () => {
+      const samples = [new Date(2028, 11, 28, 10, 58), new Date(2028, 11, 28, 22, 58)];
+      const n = Math.max(...samples.map(d => columns(date(d.getTime(), style))));
+      return `calc(${n} * 6.6px * var(--fs-k, 1) + 14px)`;
+    }),
+    // 7.2px: a monospace character at the row's 12px; the 20px is the
+    // cell's gap before the date. English comes to the old 100px.
+    sizeColumn: () => cached("size", () => {
+      const samples = [1023, 1023 * 1024, 99.9 * 1024 ** 2, 1023 * 1024 ** 3];
+      const n = Math.max(...samples.map(b => columns(size(b))));
+      return `calc(${n} * 7.2px * var(--fs-k, 1) + 20px)`;
+    }),
+  };
+}
+
+// ─── The app's own: one order and one set of formats ───────────────────────
+
+let order: NameOrder = nameOrder();
+let formats: Formats = makeFormats({ time: null });
+let dateStyle: DateStyle = "system";
+
+/** Use the system's locales, as `system_locale` gave them. */
+export function setLocales(locales: Locales): void {
+  order = nameOrder(usable(locales.collate));
+  formats = makeFormats(locales);
+}
+
+/** The date setting. Rows hold their date as text, so whoever builds rows
+ *  builds them again when this changes. */
+export function setDateStyle(style: DateStyle): void {
+  dateStyle = style;
+}
+
+export function validDateStyle(v: unknown): DateStyle {
+  return v === "iso" ? "iso" : "system";
+}
+
+/** The shared name order, for a sort that keeps its rows' keys. */
+export const names = (): NameOrder => order;
+
+/** Compare two file names as every list in the app orders them. */
+export const compareNames = (a: string, b: string): number => order.compare(a, b);
+
+/** "512 bytes", "5.2 kB", "1.4 GB": a size in the locale's digits and unit
+ *  names. */
+export const formatSize = (bytes: number): string => formats.size(bytes);
+
+/** A whole number with the locale's grouping: "12,480". */
+export const formatCount = (n: number): string => formats.count(n);
+
+/** A file's date and time for a list column; "—" when unset. */
+export const formatDate = (ms: number | null | undefined): string => formats.date(ms, dateStyle);
+
+/** A date and time to the second, where there's room for it. */
+export const formatDateLong = (ms: number | null | undefined): string => formats.dateLong(ms, dateStyle);
+
+/** A day without a time. */
+export const formatDay = (ms: number): string => formats.day(ms, dateStyle);
+
+/** The time of day, for the status bar's clock. */
+export const formatTime = (d: Date): string => formats.time(d, dateStyle);
+
+/** The file list's date and size columns as CSS lengths, wide enough for
+ *  what this locale's formats give. */
+export const dateColumnWidth = (): string => formats.dateColumn(dateStyle);
+export const sizeColumnWidth = (): string => formats.sizeColumn();
+
+const EN_PLURAL = new Intl.PluralRules("en");
+
+/** "1 item", "2 items", "1,204 items": the number in the locale's digits,
+ *  the word in English like the rest of the app's text. `other` is the
+ *  plural when it isn't `one` + "s". */
+export function count(n: number, one: string, other: string = one + "s"): string {
+  return `${formatCount(n)} ${EN_PLURAL.select(n) === "one" ? one : other}`;
+}

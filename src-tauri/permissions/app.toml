@@ -33,6 +33,7 @@ commands.allow = [
   "file_stat_extended",
   "path_fs_type",
   "path_space",
+  "system_locale",
   "desktop_places",
   "trash_dir",
   "trash_list",
