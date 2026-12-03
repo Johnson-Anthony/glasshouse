@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { FileKind } from "../data";
+import { FileName } from "../FileName";
 import { listDir, readHexDump, readImageB64, readText, type FileEntry } from "../api";
 import { fullName, kindIcon } from "../components";
 import type { InspectableFile } from "./Inspector";
@@ -242,7 +243,7 @@ function FolderPreview({ path, large }: { path: string; large: boolean }) {
         return (
           <div key={e.path} className="ent">
             <span className={"ic " + ki.cls}>{ki.ic}</span>
-            <span className="nm">{e.name}</span>
+            <span className="nm"><FileName name={e.name} /></span>
           </div>
         );
       })}
@@ -602,7 +603,7 @@ export function QuickLook({ file, onClose }: { file: InspectableFile; onClose: (
       <div className="ql-box" role="dialog" aria-label={`Quick Look: ${displayName}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="ql-head">
           <span className={"ql-ic " + ki.cls}>{ki.ic}</span>
-          <span className="ql-name" title={file.entry.path}>{displayName}</span>
+          <span className="ql-name" title={file.entry.path}><FileName name={displayName} /></span>
           <span className="ql-meta">{file.size}{file.date ? ` · ${file.date}` : ""}</span>
           <button className="ql-close" title="close (Esc)" aria-label="Close Quick Look" onClick={onClose}>✕</button>
         </div>

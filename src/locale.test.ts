@@ -127,7 +127,7 @@ describe("sizes", () => {
 describe("dates", () => {
   const at = new Date(2026, 10, 23, 14, 5, 9).getTime();
   // Some ICU versions put a narrow no-break space before "PM".
-  const plain = (s: string) => s.replace(/[  ]/g, " ");
+  const plain = (s: string) => s.replace(/[\u{202F}\u{A0}]/gu, " ");
 
   it("follows the locale", () => {
     expect(plain(makeFormats({ time: "en-US" }).date(at, "system"))).toBe("11/23/2026, 2:05 PM");

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { hashSha256, type FileEntry } from "../api";
+import { FileName } from "../FileName";
 import { isCancelled, runOp } from "../ops";
 import { errText } from "../errors";
 import { useEscapeClose } from "./useEscapeClose";
@@ -52,8 +53,8 @@ export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
   };
 
   const rows: Array<[string, React.ReactNode]> = [
-    ["name", entry.name],
-    ["path", entry.path],
+    ["name", <FileName name={entry.name} />],
+    ["path", <FileName name={entry.path} />],
     ["kind", entry.kind],
     ["size", isFolder ? "—" : formatBytes(entry.size)],
     ["modified", formatDateLong(entry.modified_ms)],

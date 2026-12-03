@@ -8,6 +8,7 @@ import {
   type TweakState,
   type ContextKind,
 } from "./components";
+import { shownName } from "./bidi";
 import { BulkRenameDialog, type BulkRenameItem } from "./dialogs/BulkRename";
 import { PasteSpecialDialog, type PasteSpecialItem } from "./dialogs/PasteSpecial";
 import { BlameDialog } from "./dialogs/Blame";
@@ -1352,11 +1353,11 @@ export function App() {
               return;
             }
             if (pins.includes(p)) {
-              dialogs.showToast({ message: `already pinned: ${basename(p) || p}`, variant: "info" });
+              dialogs.showToast({ message: `already pinned: ${shownName(basename(p) || p)}`, variant: "info" });
               return;
             }
             savePins([...pins, p]);
-            dialogs.showToast({ message: `pinned ${basename(p) || p}`, variant: "success" });
+            dialogs.showToast({ message: `pinned ${shownName(basename(p) || p)}`, variant: "success" });
           }}
           tags={tagStore}
           tagSet={state.tagSet}

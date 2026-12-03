@@ -730,6 +730,22 @@ html, body {
 .row .git-dot.gb { background: var(--fg-4); }
 .row .ext { color: var(--fg-3); font-size: calc(11px * var(--fs-k, 1)); }
 .row .name .hid { color: var(--fg-3); }
+/* A text-direction control that was in a name (bidi.ts, FileName.tsx): the
+ * character is left out of the page and this mark, its code point, stands
+ * where it was, so a name can't be drawn in another order than it's spelled. */
+.bidi-ctl::before {
+  content: attr(data-ctl);
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: var(--red);
+  font-size: 0.82em;
+  line-height: 1.25;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
 .row .link, .miller .link { color: var(--cyan); font-size: calc(11px * var(--fs-k, 1)); flex: none; }
 .row .size {
   text-align: right;

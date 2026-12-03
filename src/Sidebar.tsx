@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { listenHere } from "./events";
+import { FileName } from "./FileName";
 import { drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
 import { basename, joinPath, normalizePath, parentPath, pathSegments } from "./paths";
 import { isModalOpen } from "./dialogs/modal";
@@ -781,7 +782,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
                  title={p}
                  style={{cursor:"pointer"}}>
               <span className="ic">{home && p === home ? "󰋜" : ""}</span>
-              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{basename(p) || p}</span>
+              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={basename(p) || p} /></span>
               <span className="badge"></span>
             </div>
           );
@@ -865,7 +866,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
               style={{cursor:"pointer"}}
             >{hasChildren ? (n.open ? "" : "") : ""}</span>
             <span className="ic">{n.open ? "" : ""}</span>
-            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{n.name}</span>
+            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={n.name} /></span>
             <span className="git"></span>
           </div>
         );

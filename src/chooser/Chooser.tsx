@@ -8,6 +8,7 @@
 // The decisions are in chooserLogic.ts.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shownName } from "../bidi";
 import { FilePane, Toolbar } from "../components";
 import { Sidebar } from "../Sidebar";
 import { useTabState } from "../state";
@@ -269,7 +270,7 @@ export function Chooser({ view, home, settings }: Props) {
   const newFolder = async () => {
     const made = await dialogs.showPrompt({
       title: "new folder",
-      message: `in ${ts.path}`,
+      message: `in ${shownName(ts.path)}`,
       okLabel: "create",
       validate: v => L.badSaveName(v),
     });

@@ -145,13 +145,18 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const isoMinute = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+/** Characters drawn two digits wide: Hangul jamo, the CJK blocks (radicals
+ *  through Yi), Hangul syllables, compatibility ideographs and forms, and the
+ *  full-width forms. */
+const WIDE = /[\u{1100}-\u{115F}\u{2E80}-\u{A4CF}\u{AC00}-\u{D7A3}\u{F900}-\u{FAFF}\u{FE30}-\u{FE4F}\u{FF00}-\u{FF60}\u{FFE0}-\u{FFE6}]/u;
+
 /** How many digit-wide columns `text` takes: two for a CJK character, none
  *  for a mark that draws nothing. */
 function columns(text: string): number {
   let n = 0;
   for (const ch of text) {
     if (/[\p{Mn}\p{Cf}]/u.test(ch)) continue;
-    n += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/.test(ch) ? 2 : 1;
+    n += WIDE.test(ch) ? 2 : 1;
   }
   return n;
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { drives as apiDrives, homeDir as apiHomeDir, listDir, type Drive, type FileEntry } from "../api";
+import { FileName } from "../FileName";
 import { parentPath, splitBreadcrumb } from "../paths";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
@@ -112,7 +113,7 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
                 <span
                   onClick={() => setCwd(c.path)}
                   style={{ cursor: "pointer", color: i === crumbs.length - 1 ? "var(--fg-0, var(--fg-1))" : "var(--fg-2, var(--fg-1))" }}
-                >{c.label}</span>
+                ><FileName name={c.label} /></span>
                 {i < crumbs.length - 1 && <span style={{ color: "var(--fg-3)", margin: "0 3px" }}>›</span>}
               </span>
             ))}
@@ -180,7 +181,7 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
                 title={e.path}
               >
                 <span style={{ color: "var(--blue, var(--accent))", marginRight: 6 }}>▸</span>
-                {e.name}
+                <FileName name={e.name} />
               </div>
             ))}
           </div>

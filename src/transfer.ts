@@ -6,6 +6,7 @@
 // a skip for folders pasted into themselves.
 // Policy notes: docs/decisions/2026-11-08-paste-conflicts-policy.md
 import { pathOps } from "./paths";
+import { shownName } from "./bidi";
 import { isCancelled } from "./opStore";
 import { errText } from "./errors";
 import { count } from "./locale";
@@ -314,7 +315,7 @@ export async function runTransfer(
       } catch (err) {
         res.failed.push({
           src: s.src,
-          error: `couldn't move the existing ${basename(s.replace)} to the trash: ${errText(err)}`,
+          error: `couldn't move the existing ${shownName(basename(s.replace))} to the trash: ${errText(err)}`,
         });
         continue;
       }
@@ -343,14 +344,14 @@ const countItems = (n: number) => `${count(n, "item")}`;
 
 /** Text for the conflict question. */
 export function conflictMessage(names: string[], dstDir: string, windows: boolean): string {
-  const where = pathOps(windows).basename(dstDir) || dstDir;
+  const where = shownName(pathOps(windows).basename(dstDir) || dstDir);
   const trash = windows ? "Recycle Bin" : "Trash";
   if (names.length === 1) {
-    return `"${names[0]}" already exists in ${where}.\n\n` +
+    return `"${shownName(names[0])}" already exists in ${where}.\n\n` +
       `keep both: the new one gets a " (copy)" name.\n` +
       `replace: the existing one goes to the ${trash} first.`;
   }
-  const list = names.slice(0, 5).map(n => `  ${n}`);
+  const list = names.slice(0, 5).map(n => `  ${shownName(n)}`);
   if (names.length > 5) list.push(`  …and ${names.length - 5} more`);
   return `${names.length} items already exist in ${where}:\n${list.join("\n")}\n\n` +
     `keep both: the new ones get " (copy)" names.\n` +
@@ -390,7 +391,7 @@ export function summarize(
 export function failureDetails(res: TransferResult, windows: boolean): string | null {
   if (res.failed.length === 0) return null;
   const { basename } = pathOps(windows);
-  const lines = res.failed.slice(0, 5).map(f => `${basename(f.src)}: ${f.error}`);
+  const lines = res.failed.slice(0, 5).map(f => `${shownName(basename(f.src))}: ${f.error}`);
   if (res.failed.length > 5) lines.push(`…and ${res.failed.length - 5} more`);
   return lines.join("\n");
 }

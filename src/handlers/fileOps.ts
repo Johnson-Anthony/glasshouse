@@ -1,5 +1,6 @@
 import { type FileEntry, type Trashed, type TrashProblem, trashUnsupported, makeDir, createTextFile, spawnTerminal, spawnVscodeStrict, archiveCreate, hashSha256, homeDir } from "../api";
 import { count as plural } from "../locale";
+import { shownName } from "../bidi";
 import { MUTATING_LABELS } from "../data";
 import { dialogs } from "../dialogs/DialogHost";
 import { basename, parentPath, joinPath } from "../paths";
@@ -54,7 +55,7 @@ export async function removeEach(
       await remove(p);
     } catch (e) {
       // A backend error's sentence names the item already.
-      failed.push(errKind(e) ? errText(e) : `${basename(p)}: ${errText(e)}`);
+      failed.push(errKind(e) ? errText(e) : `${shownName(basename(p))}: ${errText(e)}`);
       details.push(errDetail(e) || `${p}: ${errText(e)}`);
     }
   }
@@ -195,7 +196,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       }
       savePins(next);
       const msg = added.length === 1
-        ? `pinned ${basename(added[0])}`
+        ? `pinned ${shownName(basename(added[0]))}`
         : `pinned ${added.length} items`;
       dialogs.showToast({ message: msg, variant: "success" });
       return true;
@@ -214,7 +215,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       const taken = await namesIn(dir);
       const next = await dialogs.showPrompt({
         title: "rename",
-        message: `rename "${firstEntry.name}" to:`,
+        message: `rename "${shownName(firstEntry.name)}" to:`,
         initialValue: firstEntry.name,
         placeholder: "new name",
         validate: (v) => nameProblem(v, taken, firstEntry.name),
@@ -410,7 +411,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
         const remake = async () => { await archiveCreate(active, outPath, "zip"); };
         pushUndo(madeUndo(`compress to ${name}`, [outPath], remake, { verb: "created" }));
         refresh();
-        dialogs.showToast({ message: `compressed to ${name}`, variant: "success" });
+        dialogs.showToast({ message: `compressed to ${shownName(name)}`, variant: "success" });
         showLeftOut(report.skipped, "left out of the archive");
       } catch (err) {
         console.error("compress failed:", errText(err));
@@ -443,7 +444,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       setFolderPicker({
         initialPath: initial,
         title: paths.length === 1
-          ? `move "${basename(paths[0])}" to…`
+          ? `move "${shownName(basename(paths[0]))}" to…`
           : `move ${paths.length} items to…`,
         onPick: (target) => {
           setFolderPicker(null);

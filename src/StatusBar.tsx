@@ -91,7 +91,6 @@ export function StatusBar({ items, selectedCount, totalCount, folderSize, select
     return () => { live = false; };
   }, [showFree, path, totalCount, folderSize]);
 
-  const pad = (n: number) => n.toString().padStart(2, "0");
   const numStyle = (ch: number): React.CSSProperties => ({
     display: "inline-block",
     minWidth: `${ch}ch`,

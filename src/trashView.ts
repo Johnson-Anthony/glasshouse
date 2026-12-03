@@ -2,6 +2,7 @@
 // (handlers/fileOps.ts `trashPaths`), kept apart from React and the backend so
 // they're unit-tested.
 import type { TrashEntry, TrashKey, TrashProblem } from "./api";
+import { shownName } from "./bidi";
 import { basename } from "./paths";
 import { compareNames, count, formatSize } from "./locale";
 
@@ -25,7 +26,7 @@ export function trashSizeText(e: Pick<TrashEntry, "size" | "entries">): string {
 
 /** Up to five "name: reason" lines, then how many more. */
 export function problemLines(problems: TrashProblem[]): string {
-  const lines = problems.slice(0, 5).map(p => `${basename(p.path)}: ${p.reason}`);
+  const lines = problems.slice(0, 5).map(p => `${shownName(basename(p.path))}: ${p.reason}`);
   if (problems.length > 5) lines.push(`…and ${problems.length - 5} more`);
   return lines.join("\n");
 }
@@ -36,7 +37,7 @@ export function problemLines(problems: TrashProblem[]): string {
 export function noBinText(noBin: TrashProblem[], total: number): string {
   const end = "This cannot be undone.";
   if (noBin.length === 1 && total === 1) {
-    return `"${basename(noBin[0].path)}" can't go to the Recycle Bin: ${noBin[0].reason}. Delete it permanently? ${end}`;
+    return `"${shownName(basename(noBin[0].path))}" can't go to the Recycle Bin: ${noBin[0].reason}. Delete it permanently? ${end}`;
   }
   const list = problemLines(noBin);
   if (noBin.length === total) {

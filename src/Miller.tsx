@@ -6,6 +6,7 @@
 // takes drops and has the per-path menu of the folder or file it shows.
 // See docs/decisions/2026-11-13-miller-parity-design.md.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { FileName } from "./FileName";
 import { listenHere } from "./events";
 import { listDir, unwatchDir, watchDir, type FileEntry } from "./api";
 import { normalizePath, parentPath } from "./paths";
@@ -133,7 +134,7 @@ export function MillerView({
          onClick={onClick}
          onContextMenu={ev => menu(ev, e.path, e.kind === "folder")}>
       <span className="mic">{rowIcon(e)}</span>
-      <span className="mname">{e.name}</span>
+      <span className="mname"><FileName name={e.name} /></span>
       {e.is_symlink && <LinkMark />}
     </div>
   );

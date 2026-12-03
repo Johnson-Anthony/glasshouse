@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { trashList, trashPurge, type TrashEntry } from "../api";
+import { FileName } from "../FileName";
 import { formatDate } from "../components";
 import { errText } from "../errors";
 import { showError } from "../errorDialog";
@@ -188,7 +189,7 @@ export function TrashDialog({ onClose, onChanged, onBrowseFolder }: TrashDialogP
               }}>
                 <span style={{ color: on ? "var(--accent)" : "var(--fg-3)" }}>{on ? "[x]" : "[ ]"}</span>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {e.name}{e.entries !== null ? "/" : ""}
+                  <FileName name={e.name} />{e.entries !== null ? "/" : ""}
                 </span>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--fg-3)" }}>
                   {e.original_parent}

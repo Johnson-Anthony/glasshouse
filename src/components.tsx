@@ -1,5 +1,6 @@
 // glasshouse file manager — components
 import React, { useState, useEffect, useId, useLayoutEffect, useRef, useMemo } from "react";
+import { FileName } from "./FileName";
 import { createPortal } from "react-dom";
 import type { FileRow, FileKind } from "./data";
 import { winClose, winMinimize, winToggleMaximize, type GitInfo } from "./api";
@@ -105,7 +106,7 @@ export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, o
           }}
         >
           <span className="ico" aria-hidden="true" style={{color: t.color}}>{t.ic}</span>
-          <span className="label" role="tab" aria-selected={i === activeTab} tabIndex={i === activeTab ? 0 : -1} onKeyDown={(e) => onTabKey(e, i)}>{t.label}</span>
+          <span className="label" role="tab" aria-selected={i === activeTab} tabIndex={i === activeTab ? 0 : -1} onKeyDown={(e) => onTabKey(e, i)}><FileName name={t.label} /></span>
           <button type="button" className="close" tabIndex={-1} title="Close tab" aria-label={`Close tab ${t.label}`} onClick={(e) => { e.stopPropagation(); onCloseTab(i); }}></button>
         </div>
       ))}
@@ -218,7 +219,7 @@ export function Toolbar({ path, gitInfo, canBack, canForward, onBack, onForward,
                 onCrumbContext(e, p.path);
               }}
               style={{cursor:"pointer"}}
-            >{p.label}</button>
+            ><FileName name={p.label} /></button>
             {i < parts.length - 1 && <span className="sep" aria-hidden="true">/</span>}
           </React.Fragment>
         ))}
@@ -472,8 +473,8 @@ const PaneRow = React.memo(function PaneRow({
       <span className={"ic " + ki.cls} role={cell} aria-label={!card && f.kind === "folder" ? "folder" : undefined} aria-hidden={card || undefined}><i aria-hidden="true">{ki.ic}</i></span>
       <span className="name" role={cell}>
         {showGitGutters && f.git && <span className={"git-dot " + gitDotClass(f.git)}></span>}
-        <span className={f.hidden ? "hid" : undefined}>{f.name}</span>
-        {showExtensions && f.ext && !f.hidden && f.kind !== "folder" && <span className="ext">.{f.ext}</span>}
+        <span className={f.hidden ? "hid" : undefined}><FileName name={f.name} /></span>
+        {showExtensions && f.ext && !f.hidden && f.kind !== "folder" && <span className="ext">.<FileName name={f.ext} /></span>}
         {f.link && <LinkMark />}
         {card && f.kind === "folder" && <span className="sr-only">, folder</span>}
       </span>
