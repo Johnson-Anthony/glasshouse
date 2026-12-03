@@ -48,7 +48,7 @@ import type { PaneCommands } from "./handlers/types";
 import { cmdState } from "./commandState";
 import { clipboardPaths, copyText, useCutPaths } from "./clipboard";
 import { sshProfileFor } from "./remotes";
-import { CONTROL_SELECTOR, findBinding, gitChord, GIT_CHORD_MS, type KeyAction } from "./keymap";
+import { CONTROL_SELECTOR, findBinding, gitChord, GIT_CHORD_MS, shortcutKey, type KeyAction } from "./keymap";
 import type { MenuAnchor } from "./menuNav";
 import { isModalOpen, useModal } from "./dialogs/modal";
 import { useDialogPanel } from "./dialogs/dialogPanel";
@@ -654,7 +654,7 @@ export function App() {
         gitChord.at = 0;
         if (live && !inText) {
           e.preventDefault();
-          const label = e.altKey || e.shiftKey ? undefined : GIT_CHORDS[e.key.toLowerCase()];
+          const label = e.altKey || e.shiftKey ? undefined : GIT_CHORDS[shortcutKey(e)];
           if (label) dispatch(label);
           return;
         }

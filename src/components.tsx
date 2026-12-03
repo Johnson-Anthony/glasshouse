@@ -14,7 +14,7 @@ import { IS_WINDOWS } from "./platform";
 import type { SortDir, SortKey } from "./state";
 import { TAG_COLOR_MAP, type TagSet } from "./Sidebar";
 import { isModalOpen } from "./dialogs/modal";
-import { BOUND_CHARS, chordPending } from "./keymap";
+import { BOUND_CHARS, chordPending, shortcutKey } from "./keymap";
 import { isContextMenuKey, TypeAhead, typeAheadMatch, type MenuAnchor } from "./menuNav";
 import { LOOK_APPLIED, type Density, type LookState } from "./look";
 import type { StatusItem } from "./statusItems";
@@ -804,7 +804,7 @@ export function FilePane({
     };
 
     // Ctrl+A — select all visible
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && shortcutKey(e) === "a") {
       e.preventDefault();
       setSelected(visibleOrig.slice());
       return;

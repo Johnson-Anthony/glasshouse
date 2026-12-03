@@ -32,6 +32,7 @@ import { IS_WINDOWS } from "../platform";
 import { entryToRow } from "../rows";
 import { errText } from "../errors";
 import { isCancelled, newOpId } from "../ops";
+import { shortcutKey } from "../keymap";
 import * as L from "./chooserLogic";
 
 const ops = pathOps(IS_WINDOWS);
@@ -309,19 +310,19 @@ export function Chooser({ view, home, settings }: Props) {
       return;
     }
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key.toLowerCase() === "l") {
+    if (ctrl && shortcutKey(e) === "l") {
       e.preventDefault();
       nameRef.current?.focus();
       nameRef.current?.select();
       return;
     }
-    if (ctrl && e.key.toLowerCase() === "h") {
+    if (ctrl && shortcutKey(e) === "h") {
       e.preventDefault();
       setShowHidden(v => !v);
       return;
     }
     if (inField) return;
-    if ((ctrl && e.key.toLowerCase() === "f") || e.key === "/") {
+    if ((ctrl && shortcutKey(e) === "f") || e.key === "/") {
       e.preventDefault();
       searchRef.current?.focus();
       return;
