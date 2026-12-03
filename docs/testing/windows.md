@@ -140,6 +140,18 @@ These use Windows' own dialogs.
 - [ ] **W13.3** Go to Path with a UNC path (`\\server\share`) → it lists, or says why not.
 - [ ] **W13.4** Create and extract `.zip`, `.tar.gz` and `.tar.zst` (Windows' own tar) → they work, and Explorer opens the zip. `.7z` with 7-Zip's folder on PATH works. With 7-Zip installed but not on PATH (its installer's default) → note what glasshouse says.
 - [ ] **W13.5** Git: Pull and Push on a repository with an HTTPS remote (Git Credential Manager) and an ssh remote → they work, or fail with a hint; none hangs.
+- [ ] **W13.6** With glasshouse open, plug in a USB stick → its row appears in the sidebar's DEVICES within a couple of seconds, with its label and size, in every open glasshouse window, with no restart or refresh. Pull it out → the row goes the same way.
+- [ ] **W13.7** Right-click the stick's row → Eject → the row goes within a few seconds, Explorer's This PC no longer lists the stick, and it's safe to pull out (its light, if it has one, goes off). Note what glasshouse says, and whether Windows shows its own "Safe To Remove Hardware" notification.
+- [ ] **W13.8** Open a file on the stick in another app (a document in an editor, or a terminal `cd`'d into it), then Eject → a message that the drive is in use, within a few seconds and with no Windows dialog; the row stays, and the file still saves. Close the file and Eject again → the row goes.
+- [ ] **W13.9** With a glasshouse tab showing a folder on the stick, and nothing else using it → Eject works as in W13.7. Note where that tab goes.
+- [ ] **W13.10** An external USB hard disk → its row has Eject, and Eject takes the rows of all its partitions away at once. The system drive (`C:`) and the other internal disks → no Eject in their menu.
+- [ ] **W13.11** A CD or DVD drive with a disc in it → Eject opens the tray and the row goes; a USB drive opens its tray too and stays plugged in. With the disc open in a player → a message that it's in use, and the tray stays shut.
+- [ ] **W13.12** A card in the laptop's built-in reader → Eject takes its row away. Take the card out and put it, or another one, back in → its row appears again, with no restart. (A card in an external USB reader takes the whole reader with it, as Explorer's Eject does: plug the reader in again to use it.)
+- [ ] **W13.13** A card reader's empty slot and an empty CD drive, while sticks come and go (W13.6) and after an Eject (W13.11, W13.12) → never a "There is no disk in the drive" box; the empty drive has no row, or a row that says it's empty.
+- [ ] **W13.14** Map a network drive in Explorer (This PC → Map network drive) → its row appears in glasshouse within a couple of seconds, with no Eject in its menu. Disconnect it in Explorer → the row goes.
+- [ ] **W13.15** With a mapped drive's row showing, take its server off the network (or the PC off the Wi-Fi) → the sidebar and the rest of glasshouse keep answering. Click another app's window, then glasshouse's → the row is gone within a few seconds.
+- [ ] **W13.16** Minimize glasshouse, plug one stick in and pull another out, then restore the window → DEVICES is right within a couple of seconds.
+- [ ] **W13.17** On a laptop, leave glasshouse open with DEVICES showing → the laptop still goes to sleep after its usual time (Settings → System → Power), and `powercfg /requests` in an administrator terminal lists nothing for glasshouse. After it wakes, plug a stick in → its row appears.
 
 ## W14. Updates
 
