@@ -4,7 +4,7 @@ For a release package on a real login, not a nested or headless session. [README
 
 **Where to run it.** Cover at least:
 - **Packages (L1–L2, L12):** Ubuntu 22.04 and Debian 12, the oldest releases the packages support, on x86-64 and, if you can, arm64.
-- **Desktops (L3–L11, L13):** GNOME on Wayland, KDE Plasma on Wayland, and one X11 session (Xfce, Cinnamon or MATE, or GNOME's or Plasma's X11 session where the release still has one).
+- **Desktops (L3–L11, L13, L14):** GNOME on Wayland, KDE Plasma on Wayland, and one X11 session (Xfce, Cinnamon or MATE, or GNOME's or Plasma's X11 session where the release still has one).
 - **Open and save dialogs (L7):** a release with xdg-desktop-portal 1.17 or newer, such as Ubuntu 24.04, Debian 13 or a current Fedora, plus Debian 12 or Ubuntu 22.04 to check that the switch stays off there.
 
 Note before you start: the distribution and release, the processor (`uname -m`), the desktop and session (`echo $XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`), the display scale, the portal's version (`/usr/libexec/xdg-desktop-portal --version`; the path varies), and for the .deb the WebKitGTK version (`dpkg -s libwebkit2gtk-4.1-0 | grep Version`).
@@ -157,3 +157,53 @@ Every glasshouse window is in one process, as a browser's are. `pgrep -a glassho
 - [ ] **L13.8** **Shared settings:** two windows. Change the theme and the zoom in one → the other follows at once. Pin a folder, tag a file and add a remote in one → the other's sidebar shows them.
 - [ ] **L13.9** A terminal open in each of two windows. Close one window → its shell ends (`pgrep -a bash` or your shell), and the other window's terminal keeps working. A long copy with the progress tray in one window → the other window's tray doesn't show it.
 - [ ] **L13.10** Move tabs between three windows (L9.11, L9.12), then Ctrl+Q and start → every tab comes back in the window it was moved to, once, and the private ones don't come back.
+
+## L14. Copy, Cut and Paste with other apps
+
+Copy, Cut and Paste use the desktop's clipboard, so they work with the file manager, with other apps and between glasshouse windows. Run on each desktop: the automated run covers X11 only (xclip under Xvfb), so **on Wayland every line is a first check**.
+
+- [ ] **L14.1** **Out:** select two files and a folder (one name with spaces and accents), Ctrl+C, then Ctrl+V in Nautilus (GNOME 43 or later), Dolphin, and one of Thunar, Nemo or Caja → all copied, names intact; the originals stay.
+- [ ] **L14.2** Ctrl+X on a file → its row dims. Ctrl+V in the file manager → the file moves. Back in glasshouse the file is gone from the list; Ctrl+V in another folder says "nothing to paste: 1 item no longer there".
+- [ ] **L14.3** Copy a file in glasshouse and paste into a terminal and a text editor → its path. Into a mail or a chat app (Thunderbird, a browser's upload field with Ctrl+V) → it's attached where the app takes files.
+- [ ] **L14.4** **In:** Ctrl+C on files in the file manager, Ctrl+V in glasshouse → copied. A name that exists → asked whether to replace, keep both or skip. Ctrl+Z undoes the paste.
+- [ ] **L14.5** Ctrl+X in the file manager, Ctrl+V in glasshouse → the files move. Ctrl+V a second time → "nothing to paste: … no longer there".
+- [ ] **L14.6** **Honest cut:** Ctrl+X on a file in glasshouse, then copy some text in another app → the row is no longer dimmed (on Wayland: at the latest when glasshouse has the focus again), and the file is where it was.
+- [ ] **L14.7** **Between windows:** two glasshouse windows. Ctrl+X in one (the row dims in both, when both show the folder), Ctrl+V in the other → the file moves, no row is dimmed, and Ctrl+Z in the window that pasted moves it back. The same with Ctrl+C → a copy.
+- [ ] **L14.8** Cut two files and paste where one of the names exists, then choose Skip → one moves; the skipped one is still dimmed and can be pasted elsewhere.
+- [ ] **L14.9** **Text:** Copy Path (Ctrl+Shift+C), then paste in an editor → the path. The same for the right-click menu's Copy as Command, a checksum from Properties, and the preview pane's copy button.
+- [ ] **L14.10** Copy files in a remote folder of the file manager (`sftp://`, `smb://`) or in its Trash, Ctrl+V in glasshouse → a note that the items aren't on this computer; nothing is pasted.
+- [ ] **L14.11** **After closing:** copy files in glasshouse, close every glasshouse window, then Ctrl+V in the file manager. With a clipboard manager running (GNOME and KDE have one built in; on X11 xfce4-clipman, Klipper, clipit) the files should still paste: note the desktop where they don't.
+- [ ] **L14.12** **Nautilus 42 or earlier** (Ubuntu 22.04): files copied there paste in glasshouse. Files copied in glasshouse don't paste there (a known limit: that Nautilus reads only its own text form); dragging works.
+
+## L15. Linked folders and FAT drives
+
+- [ ] **L15.1** `ln -s ~/Documents ~/docs-link`, then Go to Path `~/docs-link` and open a subfolder → the breadcrumb and the tab stay under `docs-link` (before, the subfolder opened under `Documents`). Back, Up and a new tab from there agree.
+- [ ] **L15.2** In that linked folder: tag a file, pin a subfolder, rename a file, cut and paste one into a subfolder, Move to Trash; Ctrl+Z and Ctrl+Y after each → each works as in any folder, and the tag follows the file each time. A file made there from a terminal shows up without a refresh. In a linked git repository the status column fills in.
+- [ ] **L15.3** Reveal in File Manager on a file in the linked folder → the file manager opens with the file selected.
+- [ ] **L15.4** A file tagged in the linked folder by an earlier build → its tag shows when the folder is opened by its real path, and under TAGS in the sidebar; note that it does not show through the link.
+- [ ] **L15.5** On a FAT or exFAT USB stick, and on an SMB share: New File, Rename and Bulk Rename to `a:b`, `what?`, `x.` and `CON` → each is refused with a reason ending "on this drive". The same names in the home folder → accepted.
+- [ ] **L15.6** Split the view with one pane on `~/docs-link` and the other on `~/Documents`. Drag a file from one pane to the other → a toast says it is already there; no "already exists" question, and nothing goes to the trash. With Ctrl held → a copy named `… (copy)`.
+
+## L16. Screen reader (Orca) and keyboard only
+
+Orca on GNOME (Super+Alt+S turns it on and off) or `orca` in a terminal elsewhere; note Orca's and WebKitGTK's versions. WebKitGTK builds its own accessibility tree, and no automated check reads it: CI checks Chromium's tree for the same pages (`pnpm site:capture a11y`), and WebKitGTK's was read once by a script (`docs/plans/completed/a11y.md`), with no screen reader. So what's read here is the first real test on Linux. Use a folder of a few thousand files for L16.3.
+
+- [ ] **L16.1** Start glasshouse with the screen reader running → it says the window, then the file list ("Files in <folder>", a grid or table) and the first row. No click is needed first.
+- [ ] **L16.2** ↓ and ↑ in the file list → each row is read: its kind for a folder, name, size and date, and "selected". Shift+↓ → the added row is read as selected. Ctrl+A → no long silence or freeze in a folder of a few thousand files.
+- [ ] **L16.3** A folder of a few thousand files: End, Home, Page Down → the row landed on is read each time, with its place ("row 3,000 of 3,001" or the like), not a wrong row or nothing.
+- [ ] **L16.4** Enter on a folder → "<folder>: N items" is said, then rows read as before. Backspace or Alt+↑ → the parent is said the same way.
+- [ ] **L16.5** Home, then ↑ → the focus goes to a column header, read with its sort ("name, sorted ascending"). ← and → read the other headers. Enter → "sorted by …, descending" and the header's sort changes. ↓ → back in the rows.
+- [ ] **L16.6** Ctrl+3 (Icons), Ctrl+4 (Tiles), Ctrl+5 (Grid) → the list is read as a list of items; each item's name, ", folder" for a folder, and "selected". Ctrl+1 goes back.
+- [ ] **L16.7** Ctrl+T twice, then Ctrl+Tab → the tab shown is said. Ctrl+\\ (split) → the focus is still in a file list, named "…, pane 1" or "pane 2"; Ctrl+F6 moves to the other and says its name.
+- [ ] **L16.8** F2 → "rename" dialog, its question and the field are read; typing works; Esc closes it and the focus is back on the same row. An empty name and Enter → the error is read at once.
+- [ ] **L16.9** Shift+Delete → the question is read without moving ("Permanently delete 1 item?"), the focus is on a button, Tab stays inside the dialog (it never reaches the file list behind), Esc cancels.
+- [ ] **L16.10** Ctrl+P → "Command palette", an edit field; ↓ reads each command with its shortcut; typing filters and the number of results is said; Esc gives the focus back to the file list.
+- [ ] **L16.11** Ctrl+, → "preferences" dialog. Tab reaches the filter, the categories and the settings; a category reads as current; a filter with no match says "No settings match …". Help → About and Help → Keybindings Cheatsheet read as dialogs with names.
+- [ ] **L16.12** Copy a file (Ctrl+C, Ctrl+V in another folder), then delete it → each toast (what was copied, what went to the trash) is read once, without the focus moving.
+- [ ] **L16.13** With the screen reader's own navigation (Orca's flat review, or structural navigation where it's on): the tab bar reads as tabs with "Close tab <name>" buttons and a "New tab" button; the window buttons read "Minimize", "Maximize" or "Restore", "Close"; the toolbar's buttons and the breadcrumb ("Folder path") have names in words; no control is read as a lone symbol. Note any that is.
+- [ ] **L16.14** The same way, in the Inspector (View → Inspector, a file selected): "edit permissions" is a button; after it, each permission is a checkbox that Space toggles; "apply" and "cancel" are buttons.
+- [ ] **L16.15** Keyboard only, no screen reader: after any dialog, the palette, a menu (Alt, Esc) or a split, ↓ moves in the file list at once. Note any step after which the arrow keys do nothing until a click.
+- [ ] **L16.16** Known gaps, to note but not report: Tab moves between the sidebar, the file lists and the terminal, so the toolbar, the Inspector and the status bar are reached with the screen reader's own navigation, not Tab; the sidebar's rows have no tree roles yet; Miller Columns' side columns and the terminal's text aren't read.
+- [ ] **L16.17** A German or Nordic keyboard layout (Settings → Keyboard): Ctrl+# (German: the key left of Enter) or Ctrl+' (Nordic) → the view splits, as Ctrl+\\ does on a US layout. Ctrl+AltGr+ß or Ctrl+AltGr++ may or may not; the menu item always does.
+- [ ] **L16.18** Settings → Accessibility → High Contrast, with glasshouse's theme on System → a high-contrast theme is used; the focused row, the selected rows and the focused tab are each clearly marked.
+- [ ] **L16.19** Settings → Accessibility → Reduce Animation, with Preferences → effects → motion on "system" → menus and dialogs appear at once, with no fade or slide.

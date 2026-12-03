@@ -4,6 +4,7 @@ import { listDir, readHexDump, readImageB64, readText, type FileEntry } from "..
 import { fullName, kindIcon } from "../components";
 import type { InspectableFile } from "./Inspector";
 import { errText } from "../errors";
+import { copyText as copyToClipboard } from "../clipboard";
 
 // Heuristic: text-like if kind is text/code OR extension matches a plain-text
 // family. Used so the preview can attempt to render small config files that
@@ -504,11 +505,11 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
     });
   };
   const copyText = () => {
-    try {
-      void navigator.clipboard.writeText(text);
+    void copyToClipboard(text).then(ok => {
+      if (!ok) return;
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1200);
-    } catch { /* clipboard unavailable */ }
+    });
   };
 
   let body: React.ReactNode;
@@ -581,12 +582,12 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
       {badge && <div className="pv-badge">{badge}</div>}
       <div className="pv-tools">
         {showTextTools && (
-          <button className={wrap ? "on" : ""} title="toggle line wrap" onClick={toggleWrap}>↩</button>
+          <button className={wrap ? "on" : ""} title="toggle line wrap" aria-label="Wrap lines" aria-pressed={wrap} onClick={toggleWrap}>↩</button>
         )}
         {showTextTools && (
-          <button title="copy preview text" onClick={copyText}>{copied ? "✓" : "⧉"}</button>
+          <button title="copy preview text" aria-label={copied ? "Copied" : "Copy the preview text"} onClick={copyText}>{copied ? "✓" : "⧉"}</button>
         )}
-        {onExpand && <button title="quick look (Space)" onClick={onExpand}>⛶</button>}
+        {onExpand && <button title="quick look (Space)" aria-label="Quick Look" onClick={onExpand}>⛶</button>}
       </div>
     </div>
   );
@@ -599,12 +600,12 @@ export function QuickLook({ file, onClose }: { file: InspectableFile; onClose: (
   const ki = kindIcon(file.kind);
   return (
     <div className="ql-overlay" onMouseDown={onClose}>
-      <div className="ql-box" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="ql-box" role="dialog" aria-label={`Quick Look: ${displayName}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="ql-head">
           <span className={"ql-ic " + ki.cls}>{ki.ic}</span>
           <span className="ql-name" title={file.entry.path}>{displayName}</span>
           <span className="ql-meta">{file.size}{file.date ? ` · ${file.date}` : ""}</span>
-          <button className="ql-close" title="close (Esc)" onClick={onClose}>✕</button>
+          <button className="ql-close" title="close (Esc)" aria-label="Close Quick Look" onClick={onClose}>✕</button>
         </div>
         <div className="ql-body">
           <FilePreview file={file} large />

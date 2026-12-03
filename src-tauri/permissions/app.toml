@@ -14,6 +14,7 @@ commands.allow = [
   "home_dir",
   "list_dir",
   "path_kind",
+  "real_path",
   "drives",
   "list_wsl_distros",
   "system_info",
@@ -135,6 +136,18 @@ commands.allow = [
   "tab_drag_release",
   "tab_drag_cancel",
   "tab_to_new_window",
+]
+
+[[permission]]
+identifier = "clipboard"
+description = "Read and write the OS clipboard: the files Copy and Cut put there for Paste here or in another app (and the files another app put there), which paths are cut, and text (Copy Path, a checksum; the text Paste Text into Filename reads)."
+commands.allow = [
+  "clipboard_write_files",
+  "clipboard_read_files",
+  "clipboard_cut_paths",
+  "clipboard_cut_pasted",
+  "clipboard_write_text",
+  "clipboard_read_text",
 ]
 
 [[permission]]

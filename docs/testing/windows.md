@@ -100,7 +100,7 @@ These use Windows' own dialogs.
 
 ## W9. Terminal
 
-- [ ] **W9.1** Open the terminal drawer → note the profiles listed. Expected: PowerShell (7 if installed, else Windows PowerShell), bash, zsh or fish if they're on PATH, one per WSL distro, one per host in `%USERPROFILE%\.ssh\config`. For bash, note which one runs: `C:\Windows\System32\bash.exe` starts WSL, not Git Bash.
+- [ ] **W9.1** Open the terminal drawer → note the profiles listed. Expected, in this order: PowerShell (7 if installed, else Windows PowerShell), Command Prompt, then bash, zsh or fish if installed, one per WSL distro, one per host in `%USERPROFILE%\.ssh\config`. A new terminal opens PowerShell. The bash profile is there only with a real bash (Git for Windows, even when its bash is not on PATH; MSYS2 on PATH), and it runs that one: `C:\Windows\System32\bash.exe`, the WSL launcher, is never it. On a PC with WSL and no other bash → no bash profile.
 - [ ] **W9.2** PowerShell opens in the folder you're browsing, and follows it when you change folders (with "follow folder" on).
 - [ ] **W9.3** **WSL:** each distro's profile opens a shell in the same folder under `/mnt/c/…`. A WSL distro that's stopped starts. With WSL not installed → no WSL profiles, and the sidebar doesn't stall.
 - [ ] **W9.4** An ssh profile connects (with a key in ssh-agent) or asks for the password in the terminal.
@@ -109,7 +109,7 @@ These use Windows' own dialogs.
 
 ## W10. Reveal, open and Open With
 
-- [ ] **W10.1** Right-click a file → Reveal in Explorer → Explorer opens its folder with the file selected.
+- [ ] **W10.1** Right-click a file → Reveal in Explorer → Explorer opens its folder with the file selected. Repeat on a file named `a, b.txt` in a folder named `x, y` → the same (a comma used to open Documents instead).
 - [ ] **W10.2** Enter on a file → it opens in its default app. A file type with no app → glasshouse says so and offers Choose App….
 - [ ] **W10.3** Open With lists the apps Explorer recommends for the type, default first; choosing one opens the file in it.
 - [ ] **W10.4** Open a link with `&` in it (from the palette or Go to Path, such as `https://example.com/?a=1&b=2`) → the browser gets the whole URL.
@@ -136,22 +136,28 @@ These use Windows' own dialogs.
 ## W13. Drives, paths and archives
 
 - [ ] **W13.1** An empty card reader or CD drive → no "no disk" dialog, and the drive list appears. A disconnected network drive → the drive list doesn't stall.
-- [ ] **W13.2** A folder path over 260 characters, and names with accents and emoji → listed, opened, copied and renamed.
-- [ ] **W13.3** Go to Path with a UNC path (`\\server\share`) → it lists, or says why not.
+- [ ] **W13.2** With long paths off (the default: `LongPathsEnabled` is 0 under `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`): a folder path over 260 characters, and names with accents and emoji → listed, opened, copied, moved and renamed. Renaming to a name that is taken there → refused, and nothing is replaced. Find & Replace changes a text file in it, and Undo puts it back. Note what Move to Trash, Open in Terminal and a double-click on a file do that deep (limits of Windows and of the other program).
+- [ ] **W13.3** Go to Path with a UNC path (`\\server\share`) → it lists, or says why not. Open a subfolder → the tab, the breadcrumb and Copy Path say `\\server\share\sub`, never `\\?\UNC\…`. Go to Path with `\\?\C:\Users` → the tab says `C:\Users`.
 - [ ] **W13.4** Create and extract `.zip`, `.tar.gz` and `.tar.zst` (Windows' own tar) → they work, and Explorer opens the zip. `.7z` with 7-Zip's folder on PATH works. With 7-Zip installed but not on PATH (its installer's default) → note what glasshouse says.
 - [ ] **W13.5** Git: Pull and Push on a repository with an HTTPS remote (Git Credential Manager) and an ssh remote → they work, or fail with a hint; none hangs.
-- [ ] **W13.6** With glasshouse open, plug in a USB stick → its row appears in the sidebar's DEVICES within a couple of seconds, with its label and size, in every open glasshouse window, with no restart or refresh. Pull it out → the row goes the same way.
-- [ ] **W13.7** Right-click the stick's row → Eject → the row goes within a few seconds, Explorer's This PC no longer lists the stick, and it's safe to pull out (its light, if it has one, goes off). Note what glasshouse says, and whether Windows shows its own "Safe To Remove Hardware" notification.
-- [ ] **W13.8** Open a file on the stick in another app (a document in an editor, or a terminal `cd`'d into it), then Eject → a message that the drive is in use, within a few seconds and with no Windows dialog; the row stays, and the file still saves. Close the file and Eject again → the row goes.
-- [ ] **W13.9** With a glasshouse tab showing a folder on the stick, and nothing else using it → Eject works as in W13.7. Note where that tab goes.
-- [ ] **W13.10** An external USB hard disk → its row has Eject, and Eject takes the rows of all its partitions away at once. The system drive (`C:`) and the other internal disks → no Eject in their menu.
-- [ ] **W13.11** A CD or DVD drive with a disc in it → Eject opens the tray and the row goes; a USB drive opens its tray too and stays plugged in. With the disc open in a player → a message that it's in use, and the tray stays shut.
-- [ ] **W13.12** A card in the laptop's built-in reader → Eject takes its row away. Take the card out and put it, or another one, back in → its row appears again, with no restart. (A card in an external USB reader takes the whole reader with it, as Explorer's Eject does: plug the reader in again to use it.)
-- [ ] **W13.13** A card reader's empty slot and an empty CD drive, while sticks come and go (W13.6) and after an Eject (W13.11, W13.12) → never a "There is no disk in the drive" box; the empty drive has no row, or a row that says it's empty.
-- [ ] **W13.14** Map a network drive in Explorer (This PC → Map network drive) → its row appears in glasshouse within a couple of seconds, with no Eject in its menu. Disconnect it in Explorer → the row goes.
-- [ ] **W13.15** With a mapped drive's row showing, take its server off the network (or the PC off the Wi-Fi) → the sidebar and the rest of glasshouse keep answering. Click another app's window, then glasshouse's → the row is gone within a few seconds.
-- [ ] **W13.16** Minimize glasshouse, plug one stick in and pull another out, then restore the window → DEVICES is right within a couple of seconds.
-- [ ] **W13.17** On a laptop, leave glasshouse open with DEVICES showing → the laptop still goes to sleep after its usual time (Settings → System → Power), and `powercfg /requests` in an administrator terminal lists nothing for glasshouse. After it wakes, plug a stick in → its row appears.
+- [ ] **W13.6** **Mapped drive:** `net use Z: \\server\share`, open `Z:\` and a subfolder → the tab, the breadcrumb, Copy Path and File → Open Recent stay `Z:\…` (they used to turn into `\\?\UNC\server\share\…`). Tag a file and pin a folder there → both show, and still do after a restart. Rename, move, Move to Trash and their Undo work there.
+- [ ] **W13.7** **subst and junctions:** `subst S: C:\Users` and `mklink /J C:\j C:\Users` → opening a subfolder of `S:\` or `C:\j` stays under `S:\…` or `C:\j\…`, and a tag put on a file there shows on it.
+- [ ] **W13.8** **Saved paths from an earlier release:** with 0.2.0 on the mapped drive, tag a file, pin a subfolder and leave a tab in one (0.2.0 saves these as `\\?\UNC\…`). Install the new build and start it → the tag shows on the file under `Z:\…`, the pin and the tab open `Z:\…`, and `pins.json`, `tags.json` and `recent.json` in `%APPDATA%\io.github.johnson-anthony.glasshouse` hold no `\\?\` path. With the drive unmapped before that first start → they read `\\server\share\…` instead, and work.
+- [ ] **W13.9** **Names:** New File, New Folder, Rename and Bulk Rename to `a:b`, `what?`, `x.`, a name ending in a space, `CON`, `nul.txt` and `COM1` → each is refused with a reason ending "on Windows", and nothing is created (`a:b` used to make a file `a` with a hidden stream). `con1` and `.x` are accepted.
+- [ ] **W13.10** **Dotfiles:** a folder holding `.gitignore` and `.github` → both are listed with Show Hidden off. A file with the Hidden attribute (`attrib +h x.txt`) → listed only with Show Hidden on.
+- [ ] **W13.11** **One folder under two paths:** split the view with one pane on `Z:\photos` and the other on `\\server\share\photos` (the same folder). Drag a file from one pane to the other → a toast says it is already there; no "already exists" question, and nothing goes to the Recycle Bin. With Ctrl held → a copy named `… (copy)`.
+- [ ] **W13.12** With glasshouse open, plug in a USB stick → its row appears in the sidebar's DEVICES within a couple of seconds, with its label and size, in every open glasshouse window, with no restart or refresh. Pull it out → the row goes the same way.
+- [ ] **W13.13** Right-click the stick's row → Eject → the row goes within a few seconds, Explorer's This PC no longer lists the stick, and it's safe to pull out (its light, if it has one, goes off). Note what glasshouse says, and whether Windows shows its own "Safe To Remove Hardware" notification.
+- [ ] **W13.14** Open a file on the stick in another app (a document in an editor, or a terminal `cd`'d into it), then Eject → a message that the drive is in use, within a few seconds and with no Windows dialog; the row stays, and the file still saves. Close the file and Eject again → the row goes.
+- [ ] **W13.15** With a glasshouse tab showing a folder on the stick, and nothing else using it → Eject works as in W13.13. Note where that tab goes.
+- [ ] **W13.16** An external USB hard disk → its row has Eject, and Eject takes the rows of all its partitions away at once. The system drive (`C:`) and the other internal disks → no Eject in their menu.
+- [ ] **W13.17** A CD or DVD drive with a disc in it → Eject opens the tray and the row goes; a USB drive opens its tray too and stays plugged in. With the disc open in a player → a message that it's in use, and the tray stays shut.
+- [ ] **W13.18** A card in the laptop's built-in reader → Eject takes its row away. Take the card out and put it, or another one, back in → its row appears again, with no restart. (A card in an external USB reader takes the whole reader with it, as Explorer's Eject does: plug the reader in again to use it.)
+- [ ] **W13.19** A card reader's empty slot and an empty CD drive, while sticks come and go (W13.12) and after an Eject (W13.17, W13.18) → never a "There is no disk in the drive" box; the empty drive has no row, or a row that says it's empty.
+- [ ] **W13.20** Map a network drive in Explorer (This PC → Map network drive) → its row appears in glasshouse within a couple of seconds, with no Eject in its menu. Disconnect it in Explorer → the row goes.
+- [ ] **W13.21** With a mapped drive's row showing, take its server off the network (or the PC off the Wi-Fi) → the sidebar and the rest of glasshouse keep answering. Click another app's window, then glasshouse's → the row is gone within a few seconds.
+- [ ] **W13.22** Minimize glasshouse, plug one stick in and pull another out, then restore the window → DEVICES is right within a couple of seconds.
+- [ ] **W13.23** On a laptop, leave glasshouse open with DEVICES showing → the laptop still goes to sleep after its usual time (Settings → System → Power), and `powercfg /requests` in an administrator terminal lists nothing for glasshouse. After it wakes, plug a stick in → its row appears.
 
 ## W14. Updates
 
@@ -180,3 +186,45 @@ Every glasshouse window is in one process, as a browser's are. In Task Manager �
 - [ ] **W15.10** Two users signed in at once (Switch user), glasshouse running for both → a launch in each account opens in that account's own glasshouse.
 - [ ] **W15.11** A setup.exe update (W14.3) with three windows open → after the restart, all three come back with their tabs.
 - [ ] **W15.12** Move tabs between three windows (W8.10, W8.11), then Ctrl+Q and start → every tab comes back in the window it was moved to, once, and the private ones don't come back.
+
+## W16. Copy, Cut and Paste with other apps
+
+Copy, Cut and Paste use the Windows clipboard, so they work with Explorer, with other apps and between glasshouse windows. None of this has run on Windows before the first release that has it: note anything that differs.
+
+- [ ] **W16.1** **Out:** select two files and a folder in glasshouse, Ctrl+C, then Ctrl+V in an Explorer window → all three are copied; the originals stay.
+- [ ] **W16.2** Ctrl+X on a file in glasshouse → its row dims. Ctrl+V in Explorer → the file moves there. Back in glasshouse the file is gone from the list; Ctrl+V in another folder says "nothing to paste: 1 item no longer there".
+- [ ] **W16.3** Copy a file in glasshouse, then paste into a mail or a chat app (Outlook, Teams, Slack, Discord) → it's attached.
+- [ ] **W16.4** **In:** Ctrl+C on files in Explorer, Ctrl+V in glasshouse → copied. A name that exists → asked whether to replace, keep both or skip. Ctrl+Z undoes the paste.
+- [ ] **W16.5** Ctrl+X on a file in Explorer (its icon fades), Ctrl+V in glasshouse → the file moves, and Explorer's icon is no longer faded or is gone. Ctrl+V again in Explorer → nothing is pasted, and no file is deleted.
+- [ ] **W16.6** **Honest cut:** Ctrl+X on a file in glasshouse, then copy some text in Notepad and click back on glasshouse → the row is no longer dimmed, and the file is where it was. Ctrl+V in glasshouse says the clipboard holds no files.
+- [ ] **W16.7** **Between windows:** two glasshouse windows. Ctrl+X in one (the row dims in both, when both show the folder), Ctrl+V in the other → the file moves, no row is dimmed, and Ctrl+Z in the window that pasted moves it back. The same with Ctrl+C → a copy.
+- [ ] **W16.8** Cut two files and paste where one of the names exists, then choose Skip → one moves; the skipped one is still dimmed and can be pasted elsewhere.
+- [ ] **W16.9** **Text:** Copy Path (Ctrl+Shift+C), then Ctrl+V in Notepad → the path. The same for the right-click menu's Copy as Command, a checksum from Properties, and the preview pane's copy button.
+- [ ] **W16.10** A file with a long path (over 260 characters), one with accents and one on a network share (`\\server\share`) → each copies out to Explorer and back in.
+- [ ] **W16.11** With a clipboard manager open (Win+V history on) → copies and cuts work as above, and nothing is pasted twice.
+- [ ] **W16.12** Copy files in glasshouse, close every glasshouse window, then Ctrl+V in Explorer → the files are still pasted.
+
+## W17. Screen readers (NVDA and Narrator) and keyboard only
+
+Run it once with NVDA (current release) and once with Narrator (Ctrl+Win+Enter); note which, its version and WebView2's (Settings → Apps → "Microsoft Edge WebView2 Runtime"). CI checks the accessibility tree Chromium builds for these pages (`pnpm site:capture a11y`), and WebView2 is Chromium, but no automated check runs a screen reader. NVDA should be in focus mode in the file list (it switches by itself; NVDA+Space toggles). Use a folder of a few thousand files for W17.3.
+
+- [ ] **W17.1** Start glasshouse with the screen reader running → it says the window, then the file list ("Files in <folder>", a grid or table) and the first row. No click is needed first.
+- [ ] **W17.2** ↓ and ↑ in the file list → each row is read: its kind for a folder, name, size and date, and "selected". Shift+↓ → the added row is read as selected. Ctrl+A → no long silence or freeze in a folder of a few thousand files.
+- [ ] **W17.3** A folder of a few thousand files: End, Home, Page Down → the row landed on is read each time, with its place ("row 3,000 of 3,001" or the like), not a wrong row or nothing.
+- [ ] **W17.4** Enter on a folder → "<folder>: N items" is said, then rows read as before. Backspace or Alt+↑ → the parent is said the same way.
+- [ ] **W17.5** Home, then ↑ → the focus goes to a column header, read with its sort ("name, sorted ascending"). ← and → read the other headers. Enter → "sorted by …, descending" and the header's sort changes. ↓ → back in the rows.
+- [ ] **W17.6** Ctrl+3 (Icons), Ctrl+4 (Tiles), Ctrl+5 (Grid) → the list is read as a list of items; each item's name, ", folder" for a folder, and "selected". Ctrl+1 goes back.
+- [ ] **W17.7** Ctrl+T twice, then Ctrl+Tab → the tab shown is said. Ctrl+\\ (split) → the focus is still in a file list, named "…, pane 1" or "pane 2"; Ctrl+F6 moves to the other and says its name.
+- [ ] **W17.8** F2 → "rename" dialog, its question and the field are read; typing works; Esc closes it and the focus is back on the same row. An empty name and Enter → the error is read at once.
+- [ ] **W17.9** Shift+Delete → the question is read without moving ("Permanently delete 1 item?"), the focus is on a button, Tab stays inside the dialog (it never reaches the file list behind), Esc cancels.
+- [ ] **W17.10** Ctrl+P → "Command palette", an edit field; ↓ reads each command with its shortcut; typing filters and the number of results is said; Esc gives the focus back to the file list.
+- [ ] **W17.11** Ctrl+, → "preferences" dialog. Tab reaches the filter, the categories and the settings; a category reads as current; a filter with no match says "No settings match …". Help → About and Help → Keybindings Cheatsheet read as dialogs with names.
+- [ ] **W17.12** Copy a file (Ctrl+C, Ctrl+V in another folder), then delete it → each toast (what was copied, what went to the trash) is read once, without the focus moving.
+- [ ] **W17.13** With the screen reader's own navigation (NVDA's browse mode, Narrator's scan mode): the tab bar reads as tabs with "Close tab <name>" buttons and a "New tab" button; the window buttons read "Minimize", "Maximize" or "Restore", "Close"; the toolbar's buttons and the breadcrumb ("Folder path") have names in words; no control is read as a lone symbol. Note any that is.
+- [ ] **W17.14** The same way, in the Inspector (View → Inspector, a file selected): "edit permissions" is a button; after it, each permission is a checkbox that Space toggles; "apply" and "cancel" are buttons.
+- [ ] **W17.15** Keyboard only, no screen reader: after any dialog, the palette, a menu (Alt, Esc) or a split, ↓ moves in the file list at once. Note any step after which the arrow keys do nothing until a click.
+- [ ] **W17.16** Known gaps, to note but not report: Tab moves between the sidebar, the file lists and the terminal, so the toolbar, the Inspector and the status bar are reached with the screen reader's own navigation, not Tab; the sidebar's rows have no tree roles yet; Miller Columns' side columns and the terminal's text aren't read.
+- [ ] **W17.17** A German or Nordic keyboard layout (Settings → Time & language): Ctrl+# (German: the key left of Enter) or Ctrl+' (Nordic) → the view splits, as Ctrl+\\ does on a US layout. Ctrl+AltGr+ß may or may not; the menu item always does.
+- [ ] **W17.18** Settings → Accessibility → Contrast themes → pick one (Windows High Contrast) → the app takes the system's colors; the focused row, the selected rows, the focused tab and its close button, and a focused column header are each clearly marked, and no text disappears.
+- [ ] **W17.19** Settings → Accessibility → Visual effects → Animation effects off, with Preferences → effects → motion on "system" → menus and dialogs appear at once.
+- [ ] **W17.20** Maximize the window, then read the window buttons → the middle one says "Restore"; restore it → "Maximize".
