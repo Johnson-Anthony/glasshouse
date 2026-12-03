@@ -1,0 +1,55 @@
+# transfers-and-cloud (task 42)
+
+Branch `claude/transfers-and-cloud`, from local `main` at 8131b85. Backlog: `survey-3.md`, section 42.
+
+## What changes for users
+1. **A folder copy no longer dies on one item.** When an entry can't be written where it's going (a link the drive can't hold, a name it can't hold, a named pipe, a file that can't be read), the copy stops at that entry and asks: Skip, Skip all, Cancel, and for a link also "copy what it points to" (once, or for all links). What's already copied stays. Cancel removes the copy, as Cancel in the tray does.
+2. **A move across drives asks the same way,** and a skipped item stays where it was: the source folder keeps only what wasn't moved.
+3. **Undo undoes what happened.** A copy with skips: the copy is deleted. A move with skips: what moved goes back into the source folder, next to what stayed. Redo repeats the same choices without asking.
+4. **Cloud files are marked and left alone.** A row whose content isn't on this device gets a cloud mark (read to screen readers). Previews, Find in Files and Find & Replace don't read such a file unless the user asks for it.
+
+## Design (details in the decision files)
+**The question is asked by the copy itself, where it fails.** `copy_entry` and `move_entry` take a policy (what "…all" answers have settled) and return a report (what was skipped, how many links were followed, the policy as it ended). On an entry the policy doesn't cover, the backend sends `op-ask` to the window that started the op and waits for `answer_op` (or a cancel; a window that closes or reloads cancels its waiting ops). A call with no op id can't ask and fails as before, so undo/redo and other callers never block.
+
+- Kinds: `link` (couldn't be made, or the file system never holds links), `name` (the target has Windows' name rules and the name breaks them: checked before writing, because FAT and Win32 change some names silently), `special` (pipe, socket, device), `error` (anything else on one entry). Disk full and a cancel still stop the whole copy.
+- The top item asks only for `link` and `name`; its other errors stay in the end-of-batch failure list, as today.
+- Following a link copies its target; a link that points back into what's being copied, or at something missing, can only be skipped.
+- Name rules: `winpath.rs` gets the rest of task 34's rules (`name_ok`, `has_windows_names`), mirrored from `winNames.ts` with the same test vectors. The dialog's wording comes from `windowsNameProblem`.
+- Keeping a copied file's or folder's mode becomes best effort (a file system that can't store it no longer fails the copy).
+- Partial move: after the copy, the source is deleted except the skipped entries and the folders above them. Undo uses a new `move_back` command: every entry of the moved folder goes back into the source folder, never replacing anything (checked before anything moves).
+- Dialogs queue: `DialogHost` showed only the latest dialog and dropped the one before it without resolving it. A question that arrives during a long copy must not replace a prompt the user is typing in, so a dialog opened while another shows now waits its turn.
+
+**Cloud flag.** `FileEntry.cloud`.
+- Windows: `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | RECALL_ON_OPEN | OFFLINE` from the directory enumeration (no file is opened). Pure function `cloud::attrs_cloud`, tested everywhere.
+- Linux: the listing's folder is on a cloud mount (`fuse.rclone`, `fuse.onedriver`, `fuse.gvfsd-fuse` and a short list of the same kind), read from `/proc/self/mounts` once per listing; every non-folder entry there is flagged. Per-file state isn't asked for (it would need a call per file, or reading it).
+- Find in Files skips flagged files and says how many, with "search them too". Find & Replace lists them as left alone. Hashes are only ever computed for files the user picked, so they stay as they are.
+
+## Files
+- Rust: `ops.rs` (ask/answer), `commands/fs_ops.rs` (the walk, move, `move_back`), new `commands/copy_items.rs` (policy, report, kinds, the rules for a destination), `winpath.rs` (name rules), new `cloud.rs`, `commands/listing.rs`, `commands/search.rs`, `commands/replace.rs`, `commands/system.rs` (fs type helper, debug-only override for e2e), `app_windows.rs` (cancel a closed window's waiting ops), `lib.rs`, `permissions/app.toml`.
+- Frontend: `api.ts`, `ops.ts`, `opStore.ts`, `transfer.ts`, `transferUi.ts`, `undoActions.ts`, `tags.ts`, `dialogs/DialogHost.tsx`, `dialogs/PasteSpecial.tsx`, `rows.ts`, `data.ts`, `components.tsx` (CloudMark), `preview/FilePreview.tsx`, `App.tsx` (find panel note), `styles/app.css`, the demo mock.
+- Tests: cargo (walk with skips, follow, cycles, partial move and `move_back`, ask/answer/cancel, name rules, cloud attrs and mounts, search skip), vitest (transfer results and summary, undo of partial moves, dialog queue, cloud mark and row name, preview gate, re-render count), e2e flow 7 (below).
+- Docs: ARCHITECTURE, two decision files, `docs/testing/windows.md` and `linux.md`.
+
+## e2e flow 7 (Linux)
+A folder holding a file, a subfolder, a symlink and `bad:name.txt`. The destination is a folder on another device (`/dev/shm`), which the debug build is told to treat as FAT (`GLASSHOUSE_DEBUG_FS_TYPE=<dir>=vfat`, read only with `debug_assertions`). No mount, no sudo.
+- Copy and paste: two questions; "copy target" for the link, Skip for the name. On disk: the link is a file with the target's content, the bad name is absent, the rest is there. Undo removes the copy.
+- Cut and paste: Skip all. The destination has the rest; the source folder holds exactly the link and the bad name. Undo puts everything back and removes the destination folder.
+
+## Steps
+1. Backend: name rules, `copy_items.rs`, ask/answer in `ops.rs`, the walk, move and `move_back`, tests.
+2. Frontend: api, ops, transfer, the dialog, undo, tags, DialogHost queue, tests.
+3. Cloud: backend flag and skips, frontend mark, preview gate, find note, tests.
+4. e2e flow, docs, decisions, checks, handoff.
+
+## Conditions from the lead (2026-11-23, with the plan's approval)
+1. A copy or move that skipped anything ends by saying so: the count per kind, a way to see the skipped paths (capped, "and N more"), and for a move that they're still in the source. The ops tray shows the count while it runs.
+2. GVfs is not all cloud: `fuse.gvfsd-fuse` is one mount whose first folder names the backend. Flag `google-drive:`, `onedrive:`, `dav:`, `davs:`; leave `smb-share:`, `sftp:`, `mtp:` and other LAN or device backends alone. rclone and onedriver mounts are flagged whole.
+3. Wording true on each platform: "not downloaded" on Windows (known per file); on Linux only the mount is known ("on a cloud mount; may need downloading"), in the row's accessible name too.
+4. The dialog queue keeps a11y's focus rules (`useDialogPanel`): the next queued dialog takes the focus when one closes, the focus ends in the file list after the last, and a question that arrives while the user types in another dialog waits its turn. A test in the style of `a11y.dom.test.tsx`.
+
+For the report: how tasks 51 (thumbnails) and 25 (folder size) should use the cloud flag; names go into new dialog text the way the existing confirm dialogs put them (task 39 reconciles).
+
+## Status
+- 2026-11-23: plan written; backend step started. Stopped by a usage limit with nothing committed.
+- 2026-12-03: **step 1 (backend) done and committed**: name rules in `winpath.rs`, `commands/copy_items.rs`, ask/answer in `ops.rs`, the walk, the partial move and `move_back` in `fs_ops.rs`, the fs-type helper and its debug override in `system.rs`. `cargo test`: 481 passed. Redo passes the entries skipped one at a time by path (`Policy::paths`), so it repeats the choices exactly.
+- Next: step 2 (frontend: `api.ts`, `ops.ts` and `opStore.ts` are changed but their callers aren't yet, so `pnpm build` fails until `transfer.ts`, `transferUi.ts`, `undoActions.ts`, `tags.ts` and `PasteSpecial.tsx` follow), then steps 3 and 4.
