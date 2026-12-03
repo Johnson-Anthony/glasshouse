@@ -3,10 +3,11 @@
 // they're unit-tested.
 import type { TrashEntry, TrashKey, TrashProblem } from "./api";
 import { basename } from "./paths";
+import { compareNames, count, formatSize } from "./locale";
 
 /** Newest first; ties by name. */
 export function sortTrash(entries: TrashEntry[]): TrashEntry[] {
-  return [...entries].sort((a, b) => b.deleted - a.deleted || a.name.localeCompare(b.name));
+  return [...entries].sort((a, b) => b.deleted - a.deleted || compareNames(a.name, b.name));
 }
 
 /** The key that names exactly this entry: its id, its original path and
@@ -15,18 +16,10 @@ export function trashKey(e: TrashEntry): TrashKey {
   return { original: e.original, from: e.deleted, to: e.deleted, id: e.id };
 }
 
-function bytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = n;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  return `${i === 0 ? v : v.toFixed(1)} ${units[i]}`;
-}
-
 /** A file's size, a folder's entry count, or "—" when neither could be read. */
 export function trashSizeText(e: Pick<TrashEntry, "size" | "entries">): string {
-  if (e.size !== null) return bytes(e.size);
-  if (e.entries !== null) return e.entries === 1 ? "1 item" : `${e.entries} items`;
+  if (e.size !== null) return formatSize(e.size);
+  if (e.entries !== null) return count(e.entries, "item");
   return "—";
 }
 

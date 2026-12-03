@@ -20,6 +20,7 @@ import { LOOK_APPLIED, type Density, type LookState } from "./look";
 import type { StatusItem } from "./statusItems";
 import { announce } from "./announce";
 import { useDialogPanel } from "./dialogs/dialogPanel";
+import { count, dateColumnWidth, sizeColumnWidth, type DateStyle } from "./locale";
 
 // ============= Titlebar =============
 export interface TabDef {
@@ -309,13 +310,7 @@ export function tagColor(tag: string | null): string {
 
 export { fullName } from "./viewRows";
 
-/** A modified/created time as "YYYY-MM-DD HH:MM" local time, "—" when unset. */
-export function formatDate(ms: number | null | undefined): string {
-  if (!ms) return "—";
-  const d = new Date(ms);
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+export { formatDate } from "./locale";
 
 // Map single-char git status codes to CSS-safe class suffixes. "?" isn't
 // valid in a class name, so we translate.
@@ -564,7 +559,7 @@ export function FilePane({
     const l = listed.current;
     if (l.said === gen || loading || error) return;
     l.said = gen;
-    announce(`${folder ?? "folder"}: ${files.length === 0 ? "empty" : files.length === 1 ? "1 item" : `${files.length} items`}`);
+    announce(`${folder ?? "folder"}: ${files.length === 0 ? "empty" : count(files.length, "item")}`);
   }, [gen, loading, error, folder, files]);
   const sorted = useRef({ gen, sortKey, sortDir });
   useEffect(() => {
@@ -1190,6 +1185,8 @@ export function FilePane({
       aria-rowcount={card ? undefined : displayFiles.length + headRows}
       aria-activedescendant={activeId}
       data-drop-path={dropPath || undefined}
+      // The size and date columns are as wide as the locale's longest.
+      style={{ "--date-w": dateColumnWidth(), "--size-w": sizeColumnWidth() } as React.CSSProperties}
       tabIndex={0}
       onFocus={() => { setPaneFocused(true); if (onActivate) onActivate(); }}
       onBlur={(e) => {
@@ -1262,7 +1259,7 @@ export function FilePane({
       {ghost && createPortal(
         <div className="drag-ghost" style={{ left: ghost.x + 10, top: ghost.y + 10 }}>
           {ghost.copy ? "copy " : "move "}
-          {ghost.count} item{ghost.count === 1 ? "" : "s"}
+          {count(ghost.count, "item")}
         </div>,
         document.body,
       )}
@@ -1378,6 +1375,8 @@ export interface TweakState extends LookState {
   showExtensions: boolean;
   showGitGutters: boolean;
   foldersFirst: boolean;
+  /** Dates as the system formats them, or ISO (locale.ts). */
+  dateFormat: DateStyle;
   /** The terminal types a `cd` when the active tab's folder changes. */
   termFollow: boolean;
   /** The window's zoom, as a factor (1 = 100%; see zoom.ts). */

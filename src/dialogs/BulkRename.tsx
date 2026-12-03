@@ -9,6 +9,7 @@ import { winNamesIn } from "../transferUi";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { count } from "../locale";
 
 // ============= Bulk rename dialog =============
 
@@ -223,7 +224,7 @@ export function BulkRenameDialog({ items, onClose, renameOne, listNames, onDone 
       // renamed or under a temporary name.
       const res = await runRenameSteps(steps, renameOne, ran => setProgress({ done: ran, total: steps.length }));
       if (res.ok) {
-        pushUndo(renameStepsUndo(`bulk rename ${changing} item(s)`, steps));
+        pushUndo(renameStepsUndo(`bulk rename ${count(changing, "item")}`, steps));
         onDone();
         onClose();
         return;
@@ -272,13 +273,13 @@ export function BulkRenameDialog({ items, onClose, renameOne, listNames, onDone 
             background: "var(--bg-2, #16161e)",
           }}
         >
-          <span style={{ color: "var(--accent)" }}>✎ bulk rename · {items.length} file{items.length === 1 ? "" : "s"}</span>
+          <span style={{ color: "var(--accent)" }}>✎ bulk rename · {count(items.length, "file")}</span>
           <span style={{ color: "var(--fg-3)", fontSize: 12 }}>
             {running
               ? `renaming ${progress?.done ?? 0}/${progress?.total ?? 0}…`
               : hasCollision
-                ? `${problems.size} problem${problems.size === 1 ? "" : "s"}`
-                : `${changedCount} change${changedCount === 1 ? "" : "s"}`}
+                ? `${count(problems.size, "problem")}`
+                : `${count(changedCount, "change")}`}
           </span>
           <button
             onClick={onClose}
@@ -461,7 +462,7 @@ export function BulkRenameDialog({ items, onClose, renameOne, listNames, onDone 
           >
             {running
               ? `renaming ${progress?.done ?? 0}/${progress?.total ?? 0}…`
-              : `rename ${changedCount} file${changedCount === 1 ? "" : "s"}`}
+              : `rename ${count(changedCount, "file")}`}
           </button>
         </div>
       </div>

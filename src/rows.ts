@@ -5,7 +5,7 @@
 import type { FileEntry } from "./api";
 import type { FileKind, GitStatus } from "./data";
 import type { InspectableFile } from "./preview/Inspector";
-import { formatDate } from "./components";
+import { formatDate, formatSize } from "./locale";
 import { entryName } from "./viewRows";
 
 function kindFromEntry(k: string): FileKind {
@@ -20,16 +20,10 @@ function kindFromEntry(k: string): FileKind {
   }
 }
 
+/** A row's size: the locale's formatter (locale.ts), and a dash for a
+ *  folder. */
 export function formatBytes(bytes: number, isDir: boolean): string {
-  if (isDir) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["K", "M", "G", "T"];
-  let v = bytes / 1024;
-  let ui = 0;
-  while (v >= 1024 && ui < units.length - 1) { v /= 1024; ui++; }
-  if (v >= 100) return `${v.toFixed(0)}${units[ui]}`;
-  if (v >= 10) return `${v.toFixed(1)}${units[ui]}`;
-  return `${v.toFixed(1)} ${units[ui]}`;
+  return isDir ? "—" : formatSize(bytes);
 }
 
 function normalizeGit(flag: string | null | undefined): GitStatus | null {

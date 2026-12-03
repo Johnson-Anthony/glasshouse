@@ -142,7 +142,8 @@ describe("dates", () => {
     expect(makeFormats({ time: "en-US" }).date(at, "iso")).toBe("2026-11-23 14:05");
     expect(makeFormats({ time: "en-US" }).dateLong(at, "iso")).toBe("2026-11-23 14:05:09");
     expect(makeFormats({ time: "en-US" }).day(at, "iso")).toBe("2026-11-23");
-    expect(makeFormats({ time: "en-US" }).time(new Date(at), "iso")).toBe("14:05");
+    expect(makeFormats({ time: "en-US" }).time(new Date(at), "iso")).toBe("14:05:09");
+    expect(makeFormats({ time: "de-DE" }).day(at, "system")).toBe("23.11.2026");
   });
 
   it("falls back to Intl's default for a tag Intl won't take", () => {

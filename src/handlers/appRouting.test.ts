@@ -135,12 +135,12 @@ describe("fileOpsHandler", () => {
       .mockResolvedValueOnce(undefined);
     await owner("Delete Permanently", ctx);
     expect(dialogs.showConfirm).toHaveBeenCalledWith(expect.objectContaining({
-      message: "Permanently delete 3 item(s), including 1 folder(s) and everything in them? This cannot be undone.",
+      message: "Permanently delete 3 items, including 1 folder and everything in them? This cannot be undone.",
     }));
     expect(vi.mocked(api.deleteEntry).mock.calls).toEqual([["/w/a.txt", true], ["/w/dir", true], ["/w/b.txt", true]]);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(dialogs.showAlert).toHaveBeenCalledWith(expect.objectContaining({
-      title: "couldn't delete 1 of 3 item(s)",
+      title: "couldn't delete 1 of 3 items",
       message: "dir: Permission denied (os error 13)",
     }));
   });
@@ -165,8 +165,8 @@ describe("fileOpsHandler", () => {
     expect(vi.mocked(api.deleteEntry).mock.calls).toEqual([["/w/b.txt", true]]);
     // Ctrl+Z restores a.txt, then says the deletion can't be undone.
     expect(undoStack.map(e => [e.label, Boolean(e.irreversible)])).toEqual([
-      ["delete 1 item(s) permanently", true],
-      ["move 1 item(s) to the Trash", false],
+      ["delete 1 item permanently", true],
+      ["move 1 item to the Trash", false],
     ]);
   });
 
@@ -189,26 +189,26 @@ describe("fileOpsHandler", () => {
     await owner("Move to Trash", ctx);
     expect(vi.mocked(api.moveToTrash).mock.calls).toEqual([["/w/a.txt"], ["/w/b.txt"], ["/w/c.txt"]]);
     // One undo entry, for the one that went.
-    expect(undoStack.map(e => e.label)).toEqual(["move 1 item(s) to the Trash"]);
+    expect(undoStack.map(e => e.label)).toEqual(["move 1 item to the Trash"]);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(dialogs.showAlert).toHaveBeenCalledWith(expect.objectContaining({
-      title: "couldn't move 2 of 3 item(s) to the Trash",
+      title: "couldn't move 2 of 3 items to the Trash",
       message: "a.txt: busy\nc.txt: gone",
     }));
   });
 
   it("asks before deleting permanently, and says folders go with their contents", () => {
-    expect(deleteConfirmText(2, 0)).toBe("Permanently delete 2 item(s)? This cannot be undone.");
+    expect(deleteConfirmText(2, 0)).toBe("Permanently delete 2 items? This cannot be undone.");
     expect(deleteConfirmText(1, 1)).toBe("Permanently delete 1 folder and everything in it? This cannot be undone.");
     expect(deleteConfirmText(4, 2)).toBe(
-      "Permanently delete 4 item(s), including 2 folder(s) and everything in them? This cannot be undone.");
+      "Permanently delete 4 items, including 2 folders and everything in them? This cannot be undone.");
   });
 
   it("doesn't count a link to a folder as a folder to delete", async () => {
     const ctx = makeCtx([entry("link", { kind: "folder", is_symlink: true })], [0]);
     await owner("Delete Permanently", ctx);
     expect(dialogs.showConfirm).toHaveBeenCalledWith(expect.objectContaining({
-      message: "Permanently delete 1 item(s)? This cannot be undone.",
+      message: "Permanently delete 1 item? This cannot be undone.",
     }));
   });
 
@@ -270,7 +270,7 @@ describe("targetHandler", () => {
     expect(await owner("Move to Trash", ctx)).toBe(targetHandler);
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(dialogs.showAlert).toHaveBeenCalledWith(expect.objectContaining({
-      title: "couldn't move 1 of 1 item(s) to the Trash",
+      title: "couldn't move 1 of 1 item to the Trash",
       message: "t.txt: busy",
     }));
   });

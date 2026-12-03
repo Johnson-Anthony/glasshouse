@@ -5,6 +5,7 @@ import { errText } from "../errors";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { count, formatDateLong, formatSize } from "../locale";
 
 // ============= PropertiesDialog =============
 export interface PropertiesDialogProps {
@@ -12,14 +13,10 @@ export interface PropertiesDialogProps {
   onClose: () => void;
 }
 
+/** "5.2 MB (5,452,595 bytes)": the exact count too, once the size is
+ *  rounded. */
 function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const kb = n / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
+  return n < 1024 ? formatSize(n) : `${formatSize(n)} (${count(n, "byte")})`;
 }
 
 export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
@@ -59,7 +56,7 @@ export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
     ["path", entry.path],
     ["kind", entry.kind],
     ["size", isFolder ? "—" : formatBytes(entry.size)],
-    ["modified", entry.modified_ms ? new Date(entry.modified_ms).toLocaleString() : "—"],
+    ["modified", formatDateLong(entry.modified_ms)],
     ["extension", entry.ext && entry.ext.length > 0 ? entry.ext : "—"],
     ["hidden", entry.hidden ? "yes" : "no"],
     ["symlink", entry.is_symlink ? "yes" : "no"],

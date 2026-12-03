@@ -211,8 +211,8 @@ export function makeFormats(locales: Locales = {}): Formats {
     // Two-digit day and month keep the column's dates one width.
     list = new Intl.DateTimeFormat(time, { year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", minute: "2-digit" });
     long = new Intl.DateTimeFormat(time, { dateStyle: "medium", timeStyle: "medium" });
-    dayFmt = new Intl.DateTimeFormat(time, { dateStyle: "medium" });
-    clock = new Intl.DateTimeFormat(time, { hour: "numeric", minute: "2-digit" });
+    dayFmt = new Intl.DateTimeFormat(time, { year: "numeric", month: "2-digit", day: "2-digit" });
+    clock = new Intl.DateTimeFormat(time, { hour: "numeric", minute: "2-digit", second: "2-digit" });
   }
   const iso = (style: DateStyle) => style === "iso" || time === null;
 
@@ -239,7 +239,7 @@ export function makeFormats(locales: Locales = {}): Formats {
       return iso(style) ? `${isoDay(d)} ${isoMinute(d)}:${pad(d.getSeconds())}` : long!.format(d);
     },
     day: (ms, style) => (iso(style) ? isoDay(new Date(ms)) : dayFmt!.format(new Date(ms))),
-    time: (d, style) => (iso(style) ? isoMinute(d) : clock!.format(d)),
+    time: (d, style) => (iso(style) ? `${isoMinute(d)}:${pad(d.getSeconds())}` : clock!.format(d)),
     // The widest date this locale gives: every digit is as wide as the
     // next, so one late morning and one late evening cover it. 6.6px is a
     // monospace character at the date's 11px; the ISO date comes to the
@@ -281,11 +281,27 @@ export function validDateStyle(v: unknown): DateStyle {
   return v === "iso" ? "iso" : "system";
 }
 
+/** A date as `style` writes it, for Preferences to show next to the choice. */
+export function dateExample(style: DateStyle): string {
+  return formats.date(new Date(2026, 10, 23, 14, 5).getTime(), style);
+}
+
 /** The shared name order, for a sort that keeps its rows' keys. */
 export const names = (): NameOrder => order;
 
 /** Compare two file names as every list in the app orders them. */
 export const compareNames = (a: string, b: string): number => order.compare(a, b);
+
+/** A folder's entries in the order every list shows them: folders first,
+ *  then by name. `list_dir`'s own order is only a fixed one for a selection
+ *  to index; the sidebar tree, Miller's outer columns, the folder picker
+ *  and the folder preview sort with this, as the file pane's name sort does
+ *  (viewRows.ts). */
+export function inNameOrder<T extends { name: string; kind: string }>(entries: T[]): T[] {
+  const keyed = entries.map(e => ({ e, folder: e.kind === "folder" ? 0 : 1, key: order.key(e.name) }));
+  keyed.sort((a, b) => a.folder - b.folder || order.compareKeyed(a.e.name, a.key, b.e.name, b.key));
+  return keyed.map(k => k.e);
+}
 
 /** "512 bytes", "5.2 kB", "1.4 GB": a size in the locale's digits and unit
  *  names. */
@@ -300,10 +316,10 @@ export const formatDate = (ms: number | null | undefined): string => formats.dat
 /** A date and time to the second, where there's room for it. */
 export const formatDateLong = (ms: number | null | undefined): string => formats.dateLong(ms, dateStyle);
 
-/** A day without a time. */
+/** A day without a time, in numbers. */
 export const formatDay = (ms: number): string => formats.day(ms, dateStyle);
 
-/** The time of day, for the status bar's clock. */
+/** The time of day to the second, for the status bar's clock. */
 export const formatTime = (d: Date): string => formats.time(d, dateStyle);
 
 /** The file list's date and size columns as CSS lengths, wide enough for

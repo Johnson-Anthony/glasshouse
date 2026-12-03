@@ -32,6 +32,7 @@ import { contentUndo, createUndo, madeUndo, moveUndo } from "../undoActions";
 import { droppingTags, renamePath } from "../tags";
 import { isSessionKey } from "../session";
 import { collectFacts, issueUrl, PREVIEW_INTRO, PREVIEW_NOTE, REPO_URL, reportText } from "../bugReport";
+import { count } from "../locale";
 
 async function promptAndCreate(ctx: HandlerCtx, defaultName: string, body = ""): Promise<void> {
   const taken = await namesIn(ctx.cwd);
@@ -162,12 +163,12 @@ async function pasteAsLinks(
     const remake = async () => {
       for (const { target, link } of made) await create(target, link);
     };
-    pushUndo(madeUndo(`paste ${made.length} ${noun}(s)`, made.map(m => m.link), remake, {
+    pushUndo(madeUndo(`paste ${count(made.length, noun)}`, made.map(m => m.link), remake, {
       verb: "created",
       needs: hard ? made.map(m => m.target) : [],
     }));
   }
-  dialogs.showToast({ message: `created ${made.length}/${paths.length} ${noun}(s)`, variant: "success" });
+  dialogs.showToast({ message: `created ${made.length} of ${count(paths.length, noun)}`, variant: "success" });
   ctx.refresh();
 }
 
@@ -289,7 +290,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       const body = JSON.stringify({ version: 2, settings }, null, 2);
       if (!(await exportLayout(ctx.cwd, body))) return true;
       dialogs.showToast({
-        message: `exported ${Object.keys(settings).length} setting(s) → ${joinPath(ctx.cwd, ".glasshouserc")}`,
+        message: `exported ${count(Object.keys(settings).length, "setting")} → ${joinPath(ctx.cwd, ".glasshouserc")}`,
         variant: "success",
       });
       ctx.refresh();
@@ -330,7 +331,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       }
       const ok = await dialogs.showConfirm({
         title: "import layout",
-        message: `Apply ${entries.length} setting(s) from ${source}?\n\nThe app reloads to pick them up.`,
+        message: `Apply ${count(entries.length, "setting")} from ${source}?\n\nThe app reloads to pick them up.`,
       });
       if (!ok) return true;
       for (const [k, v] of entries) {
@@ -411,7 +412,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       }
       const res = await runTransfer(asItems(paths), ctx.cwd, "copy", transferDeps);
       if (!res) return true;
-      pushTransferUndo(res, "copy", `paste copy ${res.done.length} item(s)`);
+      pushTransferUndo(res, "copy", `paste copy ${count(res.done.length, "item")}`);
       let verified = 0;
       const verifyCancelled = await runOp(`verifying ${res.done.length} cop${res.done.length === 1 ? "y" : "ies"}`, async track => {
         for (const { src, dst } of res.done) {

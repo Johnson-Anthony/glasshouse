@@ -8,6 +8,7 @@
 import { pathOps } from "./paths";
 import { isCancelled } from "./opStore";
 import { errText } from "./errors";
+import { count } from "./locale";
 
 // Path rules follow the `windows` flag each entry point is given (the app
 // passes IS_WINDOWS), so both flavors can be tested on any host.
@@ -338,7 +339,7 @@ export async function runTransfer(
 
 // ---------- messages ----------
 
-const countItems = (n: number) => `${n} item(s)`;
+const countItems = (n: number) => `${count(n, "item")}`;
 
 /** Text for the conflict question. */
 export function conflictMessage(names: string[], dstDir: string, windows: boolean): string {

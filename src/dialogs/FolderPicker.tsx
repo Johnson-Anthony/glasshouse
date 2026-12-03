@@ -3,6 +3,7 @@ import { drives as apiDrives, homeDir as apiHomeDir, listDir, type Drive, type F
 import { parentPath, splitBreadcrumb } from "../paths";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { inNameOrder } from "../locale";
 
 // ============= FolderPickerDialog =============
 // In-app folder picker modal. Replaces the Tauri native open-directory dialog
@@ -41,7 +42,7 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
     void (async () => {
       const list = await listDir(cwd, false);
       if (cancelled) return;
-      setEntries(list.filter(e => e.kind === "folder"));
+      setEntries(inNameOrder(list.filter(e => e.kind === "folder")));
       setBusy(false);
     })();
     return () => { cancelled = true; };

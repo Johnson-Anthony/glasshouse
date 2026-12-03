@@ -85,8 +85,8 @@ describe("update words", () => {
     expect(dayText("2026-12-01T10:00:00Z")).toBe("2026-12-01");
     expect(dayText("nonsense")).toBe("");
     expect(dayText(null)).toBe("");
-    expect(progressText(12_300_000, 80_100_000)).toBe("12.3 MB of 80.1 MB");
-    expect(progressText(500_000, null)).toBe("0.5 MB");
+    expect(progressText(12.3 * 1024 ** 2, 80.1 * 1024 ** 2)).toBe("12.3 MB of 80.1 MB");
+    expect(progressText(500 * 1024, null)).toBe("500 kB");
     expect(fileOf("https://x.test/a/glasshouse_0.3.0_amd64.deb")).toBe("glasshouse_0.3.0_amd64.deb");
     expect(fileOf("not a url")).toBe("");
     expect(releasePage("0.3.0")).toBe("https://github.com/Johnson-Anthony/glasshouse/releases/tag/v0.3.0");

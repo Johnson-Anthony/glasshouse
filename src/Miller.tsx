@@ -11,6 +11,7 @@ import { listDir, unwatchDir, watchDir, type FileEntry } from "./api";
 import { normalizePath, parentPath } from "./paths";
 import { RefreshGate } from "./refreshGate";
 import { LinkMark } from "./components";
+import { formatDateLong, formatSize, inNameOrder } from "./locale";
 import { entryName, viewRows } from "./viewRows";
 import type { FileKind, FileRow, GitStatus } from "./data";
 import type { SortDir, SortKey } from "./state";
@@ -53,13 +54,6 @@ function rowIcon(e: FileEntry): string {
   return e.kind === "folder" ? "▸" : "·";
 }
 
-function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} K`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} M`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(1)} G`;
-}
-
 /** A folder's entries, tagged with the folder, so a column never shows one
  *  folder's rows under another's path while the new listing is on its way. */
 type Column = { path: string; entries: FileEntry[] };
@@ -75,7 +69,7 @@ function useColumn(path: string | null, showHidden: boolean): FileEntry[] | null
     let live = true;
     let unlisten: (() => void) | null = null;
     const gate = new RefreshGate<void>(async () => {
-      const entries = await listDir(path, showHidden);
+      const entries = inNameOrder(await listDir(path, showHidden));
       if (live) setCol({ path, entries });
     });
     gate.start();
@@ -170,8 +164,8 @@ export function MillerView({
           <div className="mpreview">
             <div className="mp-name">{focused.name}</div>
             <div className="mp-line">kind <span>{focused.kind}</span></div>
-            <div className="mp-line">size <span>{fmtBytes(focused.size)}</span></div>
-            <div className="mp-line">modified <span>{new Date(focused.modified_ms).toLocaleString()}</span></div>
+            <div className="mp-line">size <span>{formatSize(focused.size)}</span></div>
+            <div className="mp-line">modified <span>{formatDateLong(focused.modified_ms)}</span></div>
             {focused.git && <div className="mp-line">git <span>{focused.git}</span></div>}
           </div>
         )}

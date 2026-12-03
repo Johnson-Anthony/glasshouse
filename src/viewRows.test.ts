@@ -32,12 +32,12 @@ describe("viewRows name order", () => {
   });
 
   it("sorts accented and capital letters with their plain letters", () => {
-    const list = [row("Zoo"), row("éclair"), row("apple"), row("Eagle"), row("über")];
+    const list = [row("Zoo", ""), row("éclair", ""), row("apple", ""), row("Eagle", ""), row("über", "")];
     expect(order(list)).toEqual(["apple", "Eagle", "éclair", "über", "Zoo"]);
   });
 
   it("gives names equal but for case one order, whatever order they came in", () => {
-    const a = [row("readme"), row("README"), row("Readme")];
+    const a = [row("readme", ""), row("README", ""), row("Readme", "")];
     const want = order(a);
     expect(order([a[2], a[0], a[1]])).toEqual(want);
     expect(order([a[1], a[2], a[0]])).toEqual(want);

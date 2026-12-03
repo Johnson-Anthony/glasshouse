@@ -4,6 +4,7 @@ import {
   type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
 } from "../api";
 import type { TweakState } from "../components";
+import { dateExample, type DateStyle } from "../locale";
 import { AA_LARGE, contrast, normalizeHex } from "../contrast";
 import { errText } from "../errors";
 import { KEYMAP, matches } from "../keymap";
@@ -211,6 +212,8 @@ interface SectionProps {
 }
 
 const OFF_ON: Array<[boolean, string]> = [[false, "off"], [true, "on"]];
+/** Dates as the system's region writes them, or always year-month-day. */
+const DATE_FORMATS: Array<[DateStyle, string]> = [["system", "system"], ["iso", "ISO"]];
 const SHOW_HIDE: Array<[boolean, string]> = [[false, "hide"], [true, "show"]];
 
 // ---- theme ----
@@ -761,6 +764,10 @@ function FilesSection({ state, set }: SectionProps) {
       </Row>
       <Row label="git gutters" keys="git status">
         <Choice label="git gutters" value={state.showGitGutters} options={SHOW_HIDE} onPick={set("showGitGutters")} />
+      </Row>
+      {/* The hint is a date as the choice writes it. */}
+      <Row label="dates" hint={dateExample(state.dateFormat)} keys="date time format modified locale region iso">
+        <Choice label="dates" value={state.dateFormat} options={DATE_FORMATS} onPick={set("dateFormat")} />
       </Row>
     </Section>
   );

@@ -618,7 +618,7 @@ html, body {
 }
 .pane-head {
   display: grid;
-  grid-template-columns: 24px 2fr 1fr 100px 120px 80px;
+  grid-template-columns: 24px 2fr 1fr var(--size-w, 100px) var(--date-w, 120px) 80px;
   padding: 5px 10px;
   font-size: calc(10.5px * var(--fs-k, 1));
   text-transform: uppercase;
@@ -658,7 +658,7 @@ html, body {
 }
 .row {
   display: grid;
-  grid-template-columns: 24px 2fr 1fr 100px 120px 80px;
+  grid-template-columns: 24px 2fr 1fr var(--size-w, 100px) var(--date-w, 120px) 80px;
   padding: 0 10px;
   height: var(--row-h);
   align-items: center;
@@ -767,12 +767,12 @@ html, body {
  * display-mode overrides further down are more specific and still win in
  * grid/icons/tiles modes. */
 @container (max-width: 640px) {
-  .pane-head, .row { grid-template-columns: 24px 1fr 100px 120px 48px; }
+  .pane-head, .row { grid-template-columns: 24px 1fr var(--size-w, 100px) var(--date-w, 120px) 48px; }
   /* .pane prefix outranks `.pane-head .col { display: flex }` */
   .pane .c-tag { display: none; }
 }
 @container (max-width: 500px) {
-  .pane-head, .row { grid-template-columns: 24px 1fr 90px 120px; }
+  .pane-head, .row { grid-template-columns: 24px 1fr 90px var(--date-w, 120px); }
   .pane .c-git { display: none; }
 }
 @container (max-width: 380px) {

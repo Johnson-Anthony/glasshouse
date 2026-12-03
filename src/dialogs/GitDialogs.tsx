@@ -6,6 +6,7 @@ import { pickMove } from "./DialogHost";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
 import { useEscapeClose } from "./useEscapeClose";
+import { count } from "../locale";
 
 // ============= GitDialogHost (branch picker, commit dialog) =============
 // The git menu's two dialogs, opened through `gitDialogs` like DialogHost's
@@ -298,7 +299,7 @@ function CommitDialog({ opts, onDone }: { opts: CommitOptions; onDone: (v: strin
           {note && <div className="gitdlg-note">{note}</div>}
           {info.unstaged > 0 && (
             <div className="gitdlg-note">
-              {info.unstaged} change{info.unstaged === 1 ? "" : "s"} not staged won't be in the commit
+              {count(info.unstaged, "change")} not staged won't be in the commit
             </div>
           )}
           <textarea

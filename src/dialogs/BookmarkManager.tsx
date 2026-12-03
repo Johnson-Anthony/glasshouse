@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { count } from "../locale";
 
 // ============= BookmarkManagerDialog =============
 export interface BookmarkManagerDialogProps {
@@ -63,7 +64,7 @@ export function BookmarkManagerDialog({ pins, onClose, onSave, onGoTo }: Bookmar
           }}>×</button>
         </div>
         <div style={{ padding: "6px 12px", borderBottom: "1px solid var(--fg-3)", fontSize: 11, color: "var(--fg-3)" }}>
-          {working.length} pin{working.length === 1 ? "" : "s"}
+          {count(working.length, "pin")}
         </div>
         <div style={{ overflow: "auto", flex: 1, padding: "6px 6px", display: "flex", flexDirection: "column", gap: 2 }}>
           {working.length === 0 && (

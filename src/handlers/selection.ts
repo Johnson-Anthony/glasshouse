@@ -2,6 +2,7 @@ import { dialogs } from "../dialogs/DialogHost";
 import type { FileEntry } from "../api";
 import { getTags } from "../tags";
 import type { Handler } from "./types";
+import { count } from "../locale";
 
 function globToRegex(glob: string): RegExp {
   let out = "";
@@ -51,7 +52,7 @@ export const selectionHandler: Handler = async (label, ctx) => {
       const next = pick(e => re.test(e.name));
       setSelected(next);
       dialogs.showToast({
-        message: `selected ${next.length} item(s) matching "${pattern}"`,
+        message: `selected ${count(next.length, "item")} matching "${pattern}"`,
         variant: next.length > 0 ? "success" : "info",
       });
       return true;
@@ -77,7 +78,7 @@ export const selectionHandler: Handler = async (label, ctx) => {
       const next = pick(e => re.test(e.name));
       setSelected(next);
       dialogs.showToast({
-        message: `selected ${next.length} item(s)`,
+        message: `selected ${count(next.length, "item")}`,
         variant: next.length > 0 ? "success" : "info",
       });
       return true;
@@ -102,7 +103,7 @@ export const selectionHandler: Handler = async (label, ctx) => {
       const next = pick(e => e.ext.toLowerCase() === target);
       setSelected(next);
       dialogs.showToast({
-        message: `selected ${next.length} .${target} file(s)`,
+        message: `selected ${count(next.length, "." + target + " file")}`,
         variant: next.length > 0 ? "success" : "info",
       });
       return true;
@@ -130,7 +131,7 @@ export const selectionHandler: Handler = async (label, ctx) => {
       const next = pick(e => (tags[e.path] ?? []).includes(target));
       setSelected(next);
       dialogs.showToast({
-        message: `selected ${next.length} item(s) tagged "${target}"`,
+        message: `selected ${count(next.length, "item")} tagged "${target}"`,
         variant: next.length > 0 ? "success" : "info",
       });
       return true;

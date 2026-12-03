@@ -5,6 +5,7 @@ import { fullName, kindIcon } from "../components";
 import type { InspectableFile } from "./Inspector";
 import { errText } from "../errors";
 import { copyText as copyToClipboard } from "../clipboard";
+import { count, inNameOrder } from "../locale";
 
 // Heuristic: text-like if kind is text/code OR extension matches a plain-text
 // family. Used so the preview can attempt to render small config files that
@@ -221,9 +222,7 @@ function FolderPreview({ path, large }: { path: string; large: boolean }) {
     void (async () => {
       const es = await listDir(path, true);
       if (cancelled) return;
-      const sorted = [...es].sort((a, b) =>
-        (a.kind === "folder" ? 0 : 1) - (b.kind === "folder" ? 0 : 1) || a.name.localeCompare(b.name),
-      );
+      const sorted = inNameOrder(es);
       setEntries(sorted);
     })();
     return () => { cancelled = true; };
@@ -236,7 +235,7 @@ function FolderPreview({ path, large }: { path: string; large: boolean }) {
   return (
     <div className="pv-folder">
       <div className="sum">
-        {entries.length} item{entries.length === 1 ? "" : "s"}{hidden > 0 ? ` · ${hidden} hidden` : ""}
+        {count(entries.length, "item")}{hidden > 0 ? ` · ${hidden} hidden` : ""}
       </div>
       {shown.map((e) => {
         const ki = kindIcon(e.kind as FileKind);
@@ -342,7 +341,7 @@ function PdfPreview({ file, large }: { file: InspectableFile; large: boolean }) 
         if (!cancelled && loaded.numPages > maxPages) {
           const more = document.createElement("div");
           more.className = "more";
-          more.textContent = `+${loaded.numPages - maxPages} more page${loaded.numPages - maxPages === 1 ? "" : "s"}`;
+          more.textContent = `+${count(loaded.numPages - maxPages, "more page")}`;
           holder.appendChild(more);
         }
         if (!cancelled) setLoading(false);
@@ -366,7 +365,7 @@ function PdfPreview({ file, large }: { file: InspectableFile; large: boolean }) 
       {loading && <div className="ghost" style={{ position: "absolute", zIndex: 1 }}>rendering pdf…</div>}
       <div ref={holderRef} className="pv-pdf" />
       {pageCount > 0 && !loading && (
-        <div className="pv-badge">{pageCount} page{pageCount === 1 ? "" : "s"} · pdf</div>
+        <div className="pv-badge">{count(pageCount, "page")} · pdf</div>
       )}
     </>
   );

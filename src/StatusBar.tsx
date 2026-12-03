@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { netRate, pathFsType, pathSpace, systemInfo, type GitInfo, type NetRate, type Space, type SystemInfo } from "./api";
 import { formatBytes } from "./rows";
+import { count, formatCount, formatSize, formatTime } from "./locale";
 import { LEFT_ITEMS, statusNeeds, type StatusItem } from "./statusItems";
 
 // ============= Status bar =============
@@ -30,18 +31,9 @@ function formatUptime(s: number): string {
   return `${pad(h)}:${pad(m)}:${pad(sec)}`;
 }
 
-function formatMemGB(bytes: number): string {
-  if (!bytes) return "—";
-  const g = bytes / (1024 ** 3);
-  if (g >= 10) return `${g.toFixed(0)}G`;
-  return `${g.toFixed(1)}G`;
-}
-
+/** A transfer rate: the size formatter's text, per second. */
 function formatBytesRate(bps: number): string {
-  if (!bps || bps < 1) return "0";
-  if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)}M`;
-  if (bps >= 1024) return `${Math.round(bps / 1024)}K`;
-  return `${bps}`;
+  return `${formatSize(bps && bps >= 1 ? bps : 0)}/s`;
 }
 
 /** Whether the page is in view (not a minimized or hidden window). */
@@ -121,7 +113,7 @@ export function StatusBar({ items, selectedCount, totalCount, folderSize, select
         return <div className="sb-seg accent"><span className="lbl">⎇</span><span className="val">{gitInfo.branch}</span>{ahead && <span style={dim}>{ahead}</span>}</div>;
       }
       case "items":
-        return <div className="sb-seg" title={`${selectedCount} selected of ${totalCount} items`}><span className="lbl">sel</span><span className="val" style={numStyle(4)}>{selectedCount}</span><span style={dim}>/ <span style={numStyle(4)}>{totalCount}</span></span></div>;
+        return <div className="sb-seg" title={`${formatCount(selectedCount)} selected of ${count(totalCount, "item")}`}><span className="lbl">sel</span><span className="val" style={numStyle(4)}>{selectedCount}</span><span style={dim}>/ <span style={numStyle(4)}>{totalCount}</span></span></div>;
       case "size":
         return (
           <div className="sb-seg" title={selectionSize === null ? "size of the files in this folder" : "size of the selected files (folders aren't counted)"}>
@@ -141,20 +133,20 @@ export function StatusBar({ items, selectedCount, totalCount, folderSize, select
         return (
           <div className="sb-seg warn" title="memory in use">
             <span className="lbl">mem</span><span className="val" style={numStyle(4)}>{sys ? `${sys.mem_pct.toFixed(0)}%` : "—"}</span>
-            <span style={dim}>{sys ? formatMemGB(sys.mem_used) : ""}</span>
+            <span style={dim}>{sys && sys.mem_used ? formatSize(sys.mem_used) : ""}</span>
           </div>
         );
       case "cpu":
         return <div className="sb-seg ok"><span className="lbl">cpu</span><span className="val" style={numStyle(4)}>{sys ? `${sys.cpu_pct.toFixed(0).padStart(2, "0")}%` : "—"}</span></div>;
       case "net":
-        return <div className="sb-seg"><span className="lbl">net</span><span className="val" style={numStyle(13)}>{net ? `↓${formatBytesRate(net.down_bps)} ↑${formatBytesRate(net.up_bps)}` : "—"}</span></div>;
+        return <div className="sb-seg"><span className="lbl">net</span><span className="val" style={numStyle(24)}>{net ? `↓${formatBytesRate(net.down_bps)} ↑${formatBytesRate(net.up_bps)}` : "—"}</span></div>;
       case "term":
         return <button type="button" className="sb-seg plain-btn" aria-label="Terminal" onClick={onToggleTerm}><span className="val" style={{ color: "var(--accent)" }}>⌨ term</span></button>;
       case "uptime":
         return <div className="sb-seg"><span className="lbl">up</span><span className="val" style={numStyle(8)}>{sys ? formatUptime(sys.uptime_s) : "—"}</span></div>;
       case "clock": {
         const t = clockNow ?? new Date();
-        return <div className="sb-seg"><span className="val" style={numStyle(8)}>{`${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`}</span></div>;
+        return <div className="sb-seg"><span className="val" style={numStyle(8)}>{formatTime(t)}</span></div>;
       }
     }
   };

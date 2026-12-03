@@ -103,6 +103,7 @@ import { showError } from "./errorDialog";
 import { findStatusText } from "./findStatus";
 import { dropPaths, dropTargetAt, swallowHandOffClicks } from "./dragDrop";
 import { OsDrop } from "./OsDrop";
+import { count, setDateStyle, validDateStyle } from "./locale";
 
 // xterm is most of the terminal's weight, so the drawer is its own chunk,
 // loaded the first time the terminal opens.
@@ -114,6 +115,7 @@ const TWEAK_DEFAULTS: TweakState = {
   showExtensions: true,
   showGitGutters: true,
   foldersFirst: true,
+  dateFormat: "system",
   termFollow: true,
   zoom: ZOOM_DEFAULT,
   showSidebar: true,
@@ -130,6 +132,7 @@ function readTweaks(raw: string | null): TweakState {
   const saved = JSON.parse(raw || "null");
   return saved ? {
     ...TWEAK_DEFAULTS, ...saved, ...migrateLook(saved), zoom: validZoom(saved.zoom),
+    dateFormat: validDateStyle(saved.dateFormat),
     // Only a saved false hides a panel.
     showSidebar: saved.showSidebar !== false,
     showInspector: saved.showInspector !== false,
@@ -1016,14 +1019,17 @@ export function App() {
   // Each pane's rows; the focused pane's drive the Inspector and status bar.
   const shown0 = tabLayout.shownHandle(0);
   const shown1 = tabLayout.shownHandle(1);
+  // A row holds its date as text, so the rows are built again when the
+  // date setting changes.
+  setDateStyle(state.dateFormat);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
-  }, [shown0?.state.entries, tagStore]);
+  }, [shown0?.state.entries, tagStore, state.dateFormat]);
   const rows1: InspectableFile[] = useMemo(() => {
     if (!shown1) return [];
     return shown1.state.entries.map(e => entryToRow(e, tagStore));
-  }, [shown1?.state.entries, tagStore]);
+  }, [shown1?.state.entries, tagStore, state.dateFormat]);
   const liveRows = layout.focus === 1 ? rows1 : rows0;
 
   const selectedForInspector = activeHandle?.state.selected ?? [];
@@ -1056,7 +1062,7 @@ export function App() {
     void (async () => {
       const res = await runTransfer(asItems(srcPaths), dstDir, op, transferDeps);
       if (!res) return;
-      pushTransferUndo(res, op, `${op} ${res.done.length} item(s) to ${dstDir}`);
+      pushTransferUndo(res, op, `${op} ${count(res.done.length, "item")} to ${dstDir}`);
       reportTransfer(res, op, true);
       refresh();
     })();
@@ -1525,7 +1531,7 @@ export function App() {
           onSave={(nextPins) => {
             savePins(nextPins);
             setBookmarkManagerOpen(false);
-            dialogs.showToast({ message: `saved ${nextPins.length} bookmark${nextPins.length === 1 ? "" : "s"}`, variant: "success" });
+            dialogs.showToast({ message: `saved ${count(nextPins.length, "bookmark")}`, variant: "success" });
           }}
           onGoTo={(p) => activeHandle?.actions.goTo(p)}
         />

@@ -6,6 +6,7 @@ import { isModalOpen } from "./dialogs/modal";
 import { RefreshGate } from "./refreshGate";
 import { dropTree, pruneUnder } from "./treeRefresh";
 import { pruneGoneTags } from "./tags";
+import { formatSize, inNameOrder } from "./locale";
 
 // ============= Sidebar =============
 interface TreeNodeState {
@@ -17,16 +18,6 @@ interface TreeNodeState {
   // children are stored in a sibling map keyed by path
 }
 
-function formatSidebarBytes(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0B";
-  const units = ["B", "K", "M", "G", "T", "P"];
-  let v = n;
-  let ui = 0;
-  while (v >= 1024 && ui < units.length - 1) { v /= 1024; ui++; }
-  if (v >= 100) return `${v.toFixed(0)}${units[ui]}`;
-  if (v >= 10) return `${v.toFixed(1)}${units[ui]}`;
-  return `${v.toFixed(1)}${units[ui]}`;
-}
 
 /** Which tags the sidebar and the tag picker always offer, used or not:
  *  a generic set for new users; settings saved before it keep the
@@ -270,7 +261,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
   const listTreeFolder = async (p: string): Promise<FileEntry[] | null> => {
     let kids: FileEntry[];
     try {
-      kids = filterKids(await readDir(p, treePrefs.showHidden));
+      kids = inNameOrder(filterKids(await readDir(p, treePrefs.showHidden)));
     } catch {
       const kind = await pathKind(p);
       if (kind === null || kind === "file") {
@@ -942,7 +933,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
               <span className="ic"></span>
               <div>
                 <div>{label === letter ? letter : letter + " " + label}</div>
-                <div style={{color:"var(--fg-3)", fontSize:10}}>{formatSidebarBytes(used)} / {formatSidebarBytes(d.total)}{d.fs ? " · " + d.fs : ""}</div>
+                <div style={{color:"var(--fg-3)", fontSize:10}}>{formatSize(Math.max(0, used))} / {formatSize(Math.max(0, d.total))}{d.fs ? " · " + d.fs : ""}</div>
               </div>
             </div>
           );
