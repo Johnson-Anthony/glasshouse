@@ -17,6 +17,10 @@ Up to three agents at a time. Tasks that share files run one after the other.
 
 Follow-ups the agents find go under "Found by tasks" in `survey-3.md`. A bug in something this release ships is fixed before the release (in task 52 or its own task); a new feature or a wider rework is marked "after the release" and waits.
 
+The push stopped on 2026-11-23 when the account's usage limit cut off the three running agents (41, 39, 42) mid-work, and started again on 2026-12-03: each agent was resumed in its own worktree, where its uncommitted work still was. Agents now commit what works as they go.
+
+For task 28: seven Dependabot pull requests are open on GitHub (cargo group, npm group, `windows` 0.58 to 0.62, `@vitejs/plugin-react` 5, TypeScript 7, and two CI actions). The task does the bumps itself on a branch; the lead closes the pull requests it covers afterwards, with the owner's OK.
+
 Tasks 16–28 are in `survey-2.md`, the rest in `survey-3.md`. Each backlog's Status table is the record of what's running and merged.
 
 ## Worker rules
