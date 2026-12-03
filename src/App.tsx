@@ -95,8 +95,8 @@ import {
   type UpdateAvailable,
 } from "./api";
 import { runTransfer, planTransfer, type TransferOp } from "./transfer";
-import { loadTags, movePath, reloadTags, renamePath, setTags, trashPath, useTags } from "./tags";
-import { transferDeps, reportTransfer, pushTransferUndo, asItems, listNames } from "./transferUi";
+import { loadTags, reloadTags, renamePath, setTags, trashPath, useTags } from "./tags";
+import { dialogTransfer, transferDeps, reportTransfer, pushTransferUndo, asItems, listNames } from "./transferUi";
 import { errText } from "./errors";
 import { logWarn } from "./log";
 import { showError } from "./errorDialog";
@@ -1466,8 +1466,8 @@ export function App() {
           items={pasteSpecial.items}
           dstDir={pasteSpecial.dstDir}
           clipboardMode={pasteSpecial.clipboardMode}
-          copyEntry={transferDeps.copy}
-          moveEntry={movePath}
+          copyEntry={dialogTransfer.copy}
+          moveEntry={dialogTransfer.move}
           trashEntry={async p => { await trashPath(p); }}
           planTransfer={(items, dstDir, op) => planTransfer(items, dstDir, op, transferDeps)}
           onClose={() => setPasteSpecial(null)}

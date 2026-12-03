@@ -1,12 +1,17 @@
 import React, { useState, useEffect, useRef } from "react";
 import { errText } from "../errors";
 import { useModal } from "./modal";
-import { useDialogPanel } from "./dialogPanel";
+import { onDialogPanels, openDialogPanels, useDialogPanel } from "./dialogPanel";
 
 // ============= DialogHost (themed prompt / alert / confirm + toast) =============
 // Replaces window.prompt / window.alert / window.confirm at key callsites.
 // DialogHost is mounted once in App.tsx; callers use the singleton imperative
 // API exposed via `dialogs`.
+//
+// One dialog shows at a time. One asked for while another shows waits its
+// turn, oldest first: a copy's question that arrives while a name is being
+// typed into a prompt must not replace the prompt (it used to, and the
+// prompt's caller then waited for ever).
 
 export type DialogVariant = "info" | "success" | "warning" | "error";
 
@@ -50,7 +55,16 @@ interface ChoiceOptions {
    *  cancel, Esc and × resolve null. */
   choices: Array<{ id: string; label: string; primary?: boolean }>;
   cancelLabel?: string;
+  /** The user didn't just ask for this: it comes from something that was
+   *  already running (a copy that met a link it can't write). It waits
+   *  until no other dialog of any kind is open, and for its first moments
+   *  (`UNASKED_GUARD_MS`) it takes no answer, so a key or click meant for
+   *  what was on screen a moment ago doesn't pick one. */
+  unasked?: boolean;
 }
+
+/** How long an `unasked` choice ignores answers after it appears. */
+export const UNASKED_GUARD_MS = 500;
 
 interface PickOptions {
   title?: string;
@@ -111,13 +125,13 @@ export const dialogs: DialogApi = {
   },
 };
 
-type DialogState =
+type OpenDialog =
   | { kind: "prompt"; opts: PromptOptions; resolve: (v: string | null) => void }
   | { kind: "alert"; opts: AlertOptions; resolve: () => void }
   | { kind: "confirm"; opts: ConfirmOptions; resolve: (v: boolean) => void }
   | { kind: "choice"; opts: ChoiceOptions; resolve: (v: string | null) => void }
-  | { kind: "pick"; opts: PickOptions; resolve: (v: number | null) => void }
-  | null;
+  | { kind: "pick"; opts: PickOptions; resolve: (v: number | null) => void };
+type DialogState = OpenDialog | null;
 
 interface ToastState {
   id: number;
@@ -181,6 +195,15 @@ function variantColor(v: DialogVariant | undefined): string {
 
 export function DialogHost() {
   const [state, setState] = useState<DialogState>(null);
+  // Counts the dialogs shown, as each one's key: the next in line is a new
+  // panel, which takes the focus and is announced as it opens, even when
+  // it's the same kind as the one before.
+  const [seq, setSeq] = useState(0);
+  // The dialog showing (as `state`, but current between renders), the ones
+  // waiting, and when the one showing appeared.
+  const showing = useRef<DialogState>(null);
+  const waiting = useRef<OpenDialog[]>([]);
+  const shownAt = useRef(0);
   const [promptValue, setPromptValue] = useState("");
   const [promptError, setPromptError] = useState<string | null>(null);
   const [pickAt, setPickAt] = useState(0);
@@ -202,31 +225,46 @@ export function DialogHost() {
     describedBy: state?.opts.message ? "dialog-message" : undefined,
   });
 
+  const show = (next: DialogState) => {
+    showing.current = next;
+    shownAt.current = Date.now();
+    if (next?.kind === "prompt") {
+      setPromptValue(next.opts.initialValue ?? "");
+      setPromptError(null);
+    }
+    if (next?.kind === "pick") setPickAt(0);
+    if (next) setSeq((n) => n + 1);
+    setState(next);
+  };
+  /** The first dialog in line that can show now: an `unasked` one stays in
+   *  line while any dialog but this host's own closing one is open. */
+  const takeNext = (): DialogState => {
+    const others = openDialogPanels() - (panelRef.current ? 1 : 0);
+    const i = waiting.current.findIndex((d) => !(d.kind === "choice" && d.opts.unasked && others > 0));
+    return i < 0 ? null : waiting.current.splice(i, 1)[0];
+  };
+  /** The dialog showing is answered: the next in line shows, or none. */
+  const done = () => show(takeNext());
+  const pump = () => {
+    if (showing.current) return;
+    const next = takeNext();
+    if (next) show(next);
+  };
+  const ask = (d: OpenDialog) => {
+    waiting.current.push(d);
+    pump();
+  };
+  // Kept current for the effect below, which is set up once.
+  const pumpRef = useRef(pump);
+  pumpRef.current = pump;
+
   useEffect(() => {
     const api: DialogApi = {
-      showPrompt: (opts) =>
-        new Promise<string | null>((resolve) => {
-          setPromptValue(opts.initialValue ?? "");
-          setPromptError(null);
-          setState({ kind: "prompt", opts, resolve });
-        }),
-      showAlert: (opts) =>
-        new Promise<void>((resolve) => {
-          setState({ kind: "alert", opts, resolve });
-        }),
-      showConfirm: (opts) =>
-        new Promise<boolean>((resolve) => {
-          setState({ kind: "confirm", opts, resolve });
-        }),
-      showChoice: (opts) =>
-        new Promise<string | null>((resolve) => {
-          setState({ kind: "choice", opts, resolve });
-        }),
-      showPick: (opts) =>
-        new Promise<number | null>((resolve) => {
-          setPickAt(0);
-          setState({ kind: "pick", opts, resolve });
-        }),
+      showPrompt: (opts) => new Promise<string | null>((resolve) => ask({ kind: "prompt", opts, resolve })),
+      showAlert: (opts) => new Promise<void>((resolve) => ask({ kind: "alert", opts, resolve })),
+      showConfirm: (opts) => new Promise<boolean>((resolve) => ask({ kind: "confirm", opts, resolve })),
+      showChoice: (opts) => new Promise<string | null>((resolve) => ask({ kind: "choice", opts, resolve })),
+      showPick: (opts) => new Promise<number | null>((resolve) => ask({ kind: "pick", opts, resolve })),
       showToast: (opts) => {
         const id = ++toastIdRef.current;
         const t: ToastState = {
@@ -243,9 +281,19 @@ export function DialogHost() {
       },
     };
     dialogApiRef = api;
+    // Another dialog closed: one that waited for that may show. Not from
+    // inside React's commit, where the panels change.
+    let timer: number | undefined;
+    const off = onDialogPanels(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => pumpRef.current(), 0);
+    });
     return () => {
+      off();
+      window.clearTimeout(timer);
       if (dialogApiRef === api) dialogApiRef = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -268,13 +316,17 @@ export function DialogHost() {
     listRef.current?.querySelector<HTMLElement>(`[data-pick="${pickAt}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [state, pickAt]);
 
+  /** An `unasked` choice that has only just appeared: no answer counts yet. */
+  const tooSoon = () =>
+    state?.kind === "choice" && !!state.opts.unasked && Date.now() - shownAt.current < UNASKED_GUARD_MS;
+
   const close = () => {
-    if (!state || promptBusy.current) return;
+    if (!state || promptBusy.current || tooSoon()) return;
     if (state.kind === "prompt") state.resolve(null);
     else if (state.kind === "alert") state.resolve();
     else if (state.kind === "choice" || state.kind === "pick") state.resolve(null);
     else state.resolve(false);
-    setState(null);
+    done();
   };
 
   const submitPrompt = () => {
@@ -290,7 +342,7 @@ export function DialogHost() {
     const { submit } = state.opts;
     if (!submit) {
       state.resolve(v);
-      setState(null);
+      done();
       return;
     }
     const current = state;
@@ -304,32 +356,32 @@ export function DialogHost() {
           return;
         }
         current.resolve(v);
-        setState((s) => (s === current ? null : s));
+        if (showing.current === current) done();
       });
   };
 
   const confirmOk = () => {
     if (state?.kind !== "confirm") return;
     state.resolve(true);
-    setState(null);
+    done();
   };
 
   const alertOk = () => {
     if (state?.kind !== "alert") return;
     state.resolve();
-    setState(null);
+    done();
   };
 
   const choose = (id: string | undefined) => {
-    if (state?.kind !== "choice" || id === undefined) return;
+    if (state?.kind !== "choice" || id === undefined || tooSoon()) return;
     state.resolve(id);
-    setState(null);
+    done();
   };
 
   const pick = (i: number) => {
     if (state?.kind !== "pick" || i < 0 || i >= state.opts.items.length) return;
     state.resolve(i);
-    setState(null);
+    done();
   };
 
   useEffect(() => {
@@ -405,7 +457,7 @@ export function DialogHost() {
   return (
     <>
       {state?.kind === "prompt" && (
-        <div onClick={close} style={overlay}>
+        <div key={seq} onClick={close} style={overlay}>
           <div {...dlg} onClick={(e) => e.stopPropagation()} style={panel}>
             <div style={header}>
               <span style={{ color: "var(--accent)" }}>{state.opts.title ?? "input"}</span>
@@ -446,7 +498,7 @@ export function DialogHost() {
       )}
 
       {state?.kind === "alert" && (
-        <div onClick={alertOk} style={overlay}>
+        <div key={seq} onClick={alertOk} style={overlay}>
           <div {...dlg} onClick={(e) => e.stopPropagation()} style={{ ...panel, borderColor: variantColor(state.opts.variant) }}>
             <div style={header}>
               <span style={{ color: variantColor(state.opts.variant) }}>
@@ -466,7 +518,7 @@ export function DialogHost() {
       )}
 
       {state?.kind === "confirm" && (
-        <div onClick={close} style={overlay}>
+        <div key={seq} onClick={close} style={overlay}>
           <div {...dlg} onClick={(e) => e.stopPropagation()} style={{ ...panel, borderColor: state.opts.danger ? "var(--red, #f7768e)" : "var(--accent)" }}>
             <div style={header}>
               <span style={{ color: state.opts.danger ? "var(--red, #f7768e)" : "var(--accent)" }}>
@@ -488,7 +540,7 @@ export function DialogHost() {
       )}
 
       {state?.kind === "choice" && (
-        <div onClick={close} style={overlay}>
+        <div key={seq} onClick={close} style={overlay}>
           <div {...dlg} onClick={(e) => e.stopPropagation()} style={panel}>
             <div style={header}>
               <span style={{ color: "var(--accent)" }}>{state.opts.title ?? "choose"}</span>
@@ -508,7 +560,7 @@ export function DialogHost() {
       )}
 
       {state?.kind === "pick" && (
-        <div onClick={close} style={overlay}>
+        <div key={seq} onClick={close} style={overlay}>
           <div {...dlg} onClick={(e) => e.stopPropagation()} style={{ ...panel, width: "80ch" }}>
             <div style={header}>
               <span style={{ color: "var(--accent)" }}>{state.opts.title ?? "pick"}</span>

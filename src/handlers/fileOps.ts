@@ -324,13 +324,15 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
         const dir = parentPath(e.path);
         byDir.set(dir, [...(byDir.get(dir) ?? []), { path: e.path, isDir: e.kind === "folder" }]);
       }
-      const res: TransferResult = { done: [], replaced: [], skipped: [], failed: [] };
+      const res: TransferResult = { done: [], replaced: [], skipped: [], left: [], followed: 0, failed: [] };
       for (const [dir, items] of byDir) {
         const r = await runTransfer(items, dir, "copy", transferDeps);
         if (!r) continue;
         res.done.push(...r.done);
         res.replaced.push(...r.replaced);
         res.skipped.push(...r.skipped);
+        res.left.push(...r.left);
+        res.followed += r.followed;
         res.failed.push(...r.failed);
       }
       pushTransferUndo(res, "copy", `duplicate ${res.done.length} item(s)`);

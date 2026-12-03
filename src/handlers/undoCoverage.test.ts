@@ -61,6 +61,8 @@ async function run(label: string, ctx: HandlerCtx): Promise<void> {
 
 const top = () => undoStack[undoStack.length - 1]?.label;
 const errorOf = (r: Awaited<ReturnType<typeof undoLast>>) => String((r as { error?: unknown }).error);
+/** What the backend reports when all of an item went. */
+const whole = { done: true, skipped: [], followed: 0, policy: {} };
 
 /** The mocked backend as a map of paths, enough for listings, creates,
  *  moves and deletes. Like the real one, nothing lands on a taken name. */
@@ -90,7 +92,7 @@ function useDisk(init: Record<string, string | null>) {
       path: k, kind: v === null ? "folder" : "text", size: v === null ? 0 : new TextEncoder().encode(v).length,
     }));
   });
-  vi.mocked(api.moveEntry).mockImplementation(move);
+  vi.mocked(api.moveEntry).mockImplementation(async (from, to) => { await move(from, to); return whole; });
   vi.mocked(api.renameEntry).mockImplementation(move);
   vi.mocked(api.deleteEntry).mockImplementation(async (p, recursive) => {
     if (!disk.has(p)) throw new Error(`no such file: ${p}`);
@@ -196,7 +198,7 @@ describe("Copy, Cut and Paste use the OS clipboard", () => {
     useDisk({ "/src": null, "/src/a.txt": "A" });
     vi.mocked(api.clipboardReadFiles).mockResolvedValue(clip(false, ["/src/a.txt"]));
     await run("Paste", makeCtx([], []));
-    expect(api.copyEntry).toHaveBeenCalledWith("/src/a.txt", "/w/a.txt", expect.anything());
+    expect(api.copyEntry).toHaveBeenCalledWith("/src/a.txt", "/w/a.txt", expect.anything(), {});
     expect(api.clipboardCutPasted).not.toHaveBeenCalled();
     expect(top()).toBe("paste copy 1 item(s)");
   });

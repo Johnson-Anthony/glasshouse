@@ -4,6 +4,7 @@ import {
   copyName,
   findConflicts,
   isInside,
+  leftDetails,
   pickFreeName,
   planSteps,
   runTransfer,
@@ -12,6 +13,7 @@ import {
   type ExistingEntry,
   type TransferDeps,
 } from "./transfer";
+import type { TransferPolicy, TransferReport } from "./api";
 
 const file = (name: string): ExistingEntry => ({ name, kind: "text" });
 const folder = (name: string): ExistingEntry => ({ name, kind: "folder" });
@@ -212,6 +214,8 @@ describe("runTransfer", () => {
       done: [{ src: "/s/a.txt", dst: "/d/a.txt" }],
       replaced: ["/d/a.txt"],
       skipped: [],
+      left: [],
+      followed: 0,
       failed: [{ src: "/locked/b.txt", error: "permission denied" }],
     });
   });
@@ -238,7 +242,7 @@ describe("runTransfer", () => {
     const copy = deps.copy;
     deps.copy = async (s, d) => {
       if (s.endsWith("b.txt")) throw "cancelled"; // as the backend rejects
-      await copy(s, d);
+      await copy(s, d, {});
     };
     const items = ["a.txt", "b.txt", "c.txt", "d.txt"].map(n => ({ path: `/s/${n}` }));
     const res = await runTransfer(items, "/d", "copy", deps);
@@ -324,6 +328,74 @@ describe("one folder under two paths", () => {
   });
 });
 
+describe("runTransfer with entries the destination can't hold", () => {
+  /** Deps whose copy and move answer with `reports`, in order. */
+  function reporting(reports: Array<TransferReport | undefined>) {
+    const policies: TransferPolicy[] = [];
+    const run = async (_s: string, _d: string, policy: TransferPolicy) => {
+      policies.push(policy);
+      return reports.shift();
+    };
+    const deps: TransferDeps = {
+      list: async () => [], ask: async () => null, copy: run, move: run, trash: async () => {}, windows: false,
+    };
+    return { deps, policies };
+  }
+  const items = [{ path: "/src/dir" }, { path: "/src/link" }, { path: "/src/b.txt" }];
+
+  it("collects what was left out, and passes each item's policy to the next", async () => {
+    const { deps, policies } = reporting([
+      { done: true, skipped: [{ path: "/src/dir/pipe", kind: "special" }], followed: 2, policy: { link: "follow" } },
+      // The item itself was skipped: nothing was made of it.
+      { done: false, skipped: [{ path: "/src/link", kind: "link" }], followed: 0, policy: { link: "follow", name: "skip" } },
+      undefined,
+    ]);
+    const res = (await runTransfer(items, "/dst", "copy", deps))!;
+    expect(policies).toEqual([{}, { link: "follow" }, { link: "follow", name: "skip" }]);
+    expect(res.done).toEqual([
+      { src: "/src/dir", dst: "/dst/dir", left: [{ path: "/src/dir/pipe", kind: "special" }], followed: 2 },
+      { src: "/src/b.txt", dst: "/dst/b.txt" },
+    ]);
+    expect(res.left).toEqual([{ path: "/src/dir/pipe", kind: "special" }, { path: "/src/link", kind: "link" }]);
+    expect(res.followed).toBe(2);
+    expect(res.failed).toEqual([]);
+  });
+
+  it("says how many of each kind were skipped, and for a move that they're still there", async () => {
+    const left = [
+      { path: "/src/dir/l1", kind: "link" as const }, { path: "/src/dir/l2", kind: "link" as const },
+      { path: "/src/dir/a:b", kind: "name" as const }, { path: "/src/dir/pipe", kind: "special" as const },
+      { path: "/src/dir/locked", kind: "error" as const },
+    ];
+    const res = { done: [{ src: "/src/dir", dst: "/dst/dir", left }], replaced: [], skipped: [], left, followed: 1, failed: [] };
+    expect(summarize(res, "copy", false)).toEqual({
+      message: "copied 1 item(s), copied what 1 link(s) point to, skipped 2 link(s), 1 with a name not allowed there, " +
+        "1 special file(s), 1 that couldn't be read or written",
+      variant: "warning",
+    });
+    expect(summarize({ ...res, followed: 0 }, "move", false).message).toBe(
+      "moved 1 item(s), skipped 2 link(s), 1 with a name not allowed there, 1 special file(s), " +
+      "1 that couldn't be read or written (still where they were)",
+    );
+    // Only skips: no "copied 0 item(s)".
+    expect(summarize({ ...res, done: [], followed: 0, left: left.slice(0, 1) }, "copy", false).message).toBe("skipped 1 link(s)");
+  });
+
+  it("lists the skipped paths, capped", () => {
+    const res = (n: number) => ({
+      done: [], replaced: [], skipped: [], followed: 0, failed: [],
+      left: Array.from({ length: n }, (_, i) => ({ path: `/src/l${i}`, kind: "link" as const })),
+    });
+    expect(leftDetails(res(0), "copy")).toBeNull();
+    expect(leftDetails(res(1), "move")).toBe("Skipped 1 link(s). It is still where it was.\n\nlink: /src/l0");
+    expect(leftDetails(res(2), "copy")).toBe("Skipped 2 link(s). The originals are untouched.\n\nlink: /src/l0\nlink: /src/l1");
+    const many = leftDetails(res(25), "move", 3)!;
+    expect(many.split("\n")).toEqual([
+      "Skipped 25 link(s). They are still where they were.", "", "link: /src/l0", "link: /src/l1", "link: /src/l2", "…and 22 more",
+    ]);
+  });
+});
+
 describe("conflictMessage", () => {
   it("names one conflict, or lists up to five", () => {
     expect(conflictMessage(["a.txt"], "/home/me/docs", false)).toBe(
@@ -340,17 +412,17 @@ describe("conflictMessage", () => {
 
 describe("summarize", () => {
   it("reports what happened", () => {
-    expect(summarize({ done: [{ src: "a", dst: "b" }], replaced: [], skipped: [], failed: [] }, "copy", false))
+    expect(summarize({ done: [{ src: "a", dst: "b" }], replaced: [], skipped: [], left: [], followed: 0, failed: [] }, "copy", false))
       .toEqual({ message: "copied 1 item(s)", variant: "success" });
     expect(summarize({
-      done: [], replaced: [], skipped: [{ src: "/d/a", reason: "same-place" }], failed: [],
+      done: [], replaced: [], skipped: [{ src: "/d/a", reason: "same-place" }], left: [], followed: 0, failed: [],
     }, "move", false)).toEqual({ message: "1 item(s) already there", variant: "info" });
     expect(summarize({
-      done: [{ src: "a", dst: "b" }], replaced: ["b"], skipped: [{ src: "f", reason: "into-itself" }], failed: [],
+      done: [{ src: "a", dst: "b" }], replaced: ["b"], skipped: [{ src: "f", reason: "into-itself" }], left: [], followed: 0, failed: [],
     }, "move", true).message).toBe(
       "moved 1 item(s), replaced 1 (old in the Recycle Bin), skipped 1: a folder can't go inside itself",
     );
-    expect(summarize({ done: [], replaced: [], skipped: [], failed: [], cancelled: 3 }, "move", false))
+    expect(summarize({ done: [], replaced: [], skipped: [], left: [], followed: 0, failed: [], cancelled: 3 }, "move", false))
       .toEqual({ message: "cancelled: 3 item(s) not moved", variant: "info" });
   });
 });

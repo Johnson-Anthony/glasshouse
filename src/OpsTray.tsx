@@ -15,8 +15,14 @@ function formatBytes(n: number): string {
 }
 
 /** "41% · 1.2 GB of 2.9 GB", or a count when the size isn't known, or what
- *  the op says it's doing (git's latest line). */
-export function progressText(op: Pick<RunningOp, "done" | "total" | "unit" | "detail">): string {
+ *  the op says it's doing (git's latest line). An op's note goes after it
+ *  (a copy's "skipped 3"). */
+export function progressText(op: Pick<RunningOp, "done" | "total" | "unit" | "detail"> & { note?: string | null }): string {
+  const text = progressOnly(op);
+  return op.note ? `${text} · ${op.note}` : text;
+}
+
+function progressOnly(op: Pick<RunningOp, "done" | "total" | "unit" | "detail">): string {
   if (op.detail) return op.detail;
   if (op.unit === "status") return "starting…";
   if (op.total === null) {

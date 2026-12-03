@@ -23,7 +23,21 @@ export interface OpProgress {
   total: number | null;
   /** What the op is doing now, from an op that says (git's progress line). */
   detail?: string | null;
+  /** Something to show next to the progress (a copy's "skipped 3"). */
+  note?: string | null;
 }
+
+/** Payload of the backend's `op-ask` event: a question the op `op_id` is
+ *  waiting on (ops.rs `Op::ask`). */
+export interface OpAsk {
+  op_id: string;
+  ask_id: number;
+  question: unknown;
+}
+
+/** Answers an op's question; what it resolves with goes back to the op.
+ *  "" is no answer: the op then fails as one that couldn't ask. */
+export type AskHandler = (question: unknown) => Promise<string>;
 
 /** What `done` and `total` count. "status": the op's `detail` says what
  *  it's doing (git), and done/total belong to that step. */
@@ -40,6 +54,8 @@ export interface RunningOp {
   total: number | null;
   /** The latest detail any of its backend ids sent. */
   detail: string | null;
+  /** The latest note any of its backend ids sent. */
+  note: string | null;
   cancelled: boolean;
 }
 
@@ -49,7 +65,9 @@ interface Entry {
   startedAt: number;
   ids: Map<string, { done: number; total: number | null }>;
   detail: string | null;
+  note: string | null;
   cancelled: boolean;
+  onAsk?: AskHandler;
 }
 
 let idCounter = 0;
@@ -76,11 +94,26 @@ export class OpStore {
     private now: () => number = () => Date.now(),
   ) {}
 
-  begin(label: string, unit: OpUnit = "bytes"): number {
+  /** `onAsk` answers the questions the op's backend ids ask. */
+  begin(label: string, unit: OpUnit = "bytes", onAsk?: AskHandler): number {
     const key = this.nextKey++;
-    this.ops.set(key, { label, unit, startedAt: this.now(), ids: new Map(), detail: null, cancelled: false });
+    this.ops.set(key, { label, unit, startedAt: this.now(), ids: new Map(), detail: null, note: null, cancelled: false, onAsk });
     this.changed();
     return key;
+  }
+
+  /** The answer to a backend op's question, from the handler its op began
+   *  with. "" when the op isn't one of this window's any more, has no
+   *  handler, or its handler fails: the backend then stops asking. */
+  async ask(a: OpAsk): Promise<string> {
+    const key = this.owner.get(a.op_id);
+    const handler = key === undefined ? undefined : this.ops.get(key)?.onAsk;
+    if (!handler) return "";
+    try {
+      return await handler(a.question);
+    } catch {
+      return "";
+    }
   }
 
   /** A new backend op id under `key`. Already cancelled if the op is, so a
@@ -106,6 +139,7 @@ export class OpStore {
     const done = p.detail ? p.done : Math.max(cur.done, p.done);
     e.ids.set(p.op_id, { done, total: p.total });
     if (p.detail) e.detail = p.detail;
+    if (p.note) e.note = p.note;
     this.changed();
   }
 
@@ -145,6 +179,7 @@ export class OpStore {
         done: parts.reduce((n, p) => n + p.done, 0),
         total: known ? parts.reduce((n, p) => n + (p.total ?? 0), 0) : null,
         detail: e.detail,
+        note: e.note,
         cancelled: e.cancelled,
       };
     });

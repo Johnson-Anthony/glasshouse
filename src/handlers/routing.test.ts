@@ -249,8 +249,8 @@ describe("routed commands", () => {
       vi.mocked(api.archiveExtract).mockResolvedValueOnce(staged());
       listing([inStaging("payload", "folder"), inStaging("top.txt")], [entry("a.zip", "archive")]);
       await owner("Extract Here", ctx);
-      expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/payload`, "/w/payload");
-      expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/top.txt`, "/w/top.txt");
+      expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/payload`, "/w/payload", expect.anything(), {});
+      expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/top.txt`, "/w/top.txt", expect.anything(), {});
       expect(dialogs.showChoice).not.toHaveBeenCalled();
       expect(api.archiveDiscardStaging).toHaveBeenCalledWith(staging);
       expect(dialogs.showToast).toHaveBeenCalledWith({ message: "extracted 2 item(s)", variant: "success" });
@@ -275,7 +275,7 @@ describe("routed commands", () => {
       listing([inStaging("payload", "folder")], [entry("payload", "folder")]);
       dialogs.showChoice.mockResolvedValueOnce("keep-both");
       await owner("Extract Here", ctx);
-      expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/payload`, "/w/payload (copy)");
+      expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/payload`, "/w/payload (copy)", expect.anything(), {});
       expect(api.archiveDiscardStaging).toHaveBeenCalledWith(staging);
     });
 
