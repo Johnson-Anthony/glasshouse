@@ -463,7 +463,13 @@ describe("commands that can't be undone drop the history before them", () => {
   it("Shred, even when it fails partway", async () => {
     dialogs.showConfirm.mockResolvedValue(true);
     vi.mocked(api.shred).mockRejectedValueOnce(new Error("I/O error"));
-    await expectStop("Shred (srm)", makeCtx([entry("a.txt")], [0]), "shred a.txt");
+    await expectStop("Shred…", makeCtx([entry("a.txt")], [0]), "shred a.txt");
+    // It asked first, saying what it does and what it can't promise.
+    const asked = dialogs.showConfirm.mock.calls.at(-1)![0] as { message: string; danger?: boolean };
+    expect(asked.message).toContain("overwritten 3 times, then the file is deleted");
+    expect(asked.message).toContain("can't promise the old data is gone");
+    expect(asked.danger).toBe(true);
+    expect(vi.mocked(api.shred)).toHaveBeenCalledWith("/w/a.txt", 3);
   });
 
   it("Delete Permanently", async () => {

@@ -1,5 +1,6 @@
 import type { Handler, HandlerCtx } from "./types";
 import { pickNumbered } from "./helpers";
+import { shownName } from "../bidi";
 import { dialogs } from "../dialogs/DialogHost";
 import { IS_WINDOWS } from "../platform";
 import { basename, joinPath, parentPath } from "../paths";
@@ -24,7 +25,9 @@ import {
   shred,
   hashSha256,
   readDir,
+  pathFsType,
 } from "../api";
+import { SHRED_PASSES, shredMessage } from "../shred";
 import { errText } from "../errors";
 import { pastedText } from "../clipboard";
 import { markIrreversible, pushUndo } from "../state";
@@ -205,7 +208,7 @@ async function exportLayout(dir: string, body: string): Promise<boolean> {
   }
   const ok = await dialogs.showConfirm({
     title: "export layout",
-    message: `Replace the .glasshouserc in ${dir}?`,
+    message: `Replace the .glasshouserc in ${shownName(dir)}?`,
     okLabel: "replace",
   });
   if (!ok) return false;
@@ -342,25 +345,28 @@ export const miscHandler: Handler = async (label, ctx) => {
     }
 
     // ─── Destructive / special file ops ────────────────────────────────────
-    case "Shred (srm)": {
+    case "Shred…": {
       const target = ctx.firstPath;
       if (!target) {
         console.log("[misc] shred: nothing selected");
         return true;
       }
+      // Whatever the backend sends that isn't a type name counts as unknown.
+      const fsType: unknown = await pathFsType(target);
       const confirmed = await dialogs.showConfirm({
         title: "shred file",
-        message: `Shred ${target}?\n\nThis is irreversible — the file will be overwritten with random bytes and deleted.`,
+        message: shredMessage(target, typeof fsType === "string" ? fsType : ""),
         danger: true,
+        okLabel: "shred",
       });
       if (!confirmed) return true;
       try {
-        await droppingTags(shred)(target, 3);
+        await droppingTags(shred)(target, SHRED_PASSES);
       } finally {
         // Even a failed shred may have overwritten part of the file.
         markIrreversible(`shred ${basename(target)}`);
       }
-      dialogs.showToast({ message: `shredded ${target}`, variant: "success" });
+      dialogs.showToast({ message: `overwrote and deleted ${shownName(basename(target))}`, variant: "success" });
       ctx.refresh();
       return true;
     }
@@ -385,7 +391,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       const [to, link] = [target.trim(), linkPath.trim()];
       await createSymlink(to, link);
       pushUndo(madeUndo(`symlink ${basename(link)}`, [link], () => createSymlink(to, link), { verb: "created" }));
-      dialogs.showToast({ message: `symlink → ${target.trim()}`, variant: "success" });
+      dialogs.showToast({ message: `symlink → ${shownName(target.trim())}`, variant: "success" });
       ctx.refresh();
       return true;
     }

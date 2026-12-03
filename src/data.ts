@@ -127,7 +127,7 @@ export const MENUS: MenusData = {
     { kind: "item", ic: "", label: "Bulk Rename…",        kb: "Ctrl+Shift+R", mutates: true },
     { kind: "item", ic: "", label: "Move to Trash",       kb: "Del", mutates: true },
     { kind: "item", ic: "", label: "Delete Permanently",  kb: "Shift+Del", danger: true, mutates: true },
-    { kind: "item", ic: "", label: "Shred (srm)",         danger: true, mutates: true },
+    { kind: "item", ic: "", label: "Shred…",              danger: true, mutates: true },
     { kind: "sep" },
     { kind: "item", ic: "", label: "Preferences…",        kb: "Ctrl+," },
   ],

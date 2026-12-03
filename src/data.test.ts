@@ -44,7 +44,7 @@ describe("MUTATING_LABELS", () => {
     for (const label of [
       // Edit / keyboard
       "Cut", "Copy", "Rename", "Bulk Rename…", "Move to Trash", "Delete Permanently",
-      "Shred (srm)", "Paste Text into Filename", "Duplicate", "Move to…",
+      "Shred…", "Paste Text into Filename", "Duplicate", "Move to…",
       // Tools
       "Batch Permissions…", "Change Owner (chown)…", "Run Script on Selection…",
       "Zip (.zip)", "Tar + gzip (.tar.gz)", "Tar + zstd (.tar.zst)", "7-zip (.7z)",
@@ -68,7 +68,9 @@ describe("MUTATING_LABELS", () => {
   });
 
   it("drops the old misspelled labels", () => {
-    for (const label of ["Batch Rename…", "Shred…", "Compress to Zip", "Compress to Zip…"]) {
+    // "Shred (srm)" was the item's name until it stopped naming a tool it
+    // never ran.
+    for (const label of ["Batch Rename…", "Shred (srm)", "Compress to Zip", "Compress to Zip…"]) {
       expect(MUTATING_LABELS).not.toContain(label);
     }
   });
