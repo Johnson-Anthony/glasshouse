@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { netRate, pathFsType, pathSpace, systemInfo, type GitInfo, type NetRate, type Space, type SystemInfo } from "./api";
 import { formatBytes } from "./rows";
 import { LEFT_ITEMS, statusNeeds, type StatusItem } from "./statusItems";
+import { usePageVisible } from "./usePageVisible";
 
 // ============= Status bar =============
 // The items it shows are a setting (statusItems.ts). Each fetches only while
@@ -42,17 +43,6 @@ function formatBytesRate(bps: number): string {
   if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)}M`;
   if (bps >= 1024) return `${Math.round(bps / 1024)}K`;
   return `${bps}`;
-}
-
-/** Whether the page is in view (not a minimized or hidden window). */
-function usePageVisible(): boolean {
-  const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
-  useEffect(() => {
-    const h = () => setVisible(document.visibilityState !== "hidden");
-    document.addEventListener("visibilitychange", h);
-    return () => document.removeEventListener("visibilitychange", h);
-  }, []);
-  return visible;
 }
 
 /** `read()` now and every `ms` while `on`; its latest value. */

@@ -8,11 +8,13 @@ import {
   appendRecent,
   type FileEntry,
   type GitInfo,
+  homeDir,
 } from "./api";
 
 import { basename, normalizePath, parentPath } from "./paths";
 import { navBack, navClear, navForward, navGoTo, navInit, type NavState } from "./history";
 import { errText } from "./errors";
+import { onGoneDevice } from "./devices";
 import { EMPTY_LISTING, indexOfName, keepGitInfo, relist, selectIndices, withAnchor, withFocus, withSelected, type Listing } from "./listing";
 import { RefreshGate } from "./refreshGate";
 import { pruneListed } from "./tags";
@@ -402,6 +404,28 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     // opt out so the recent list stays clean.
     if (!isPrivate) void appendRecent(navRef.current.path);
   }, [isPrivate]);
+
+  // A device that was unmounted, ejected or pulled out: the backend names
+  // its mount points to every window (`device-gone`, devices.rs), and a tab
+  // showing a folder on one goes home instead of staying on what's gone.
+  useEffect(() => {
+    let disposed = false;
+    let unlistenFn: (() => void) | null = null;
+    void listenHere<unknown>("device-gone", evt => {
+      const gone = Array.isArray(evt.payload) ? evt.payload.filter((p): p is string => typeof p === "string") : [];
+      if (disposed || !onGoneDevice(navRef.current.path, gone)) return;
+      void homeDir().then(home => {
+        if (!disposed && home && onGoneDevice(navRef.current.path, gone)) goTo(home);
+      });
+    }).then(fn => {
+      if (disposed) fn();
+      else unlistenFn = fn;
+    }).catch(() => { /* no Tauri: nothing reports */ });
+    return () => {
+      disposed = true;
+      unlistenFn?.();
+    };
+  }, [goTo]);
 
   const back = useCallback(() => {
     commitNav(navBack(navRef.current));

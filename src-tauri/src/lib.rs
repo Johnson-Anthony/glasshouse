@@ -1,6 +1,7 @@
 mod app_windows;
 mod chooser;
 mod commands;
+mod devices;
 mod diagnostics;
 mod error;
 mod fatal;
@@ -81,6 +82,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         // Used from update.rs only; the webview gets none of its commands.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(watcher::WatcherState::default())
+        .manage(devices::DeviceWatch::default())
         .manage(pty::PtyRegistry::default())
         .manage(ops::OpRegistry::default())
         .manage(update::UpdateState::default())
@@ -101,6 +103,11 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::listing::path_kind,
             commands::listing::real_path,
             commands::system::drives,
+            devices::devices_watch,
+            devices::devices_unwatch,
+            devices::device_mount,
+            devices::device_unmount,
+            devices::device_eject,
             commands::wsl::list_wsl_distros,
             commands::system::system_info,
             commands::fs_ops::make_dir,

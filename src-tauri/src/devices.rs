@@ -9,8 +9,10 @@
 //!   server is gone shows without numbers instead of holding up the list.
 //! - **The watch** (`DeviceWatch`). A window subscribes while its DEVICES
 //!   group is on show and its page is visible (`devices_watch`), and leaves
-//!   when it isn't (`devices_unwatch`, or the window closing). One watcher
-//!   serves the process and runs only while some window is subscribed. It
+//!   when it isn't (`devices_unwatch`, or the window closing). Both run on
+//!   the main thread, in the order the page called them, and only note who
+//!   is subscribed; a thread then starts or stops the watcher to match. One
+//!   watcher serves the process and runs only while some window is subscribed. It
 //!   never polls: Linux sleeps on the kernel's mount table and on udisks2's
 //!   and GVfs's D-Bus signals (`watch_linux.rs`), Windows on a hidden
 //!   window's messages (`win32.rs`). A change is debounced, the list read
@@ -284,6 +286,37 @@ struct Running {
     watcher: Option<Watcher>,
 }
 
+impl Running {
+    fn start(app: &AppHandle) -> Option<Running> {
+        let (kick, kicks) = mpsc::channel();
+        let for_debounce = app.clone();
+        let spawned = std::thread::Builder::new().name("devices-debounce".into()).spawn(move || debounce(kicks, QUIET, SETTLE_AT_MOST, || refresh(&for_debounce)));
+        if let Err(e) = spawned {
+            log::warn!("devices: no debounce thread: {e}");
+            return None;
+        }
+        let from_watcher = kick.clone();
+        let watcher = Watcher::start(move || {
+            let _ = from_watcher.send(());
+        });
+        if watcher.is_none() {
+            log::warn!("devices: no watcher; the list updates when the window is focused");
+        }
+        // One look once it's listening: what changed while it started.
+        let _ = kick.send(());
+        Some(Running { kick, watcher })
+    }
+
+    /// Ends the watcher's threads and waits for them; the debounce thread
+    /// ends when the last sender goes.
+    fn stop(self) {
+        if let Some(w) = self.watcher {
+            w.stop();
+        }
+        drop(self.kick);
+    }
+}
+
 /// Calls `fire` once per burst of kicks: `QUIET` after the last, at most
 /// `SETTLE_AT_MOST` after the first. Returns when every sender is gone.
 fn debounce(kicks: mpsc::Receiver<()>, quiet: Duration, at_most: Duration, fire: impl Fn()) {
@@ -324,33 +357,38 @@ fn refresh(app: &AppHandle) {
 }
 
 impl DeviceWatch {
-    fn start(&self, app: &AppHandle) {
-        let (kick, kicks) = mpsc::channel();
-        let for_debounce = app.clone();
-        let spawned = std::thread::Builder::new().name("devices-debounce".into()).spawn(move || debounce(kicks, QUIET, SETTLE_AT_MOST, || refresh(&for_debounce)));
-        if let Err(e) = spawned {
-            log::warn!("devices: no debounce thread: {e}");
-            return;
+    /// Window `label` shows the devices (`on`) or stopped showing them. Only
+    /// notes it: cheap enough for the main thread, where the calls arrive in
+    /// the page's order. The watcher follows on a thread of its own.
+    fn set(&self, app: &AppHandle, label: &str, on: bool) {
+        let changed = {
+            let mut inner = lock(&self.inner);
+            if on { inner.subscribe(label) } else { inner.unsubscribe(label) }
+        };
+        if changed {
+            let app = app.clone();
+            let _ = std::thread::Builder::new().name("devices-watch".into()).spawn(move || app.state::<DeviceWatch>().reconcile(&app));
         }
-        let from_watcher = kick.clone();
-        let watcher = Watcher::start(move || {
-            let _ = from_watcher.send(());
-        });
-        if watcher.is_none() {
-            log::warn!("devices: no watcher; the list updates when the window is focused");
-        }
-        if let Some(old) = lock(&self.running).replace(Running { kick, watcher }) {
-            stop(old);
+    }
+
+    /// Makes the watcher run exactly when a window is subscribed. Whatever
+    /// order these run in, each acts on who is subscribed as it holds the
+    /// lock, so the last one leaves things right.
+    fn reconcile(&self, app: &AppHandle) {
+        let mut running = lock(&self.running);
+        let wanted = !lock(&self.inner).windows.is_empty();
+        if wanted && running.is_none() {
+            *running = Running::start(app);
+        } else if !wanted {
+            if let Some(r) = running.take() {
+                r.stop();
+            }
         }
     }
 
     /// Window `label` closed, or its page loaded again: it no longer listens.
-    pub fn forget_window(&self, label: &str) {
-        if lock(&self.inner).unsubscribe(label) {
-            if let Some(running) = lock(&self.running).take() {
-                stop(running);
-            }
-        }
+    pub fn forget_window(&self, app: &AppHandle, label: &str) {
+        self.set(app, label, false);
     }
 
     /// Asks for a fresh list soon (after this process changed something).
@@ -361,35 +399,17 @@ impl DeviceWatch {
     }
 }
 
-/// Ends a watcher off the caller's thread: stopping joins its threads.
-fn stop(running: Running) {
-    let _ = std::thread::Builder::new().name("devices-stop".into()).spawn(move || {
-        if let Some(w) = running.watcher {
-            w.stop();
-        }
-        drop(running.kick);
-    });
+/// This window shows the devices: it gets `devices-changed` with each new
+/// list until `devices_unwatch` (or the window goes). The page reads the
+/// list itself (`drives`) when it subscribes.
+#[tauri::command]
+pub fn devices_watch(window: WebviewWindow, watch: State<'_, DeviceWatch>) {
+    watch.set(window.app_handle(), window.label(), true);
 }
 
-/// This window shows the devices: the list now, and `devices-changed` with
-/// each new one until `devices_unwatch` (or the window goes).
-#[tauri::command(async)]
-pub fn devices_watch(window: WebviewWindow, watch: State<'_, DeviceWatch>) -> Vec<Drive> {
-    let first = lock(&watch.inner).subscribe(window.label());
-    if first {
-        watch.start(window.app_handle());
-    }
-    let list = list();
-    let mut inner = lock(&watch.inner);
-    if inner.last.is_none() {
-        inner.last = Some(list.clone());
-    }
-    list
-}
-
-#[tauri::command(async)]
+#[tauri::command]
 pub fn devices_unwatch(window: WebviewWindow, watch: State<'_, DeviceWatch>) {
-    watch.forget_window(window.label());
+    watch.set(window.app_handle(), window.label(), false);
 }
 
 // ---------- mount, unmount, eject ----------

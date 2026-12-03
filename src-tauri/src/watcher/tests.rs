@@ -263,3 +263,39 @@ fn only_events_the_debouncer_can_take_get_through() {
     assert!(has_path(&Ok(Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan))));
     assert!(has_path(&Err(notify::Error::generic("lost"))));
 }
+
+// Ejecting a drive on Windows (`devices.rs`): the watches on it let go, and
+// come back if the drive stays.
+#[test]
+fn watches_under_a_folder_pause_and_resume() {
+    let d = Scratch::new("watch-pause");
+    let (inside, deeper, outside) = (d.join("drive"), d.join("drive/photos"), d.join("drive2"));
+    for dir in [&inside, &deeper, &outside] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let (state, on_change, rx) = watcher();
+    watch(&state, "w", inside.clone(), on_change).unwrap();
+    watch(&state, "w", deeper.clone(), |_| {}).unwrap();
+    watch(&state, "w2", outside.clone(), |_| {}).unwrap();
+
+    let mut paused = state.pause_under(&inside);
+    paused.sort();
+    assert_eq!(paused, [inside.clone(), deeper.clone()]);
+    let active = |state: &WatcherState, dir: &Path| watched(state).into_iter().find(|(p, _, _)| p == dir).map(|(_, n, a)| (n, a));
+    // Who watches is kept; only the OS watch is gone. `drive2` isn't under `drive`.
+    assert_eq!(active(&state, &inside), Some((1, false)));
+    assert_eq!(active(&state, &deeper), Some((1, false)));
+    assert_eq!(active(&state, &outside), Some((1, true)));
+    settle(&rx);
+    put(&inside.join("a.txt"), "x");
+    assert!(!reported(&rx, &inside, QUIET));
+
+    // A folder unwatched while paused isn't watched again.
+    unwatch(&state, "w", deeper.clone()).unwrap();
+    state.resume(&paused);
+    assert_eq!(active(&state, &inside), Some((1, true)));
+    assert_eq!(active(&state, &deeper), None);
+    put(&inside.join("b.txt"), "x");
+    assert!(reported(&rx, &inside, TIMEOUT));
+    assert!(state.pause_under(&d.join("nothing-here")).is_empty());
+}

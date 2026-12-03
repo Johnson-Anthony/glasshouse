@@ -17,6 +17,7 @@ import { copyText } from "../clipboard";
 import { sshProfileFor } from "../remotes";
 import { showError } from "../errorDialog";
 import { cdCommand } from "../shellCd";
+import { mountDevice, removeDevice } from "../deviceActions";
 
 // Commands from a context menu opened on a tab, a saved remote, or a
 // sidebar/breadcrumb row. Runs first; the menu's target is in
@@ -105,6 +106,17 @@ export const targetHandler: Handler = (label, ctx) => {
           setManageRemotesOpen(true);
           return true;
       }
+    } else if (ctxT.kind === "sidebar" && ctxT.rowKind === "drive" && ctxT.device && (label === "Mount" || label === "Unmount" || label === "Eject")) {
+      // A DEVICES row's own commands. The list follows on its own
+      // (`devices-changed`), and tabs on a device that went go home.
+      const device = ctxT.device;
+      cmdState.contextTarget = null;
+      if (label === "Mount") {
+        void mountDevice(device).then(point => { if (point) activeHandle?.actions.goTo(point); });
+      } else {
+        void removeDevice(device, label);
+      }
+      return true;
     } else if ((ctxT.kind === "sidebar" || ctxT.kind === "breadcrumb") && ctxT.path) {
       const target = ctxT.path;
       const isFile = ctxT.rowKind === "tree-file" || ctxT.rowKind === "pinned-file";
