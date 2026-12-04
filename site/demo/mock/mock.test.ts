@@ -293,3 +293,26 @@ describe("backend", () => {
     expect(await createBackend(hooks).invoke("not_a_command")).toBeNull();
   });
 });
+
+describe("the demo's zip", () => {
+  const ZIP = `${HOME}/Downloads/photos-2026-10.zip`;
+
+  it("opens as a read-only folder, and its files copy out", async () => {
+    const { hooks } = quietHooks();
+    const { invoke } = createBackend(hooks);
+    expect(await invoke("place_kind", { path: ZIP, explicit: true })).toBe("folder");
+    expect(await invoke("archive_locate", { path: `${ZIP}/readme.txt` })).toEqual({ file: ZIP, inner: "readme.txt", cloud: false });
+    expect(await invoke("archive_locate", { path: `${HOME}/Downloads` })).toBeNull();
+    const root = await invoke("archive_list", { path: ZIP, showHidden: false }) as { archive: { file: string }; entries: Array<{ name: string }> };
+    expect(root.archive.file).toBe(ZIP);
+    expect(root.entries.map(e => e.name)).toEqual(["2026-10-03 hike", "2026-10-19 coast", "readme.txt"]);
+    const plain = await invoke("archive_list", { path: `${HOME}/Downloads`, showHidden: false }) as { archive: null; entries: unknown[] };
+    expect(plain.archive).toBeNull();
+    expect(await invoke("archive_summary", { path: ZIP })).toMatchObject({ mime: "application/zip", listed: true, files: 6, folders: 2 });
+    const copy = await invoke("archive_read_entry", { path: `${ZIP}/readme.txt` }) as string;
+    expect(await invoke("read_text", { path: copy, maxBytes: 0 })).toContain("October 2026");
+    await invoke("copy_entry", { from: `${ZIP}/2026-10-19 coast`, to: `${HOME}/coast` });
+    expect(await invoke("path_kind", { path: `${HOME}/coast/crete-coast.jpg` })).toBe("file");
+    expect(await invoke("archive_measure", { paths: [`${ZIP}/2026-10-03 hike`] })).toMatchObject({ files: 3 });
+  });
+});

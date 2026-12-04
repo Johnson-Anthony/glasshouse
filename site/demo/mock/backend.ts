@@ -203,8 +203,92 @@ export function createBackend(hooks: BackendHooks) {
   const str = (v: unknown) => String(v ?? "");
   const notInDemo = (what: string) => () => { hooks.notice(`${what} isn't available in the browser demo.`); return null; };
 
+  // Archives as places (commands/archive_view.rs): a path through a zip
+  // file in the demo's file system is read from `/.archives/<zip name>`.
+  const zipOf = (p: string): { file: string; inner: string } | null => {
+    const parts = p.split("/");
+    for (let i = 2; i <= parts.length; i++) {
+      const file = parts.slice(0, i).join("/");
+      if (!/.\.zip$/i.test(file)) continue;
+      const n = vfs.get(file);
+      if (n && !n.dir) return { file, inner: parts.slice(i).join("/") };
+    }
+    return null;
+  };
+  const stored = (at: { file: string; inner: string }) =>
+    `/.archives/${basename(at.file)}${at.inner ? `/${at.inner}` : ""}`;
+  const listed = (shown: string, real: string, hidden: unknown) => (vfs.get(real)?.dir ? vfs.list(real) : [])
+    .filter(n => hidden || !n.name.startsWith("."))
+    .map(n => entryOf(join(shown, n.name), n))
+    .sort((x, y) => (x.kind === "folder") === (y.kind === "folder")
+      ? x.name.toLowerCase().localeCompare(y.name.toLowerCase())
+      : x.kind === "folder" ? -1 : 1);
+  const measure = (real: string) => {
+    let files = 0, folders = 0, bytes = 0;
+    for (const [, n] of vfs.walk(real)) {
+      if (n.dir) folders++;
+      else { files++; bytes += n.size; }
+    }
+    return { files, folders, bytes };
+  };
+
   const handlers: Record<string, Handler> = {
     home_dir: () => HOME,
+    archive_list: a => {
+      const p = str(a.path);
+      const at = zipOf(p);
+      if (!at) return { archive: null, entries: handlers.list_dir(a) };
+      const real = stored(at);
+      if (at.inner && !vfs.get(real)?.dir) throw `No such file or directory (os error 2): ${p}`;
+      return {
+        archive: { file: at.file, inner: at.inner, leftOut: 0, duplicates: false, encrypted: 0 },
+        entries: listed(p, real, a.showHidden),
+      };
+    },
+    archive_locate: a => {
+      const at = zipOf(str(a.path));
+      return at ? { ...at, cloud: false } : null;
+    },
+    place_kind: a => {
+      const at = zipOf(str(a.path));
+      if (!at) return handlers.path_kind(a);
+      if (!at.inner) return "folder";
+      const n = vfs.get(stored(at));
+      return n ? (n.dir ? "folder" : "file") : null;
+    },
+    archive_measure: a => {
+      const total = { files: 0, folders: 0, bytes: 0 };
+      for (const p of (a.paths as string[]) ?? []) {
+        const at = zipOf(p);
+        if (!at) continue;
+        const real = stored(at);
+        const m = vfs.get(real)?.dir ? measure(real) : { files: 1, folders: 0, bytes: vfs.get(real)?.size ?? 0 };
+        total.files += m.files; total.folders += m.folders; total.bytes += m.bytes;
+      }
+      return total;
+    },
+    archive_summary: a => {
+      const p = str(a.path);
+      must(p);
+      if (!/\.zip$/i.test(p)) {
+        return { mime: null, listed: false, files: 0, folders: 0, size: 0, first: [], more: 0, encrypted: 0, leftOut: 0 };
+      }
+      const real = stored({ file: p, inner: "" });
+      const root = vfs.get(real)?.dir ? vfs.list(real) : [];
+      const m = vfs.get(real)?.dir ? measure(real) : { files: 0, folders: 0, bytes: 0 };
+      const first = root.map(n => n.name + (n.dir ? "/" : "")).sort().slice(0, 20);
+      return {
+        mime: "application/zip", listed: true, files: m.files, folders: m.folders, size: m.bytes,
+        first, more: m.files + m.folders - first.length, encrypted: 0, leftOut: 0,
+      };
+    },
+    // The demo has no cache folder: the stored entry is read where it is.
+    archive_read_entry: a => {
+      const p = str(a.path);
+      const at = zipOf(p);
+      if (!at || !at.inner || !vfs.get(stored(at))) throw `No such file or directory (os error 2): ${p}`;
+      return stored(at);
+    },
     list_dir: a => {
       const p = str(a.path);
       return vfs.list(p)
@@ -312,7 +396,15 @@ export function createBackend(hooks: BackendHooks) {
       changed(parent(from));
       return null;
     },
-    copy_entry: a => { const to = str(a.to); vfs.transfer(str(a.from), to, false, now()); changed(parent(to)); return null; },
+    copy_entry: a => {
+      const to = str(a.to);
+      // A copy out of an archive extracts it.
+      const from = str(a.from);
+      const at = zipOf(from);
+      vfs.transfer(at && at.inner ? stored(at) : from, to, false, now());
+      changed(parent(to));
+      return null;
+    },
     move_entry: a => {
       const from = str(a.from);
       const to = str(a.to);
