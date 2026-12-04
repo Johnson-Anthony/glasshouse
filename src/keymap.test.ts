@@ -87,9 +87,9 @@ describe("findBinding", () => {
     expect(sends("Space", { selected: 1 }, { defaultPrevented: true })).toBeUndefined();
   });
 
-  it("maps Ctrl+1…7 to the display modes in menu order", () => {
+  it("maps Ctrl+1…5 and Ctrl+7 to the display modes in menu order, and leaves Ctrl+6 alone", () => {
     expect([1, 2, 3, 4, 5, 6, 7].map(n => sends(`Ctrl+${n}`))).toEqual([
-      "Details (rows)", "Compact List", "Icons", "Tiles", "Grid (thumbs)", "Tree Flat", "Miller Columns (ranger)",
+      "Details (rows)", "Compact List", "Icons", "Tiles", "Grid", undefined, "Miller Columns (ranger)",
     ]);
   });
 
@@ -203,7 +203,7 @@ describe("shortcuts on other keyboard layouts", () => {
     expect(press("Ctrl+", "+", "BracketRight", { inText: true })).toBeUndefined();
     // Italian \ is left of 1: Split, as the menu says.
     expect(press("Ctrl+", "\\", "Backquote")).toBe("Split Side by Side");
-    // AZERTY - is on the 6 key: Zoom Out, not Tree Flat.
+    // AZERTY - is on the 6 key: Zoom Out (Ctrl+6 itself runs nothing).
     expect(press("Ctrl+", "-", "Digit6")).toBe("Zoom Out");
   });
 

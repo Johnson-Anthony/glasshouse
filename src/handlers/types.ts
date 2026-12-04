@@ -24,6 +24,9 @@ export interface PaneCommands {
   closeSplit: () => void;
   swap: () => void;
   focusOther: () => void;
+  /** Zoom Pane: only the focused pane shows, until toggled back or the
+   *  split closes. Nothing happens unsplit. */
+  toggleZoom: () => void;
   /** Copies or moves the selection into the other pane's folder. */
   transferToOther: (copy: boolean) => void;
   /** A tab in `pane` (the focused one when unset). */

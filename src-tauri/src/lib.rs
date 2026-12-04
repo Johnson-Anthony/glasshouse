@@ -7,6 +7,7 @@ mod devices;
 mod diagnostics;
 mod error;
 mod fatal;
+mod fullscreen;
 mod handoff;
 mod migrate;
 mod ops;
@@ -91,6 +92,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(ops::OpRegistry::default())
         .manage(update::UpdateState::default())
         .manage(app_windows::Windows::default())
+        .manage(fullscreen::Fullscreen::default())
         .manage(tab_drag::TabDrags::default())
         .manage(commands::drag_out::DragOuts::default())
         .manage(commands::clipboard::Clipboard::default())
@@ -107,6 +109,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::listing::path_kind,
             commands::listing::real_path,
             commands::system::drives,
+            commands::system::mapped_shares,
             devices::devices_watch,
             devices::devices_unwatch,
             devices::device_mount,
@@ -177,6 +180,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             app_windows::window_start,
             app_windows::session_report,
             app_windows::quit_app,
+            fullscreen::set_fullscreen,
+            fullscreen::is_fullscreen,
             pty::profiles::list_shell_profiles,
             commands::launch::spawn_terminal_profile,
             commands::launch::external_terminals,
@@ -301,6 +306,9 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
                 s.stop();
             }
             session::flush(handle);
+            // After the window-state plugin's own save, which plugins do
+            // before this handler runs.
+            fullscreen::at_exit(handle);
             handle.state::<session::Session>().release();
             // Last: the clipboard manager may take a moment to answer.
             commands::clipboard::at_exit();

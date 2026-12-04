@@ -8,8 +8,11 @@
 // symlink. Flow 7 (Linux, where FUSE can be used): a mount that comes and
 // goes while the app runs. Flow 8 (Linux): a folder copied and moved onto a
 // drive that can't hold its links or some of its names, with the questions
-// that asks. Flow 9 (Linux): an app started with Open gets a startup ID.
-// Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
+// that asks. Flow 9: menu items only a real window can prove: Zoom Pane,
+// the arrow keys in the Icons mode, Terminal → Open in New Window, and
+// F11's full screen (with a window manager; on Linux `E2E_WM=marco` starts
+// one on the Xvfb display). Flow 10 (Linux): an app started with Open gets a
+// startup ID. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
@@ -20,13 +23,13 @@ import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, afterEach, before, test } from "node:test";
 
-import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver } from "./harness.mjs";
+import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver, startWindowManager } from "./harness.mjs";
 import { Keys, Session, WebDriverError, waitFor } from "./webdriver.mjs";
 
 const basename = IS_WINDOWS ? win32.basename : posixBasename;
 const samePath = (a, b) => (IS_WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 
-let scratch, home, fixture, fat, driver, session;
+let scratch, home, fixture, fat, wm, driver, session;
 /** The environment the app was started with (Linux: its scratch XDG folders). */
 let appVars;
 const notes = [];
@@ -75,6 +78,8 @@ before(async () => {
     // The "FAT drive" of flow 8: the app has to hear of it as it starts.
     fat = makeFatFolder(scratch, env);
   }
+  wm = await startWindowManager(env, join(ARTIFACTS, "window-manager.log"));
+  if (wm) notes.push(`window manager: ${wm.name}`);
   driver = await startDriver({ env, wrap, logFile: join(ARTIFACTS, "driver-and-app.log") });
   const start = { deadlineMs: SESSION_DEADLINE_MS };
   try {
@@ -132,6 +137,7 @@ after(async () => {
     }
   }
   if (driver) await driver.stop();
+  if (wm) await wm.stop();
   if (notes.length) writeFileSync(join(ARTIFACTS, "notes.txt"), notes.join("\n") + "\n");
   if (fat) rmSync(fat.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   if (scratch) rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -968,7 +974,191 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
   osClipboard.putText("flow 8 is done");
 });
 
-// Flow 9 (Linux): an app glasshouse starts. A desktop entry with
+// Flow 9. Menu items that only a real window can prove do what they say
+// (survey-2 task 16, docs/decisions/2026-12-04-menu-honesty-*.md):
+// - View → Split → Zoom Pane is left out until the view is split; then only
+//   the focused pane shows, Focus Other Pane swaps which, and the tab bar's
+//   button shows both again;
+// - in the Icons mode the arrow keys move through the cards in two
+//   dimensions (src/gridKeys.ts), by the layout on screen;
+// - Terminal → Open in New Window opens a window on the folder with its
+//   terminal shown;
+// - F11 makes the window full screen, the View menu's item is ticked, and
+//   the title bar's button leaves it. Only a window manager can make a
+//   window full screen: on Linux without one (Xvfb alone, as in CI) the
+//   window must not claim it is, and the step is noted.
+test("menu items that need a window", { timeout: 180_000 }, async () => {
+  const first = await session.windowHandle();
+  assert.deepEqual(await session.windowHandles(), [first]);
+  const dir = join(scratch, "menu flow");
+  mkdirSync(dir, { recursive: true });
+  const files = Array.from({ length: 40 }, (_, i) => `file-${String(i + 1).padStart(2, "0")}.txt`);
+  for (const name of files) writeFileSync(join(dir, name), `${name}\n`);
+
+  const names = () => session.execute(() => [...document.querySelectorAll(".pane .row .name")].map(n => n.textContent.trim()));
+  await session.chord([Keys.CONTROL, "l"]);
+  const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+    const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+    return message?.parentElement?.querySelector("input") ?? null;
+  }));
+  await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  await waitFor(`a listing of ${dir}`, async () => {
+    const listed = await names();
+    return files.every(f => listed.includes(f));
+  }, { timeoutMs: 45_000 });
+
+  // Menus: an item is found by its own label (a submenu's item holds its
+  // open submenu's text too), and a submenu opens when its item is hovered,
+  // which a click does.
+  const openMenu = async name => session.click(await waitFor(`the ${name} menu`, () => session.execute(n =>
+    [...document.querySelectorAll(".menubar-item")].find(m => m.textContent.trim() === n) ?? null, name)));
+  const item = label => session.execute(l => {
+    const m = [...document.querySelectorAll(".dropdown .mi")].find(e => e.querySelector(":scope > span:nth-child(2)")?.textContent === l);
+    return m ? { el: m, checked: m.querySelector(":scope > .ic").textContent === "✓" } : null;
+  }, label);
+  const click = async label => session.click((await waitFor(`${label} in the menu`, () => item(label))).el);
+  // Escape closes a level at a time, and then leaves the menu bar's
+  // highlight, which holds the keys until it goes.
+  const closeMenus = () => waitFor("the menus closed", async () => {
+    if (!(await session.execute(() => !!document.querySelector(".dropdown, .menubar-item.hot, .menubar-item.open")))) return true;
+    await session.chord([Keys.ESCAPE]);
+    return false;
+  });
+  const shownPanes = () => session.execute(() =>
+    [...document.querySelectorAll(".split-pane")].filter(p => !p.hidden).map(p => Number(p.getAttribute("data-tab-pane"))));
+
+  // Zoom Pane: not offered unsplit.
+  await openMenu("View");
+  await click("Split");
+  await waitFor("the Split submenu", () => item("Split Side by Side"));
+  assert.equal(await item("Zoom Pane"), null, "Zoom Pane is left out when the view isn't split");
+  await closeMenus();
+  // Split: the new pane has the focus; zoomed, it's the only one shown.
+  await session.chord([Keys.CONTROL, "\\"]);
+  await waitFor("two panes", async () => (await shownPanes()).length === 2);
+  await openMenu("View");
+  await click("Split");
+  assert.equal((await waitFor("Zoom Pane in the Split submenu", () => item("Zoom Pane"))).checked, false);
+  await click("Zoom Pane");
+  assert.deepEqual(await waitFor("one pane shown", async () => {
+    const shown = await shownPanes();
+    return shown.length === 1 ? shown : null;
+  }), [1]);
+  await openMenu("View");
+  await click("Split");
+  assert.equal((await waitFor("Zoom Pane in the Split submenu", () => item("Zoom Pane"))).checked, true, "Zoom Pane is ticked while zoomed");
+  await closeMenus();
+  // Focus Other Pane shows the other pane, still zoomed.
+  await session.chord([Keys.CONTROL, Keys.F6]);
+  await waitFor("the other pane shown alone", async () => (await shownPanes()).join() === "0");
+  // The tab bar's button shows both.
+  await session.click(await waitFor("the show-both button", () => session.find(".split-pane:not([hidden]) .tab-btn.zoom-on")));
+  await waitFor("both panes shown", async () => (await shownPanes()).length === 2);
+  assert.equal(await session.find(".tab-btn.zoom-on"), null);
+  await session.chord([Keys.CONTROL, "\\"]);
+  await waitFor("one pane again", async () => (await session.execute(() => document.querySelectorAll(".split-pane").length)) === 1);
+
+  // Icons: the cards wrap into rows, and the arrow keys follow them.
+  await openMenu("View");
+  await click("Display Mode");
+  await click("Icons");
+  await waitFor("the Icons mode", () => session.execute(() => document.documentElement.getAttribute("data-display-mode") === "icons"));
+  const grid = () => session.execute(() => {
+    const cards = [...document.querySelectorAll(".pane .row")];
+    const tops = cards.map(c => c.getBoundingClientRect().top);
+    const focused = document.querySelector(".pane .row.focused");
+    return {
+      cols: tops.filter(t => Math.abs(t - tops[0]) < 1).length,
+      count: cards.length,
+      focused: focused?.querySelector(".name")?.textContent.trim() ?? null,
+      box: focused ? (b => ({ left: Math.round(b.left), top: Math.round(b.top) }))(focused.getBoundingClientRect()) : null,
+    };
+  });
+  await session.click(await waitFor("the first card", () => session.execute(n =>
+    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, files[0])));
+  const shape = await waitFor("the first card focused, in a grid of more than one row", async () => {
+    const g = await grid();
+    return g.focused === files[0] && g.cols > 1 && g.cols < g.count ? g : null;
+  });
+  const focusAfter = async (key, want) => {
+    await session.chord([key]);
+    return waitFor(`the focus on ${want}`, async () => {
+      const g = await grid();
+      return g.focused === want ? g : null;
+    });
+  };
+  const second = await focusAfter(Keys.ARROW_RIGHT, files[1]);
+  const below = await focusAfter(Keys.ARROW_DOWN, files[1 + shape.cols]);
+  assert.equal(below.box.left, second.box.left, "Down stays in the column");
+  assert.ok(below.box.top > second.box.top, "Down goes to the row below");
+  await focusAfter(Keys.ARROW_UP, files[1]);
+  await focusAfter(Keys.ARROW_LEFT, files[0]);
+  await focusAfter(Keys.END, files.at(-1));
+  await focusAfter(Keys.HOME, files[0]);
+  await openMenu("View");
+  await click("Display Mode");
+  await click("Details (rows)");
+  await waitFor("the Details mode", () => session.execute(() => document.documentElement.getAttribute("data-display-mode") === "details-rows"));
+
+  // Terminal → Open in New Window: a second window on this folder, with
+  // its terminal shown.
+  await openMenu("Terminal");
+  await click("Open in New Window");
+  const other = await waitFor("a second window", async () => (await session.windowHandles()).find(h => h !== first), { timeoutMs: 30_000 });
+  await session.switchToWindow(other);
+  await waitFor("the second window's page to run scripts", () => session.execute(installErrorListeners), { timeoutMs: 30_000 });
+  await waitFor("the folder listed, and the terminal shown", async () => {
+    const listed = await names();
+    return listed.includes(files[0]) && (await session.execute(() => !!document.querySelector(".term-drawer.open")));
+  }, { timeoutMs: 45_000 });
+  const seen = await session.execute(() => window.__e2e ?? null);
+  assert.deepEqual(seen?.errors ?? [], [], "uncaught errors in the terminal's window");
+  await session.execute(() => document.querySelector(".wc.close").click());
+  await waitFor("one window again", async () => (await session.windowHandles()).length === 1, { timeoutMs: 30_000 });
+  await session.switchToWindow(first);
+
+  // F11: full screen, if there's a window manager to make it so.
+  const shapeNow = () => session.execute(() => ({
+    fullscreen: document.documentElement.getAttribute("data-fullscreen"),
+    exit: !!document.querySelector(".titlebar .fs-exit"),
+    w: window.innerWidth, h: window.innerHeight, sw: screen.width, sh: screen.height,
+  }));
+  const before = await shapeNow();
+  assert.deepEqual([before.fullscreen, before.exit], ["off", false]);
+  // The list has the focus, as a person's F11 would find it.
+  await session.click(await session.find(".pane .row"));
+  await session.chord([Keys.F11]);
+  const canFullscreen = IS_WINDOWS || !!wm;
+  if (canFullscreen) {
+    // Full screen, and the title bar has a way out.
+    const on = await waitFor("the window full screen", async () => {
+      const s = await shapeNow();
+      return s.fullscreen === "on" && s.exit ? s : null;
+    }, { timeoutMs: 10_000 });
+    assert.deepEqual([on.w, on.h], [on.sw, on.sh], "a full-screen window covers the screen");
+    await openMenu("View");
+    assert.equal((await waitFor("Full Screen in the View menu", () => item("Full Screen"))).checked, true, "Full Screen is ticked");
+    await closeMenus();
+    await session.click(await session.find(".titlebar .fs-exit"));
+    const off = await waitFor("the window out of full screen", async () => {
+      const s = await shapeNow();
+      return s.fullscreen === "off" && !s.exit ? s : null;
+    }, { timeoutMs: 10_000 });
+    assert.deepEqual([off.w, off.h], [before.w, before.h], "the window is its earlier size again");
+  } else {
+    // The request goes to a window manager that isn't there. What the app
+    // shows has to be the window's real state: not full screen. Its answer
+    // comes back by the time a second command does.
+    await session.execute(() => window.__TAURI_INTERNALS__.invoke("is_fullscreen"));
+    const s = await shapeNow();
+    assert.deepEqual([s.fullscreen, s.exit], ["off", false], "no window manager made it full screen, so the window doesn't say it is");
+    notes.push("full screen not checked: no window manager on the display (E2E_WM=marco starts one)");
+    // The app's own request is still remembered: take it back.
+    await session.execute(() => window.__TAURI_INTERNALS__.invoke("set_fullscreen", { on: false }));
+  }
+});
+
+// Flow 10 (Linux): an app glasshouse starts. A desktop entry with
 // StartupNotify=true, set as the default for text files, records what it
 // was started with. Opening a file with it gives it a startup ID that the
 // app's GDK display made (X11 here; an activation token on Wayland), as

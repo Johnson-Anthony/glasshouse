@@ -94,7 +94,7 @@ These use Windows' own dialogs.
 - [ ] **W8.12** Another app's window lying over part of a glasshouse window: let go of a tab over the app, where it covers glasshouse → a new window, not the covered one.
 - [ ] **W8.13** **Escape:** drag a tab out of the window and press Escape while it's outside → the name and the mark go, and the tab stays where it was. Drag it out and back into its own window before letting go → it's a move inside the window, as in W8.8, never a new window.
 - [ ] **W8.14** Two monitors at different scales (100% and 150%), a window on each: drag a tab from one onto the other's tab bar and file list → the line and the shaded pane are under the pointer, and the tab lands where they showed.
-- [ ] **W8.15** **Move to New Window** on a tab's right-click menu → a new window opens in front with that tab, and the tab leaves the first window. The item isn't there for a window's only tab. A private tab (File → New Private Session) moved by the menu or by a drag stays private.
+- [ ] **W8.15** **Move to New Window** on a tab's right-click menu → a new window opens in front with that tab, and the tab leaves the first window. The item isn't there for a window's only tab. A private tab (File → New Private Tab) moved by the menu or by a drag stays private.
 - [ ] **W8.16** **Files to another window:** two windows. Drag a file from one window's list onto a folder in the other's, then another file onto the empty part of its list → the label at the pointer says "move …", the files move, and the first window's list drops them by itself. Ctrl+Z in the second window puts the last one back. Hold Ctrl as the drag leaves the first window → "copy …", and the original stays. Drag a folder to a window showing another drive → it moves. Drag a file out of a window and back into it → a move, as in W8.7. A file from Explorer still copies (W8.4).
 - [ ] **W8.17** Right after a drag of files out of a window (into Explorer or another glasshouse window), drag a file in that window → the drag starts the first time, and nothing is clicked or selected where the drag ended.
 
@@ -180,7 +180,7 @@ Every glasshouse window is in one process, as a browser's are. In Task Manager �
 - [ ] **W15.4** `glasshouse.exe C:\Windows\notepad.exe` from a terminal, with glasshouse running → the terminal's prompt comes back at once, and a window on `C:\Windows` opens with notepad.exe selected.
 - [ ] **W15.5** **Restore:** three windows with different tabs, one of them split, each moved and sized differently; focus the middle one, then File → Quit (Ctrl+Q) → all three close. Start glasshouse → all three come back with their tabs, split, size and place, and the one you focused last is in front.
 - [ ] **W15.6** Close one of three windows with its close button, then Ctrl+Q, then start → the two that were left come back. Close the last window with its button and start → that window comes back.
-- [ ] **W15.7** Private tabs (File → New Private Session) aren't brought back; a window with only private tabs doesn't come back.
+- [ ] **W15.7** Private tabs (File → New Private Tab) aren't brought back; a window with only private tabs doesn't come back.
 - [ ] **W15.8** **Shared settings:** two windows. Change the theme and the zoom in one → the other follows at once. Pin a folder, tag a file and add a remote in one → the other's sidebar shows them.
 - [ ] **W15.9** A terminal open in each of two windows. Close one window → its shell's process ends (Task Manager), and the other window's terminal keeps working. A long copy with the progress tray in one window → the other window's tray doesn't show it.
 - [ ] **W15.10** Two users signed in at once (Switch user), glasshouse running for both → a launch in each account opens in that account's own glasshouse.
@@ -242,7 +242,7 @@ What follows the system: the order of names, how sizes, dates and counts are wri
 - [ ] **W18.7** A folder of 50,000 or more files → sorting by name and reversing it are no slower to the eye than sorting by size.
 - [ ] **W18.8** Copy 1 file, then 2 → the toasts and the status bar count "1 item" and "2 items" (no "item(s)" or "file(s)" anywhere).
 - [ ] **W18.9** Add a Russian keyboard (or Greek, Hebrew, Arabic) and switch to it (Win+Space): Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+T, Ctrl+W, Ctrl+P and Ctrl+Z work from the same physical keys as on a US layout, and so does a git chord from the Git menu (Ctrl+G, then its letter). Typing in the filter gives that script's letters.
-- [ ] **W18.10** A German keyboard: Ctrl+^ (left of 1) → the terminal; Ctrl+ü → back; Ctrl++ → zooms in; Ctrl+# → split. A French keyboard: Ctrl+² → terminal; Ctrl+^ and Ctrl+$ → back and forward; the digit row without Shift (Ctrl+&, é, ", ', ( and è) → the view modes of Ctrl+1 to 5 and 7, and Ctrl+à → zoom reset. Ctrl+- on the 6 key zooms out (a known limit: Tree Flat has no key there).
+- [ ] **W18.10** A German keyboard: Ctrl+^ (left of 1) → the terminal; Ctrl+ü → back; Ctrl++ → zooms in; Ctrl+# → split. A French keyboard: Ctrl+² → terminal; Ctrl+^ and Ctrl+$ → back and forward; the digit row without Shift (Ctrl+&, é, ", ', ( and è) → the view modes of Ctrl+1 to 5 and 7, and Ctrl+à → zoom reset. Ctrl+- on the 6 key zooms out.
 - [ ] **W18.11** **AltGr.** German keyboard, in the filter field: AltGr+Q types @, AltGr+7 and AltGr+0 type { and }, AltGr+ß types \\ → each character appears and nothing else happens (no view-mode change, no split, no palette). Then the left Ctrl and left Alt held together with P → the palette opens (a real Ctrl+Alt is still a shortcut). If AltGr+7 changes the view mode, WebView2 isn't reporting the AltGraph state: note its version.
 - [ ] **W18.12** PowerShell, in a scratch folder: `New-Item ("invoice" + [char]0x202E + "txt.exe")` → Explorer shows "invoiceexe.txt"; glasshouse's row reads `invoice`, a small red boxed **U+202E**, `txt.exe`, with `.exe` last; hovering the mark names it. The same in the tab label of a folder named that way, the breadcrumb, the Inspector's title and Properties.
 - [ ] **W18.13** That file: F2 → the question shows `invoice[U+202E]txt.exe`; Edit → Shred…, a paste over a file of the same name, and a delete on a drive with no Recycle Bin → the same. Nothing in any dialog reads "invoiceexe.txt".
@@ -281,11 +281,25 @@ Nothing here has run on Windows. Use a OneDrive folder with Files On-Demand on, 
 - [ ] **W20.7** With NVDA or Narrator, ↓ onto an online-only file → "<name>, not downloaded" is part of what's read for the row.
 - [ ] **W20.8** If you have another provider with online-only files (Dropbox, iCloud Drive, Google Drive for desktop in mirror or stream mode): note whether its online-only files get the mark. Google Drive's streamed `G:` drive may not set the attributes glasshouse reads; say what you see.
 
-## W22. Programs glasshouse starts
+## W22. Menu items that do what they say
+
+The `cfg(windows)` code of these (Copy as UNC's mapped drives) has not been built or run on Windows yet. CI's Windows e2e runs Zoom Pane, the arrow keys in Icons, Terminal → Open in New Window and F11 (flow 9).
+
+- [ ] **W22.1** **Full screen:** F11 → the window covers the screen and the taskbar. View → Full Screen has a ✓, and the app's title bar shows an "exit full screen" button at the right. Press it → the window is back where it was, at the size it was. With Preferences → window controls hidden → the button is still there.
+- [ ] **W22.2** F11 in the Go to Path prompt (Ctrl+L) and in the terminal drawer → full screen on and off. Esc while full screen doesn't leave it.
+- [ ] **W22.3** **Quit while full screen:** resize the window to about half the screen, F11, then Ctrl+Q → start again → the window opens at the half-screen size, not covering the screen. The same with a maximized window → it comes back maximized. On a second monitor → it comes back on that monitor.
+- [ ] **W22.4** **Unix-only items are gone:** no Tools → Batch Permissions… or Change Owner (chown)…, no File → New → Script (.sh), no Go → Root /, in the menus, the right-click menus, the palette (Ctrl+P) or the shortcut list (Help → Keybindings Cheatsheet). Ctrl+Shift+P does nothing.
+- [ ] **W22.5** **Recycle Bin wording:** Edit → Move to Recycle Bin (Del), the right-click menus' Move to Recycle Bin and Go → Recycle Bin; the palette finds them as "recycle". No menu says "Trash".
+- [ ] **W22.6** **Copy as UNC:** map a share (`net use Z: \\<server>\<share>`, or Explorer → This PC → Map network drive) and open Z: in glasshouse. Select a file in a subfolder → Edit → Copy as UNC → the clipboard holds `\\<server>\<share>\<subfolder>\<file>`; paste it into Explorer's address bar → it opens. On C: → Copy as UNC isn't in the Edit menu or the palette.
+- [ ] **W22.7** Map a second share while glasshouse runs, switch to another app and back, then open it → Copy as UNC is offered there. Disconnect it (`net use Y: /delete`) and come back → it isn't. A share mapped as a folder inside it (Y:\sub) → the path includes `sub`.
+- [ ] **W22.8** **Zoom Pane, the terminal's window and the arrow keys:** L23.6 to L23.9 in [linux.md](linux.md), on Windows (Terminal → Open in New Window opens PowerShell, or the default shell profile, in the folder). With NVDA, each arrow key in Icons reads the focused file's name.
+- [ ] **W22.9** **From 0.2.0:** as L23.10. Copy Path (WSL) shows no Ctrl+Alt+C hint, and Ctrl+Alt+C (AltGr+C on many layouts) types nothing odd into a text field.
+
+## W23. Programs glasshouse starts
 
 Every process now starts through one module (`child_env.rs`), which changes nothing on Windows; this branch's Windows code wasn't built before CI. Check that nothing else changed:
 
-- [ ] **W22.1** Right-click a folder → Open in Terminal → Windows Terminal opens there (or PowerShell, without Windows Terminal), with no console window flashing first.
-- [ ] **W22.2** The drawer's ↗ button on a PowerShell, a Command Prompt and a WSL tab → each opens in an external terminal in the folder.
-- [ ] **W22.3** Reveal in Explorer → Explorer selects the file. A git folder shows its status, a git command from the Git menu runs, and compressing a folder and extracting an archive work, none with a console window.
-- [ ] **W22.4** Edit → Preferences → terminal has no "external terminal" row.
+- [ ] **W23.1** Right-click a folder → Open in Terminal → Windows Terminal opens there (or PowerShell, without Windows Terminal), with no console window flashing first.
+- [ ] **W23.2** The drawer's ↗ button on a PowerShell, a Command Prompt and a WSL tab → each opens in an external terminal in the folder.
+- [ ] **W23.3** Reveal in Explorer → Explorer selects the file. A git folder shows its status, a git command from the Git menu runs, and compressing a folder and extracting an archive work, none with a console window.
+- [ ] **W23.4** Edit → Preferences → terminal has no "external terminal" row.

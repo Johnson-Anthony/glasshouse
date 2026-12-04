@@ -56,4 +56,4 @@ A debug AppImage of this branch (aarch64, Tauri CLI 2.12.4) ran under Xvfb on a 
 - The drawer's shell in that window (opened with Ctrl+` through xdotool) got the session's `PATH`, `LD_LIBRARY_PATH`, `PYTHONPATH` and `XDG_DATA_DIRS`, nothing pointing into the image, no `GTK_THEME` or `APPIMAGE`, the `TERM` variables, and the window's folder as its folder.
 - Before `keep_inherited_fds`, the mount of the `--integration-on` process stayed after it exited, held by the resident. See the plan's Status for the run after it.
 
-Not run: a real desktop session (GNOME or KDE Wayland), any terminal emulator, Open With of a real app, git through `git_run` (opening a folder reads status with libgit2, so no git process ran), the activation token on Wayland. The X11 startup ID is checked by e2e flow 9 with the debug binary, not the AppImage.
+Not run: a real desktop session (GNOME or KDE Wayland), any terminal emulator, Open With of a real app, git through `git_run` (opening a folder reads status with libgit2, so no git process ran), the activation token on Wayland. The X11 startup ID is checked by e2e flow 10 with the debug binary, not the AppImage.

@@ -3,7 +3,7 @@ import { openTyped, revealPath, selectedOrFirst } from "./helpers";
 import { dialogs } from "../dialogs/DialogHost";
 import { IS_WINDOWS } from "../platform";
 import { parseOctalMode } from "../octal";
-import { basename, joinPath } from "../paths";
+import { basename, joinPath, uncPath } from "../paths";
 import { customCommandArgv } from "../commandLine";
 import { chooseApp, openFile } from "../openWith";
 import {
@@ -17,6 +17,7 @@ import {
   findFileByName,
   changeOwner,
   ensureDir,
+  mappedShares,
   type ReplaceOutcome,
   type ReplacePlan,
 } from "../api";
@@ -32,21 +33,6 @@ import {
 } from "../undoActions";
 import { nothingMessage, outcomeReport, previewMessage, replaceUndo } from "../findReplace";
 import { count } from "../locale";
-
-const clipboardStack: string[][] = [];
-
-export function winToUnc(path: string): string {
-  // C:\foo\bar → \\wsl$\... is not a clean mapping; give the common
-  // administrative-share form: C:\foo → \\localhost\C$\foo. For UNC paths
-  // or WSL paths, return verbatim.
-  const m = /^([A-Za-z]):[\\/](.*)$/.exec(path);
-  if (m) {
-    const drive = m[1].toUpperCase();
-    const rest = m[2].replace(/\//g, "\\");
-    return `\\\\localhost\\${drive}$\\${rest}`;
-  }
-  return path;
-}
 
 /** The most matches Find File by Name lists. */
 const FIND_NAME_LIMIT = 500;
@@ -146,13 +132,13 @@ export const toolsHandler: Handler = async (label, ctx) => {
       return true;
     }
 
+    // Offered only on a mapped network drive (data.ts's hiddenCommands), so
+    // the other answer here is for a drive unmapped since the menu opened.
     case "Copy as UNC": {
-      const p = ctx.firstPath;
-      if (!p) {
-        console.log("[tools] Copy as UNC: no selection");
-        return true;
-      }
-      await copyText(winToUnc(p));
+      const p = ctx.firstPath ?? ctx.cwd;
+      const unc = p ? uncPath(p, await mappedShares()) : null;
+      if (unc) await copyText(unc);
+      else dialogs.showToast({ message: "Copy as UNC: not on a mapped network drive", variant: "info" });
       return true;
     }
 
@@ -197,7 +183,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
     case "Verify Signature…": {
       const p = ctx.firstPath;
       if (!p) {
-        console.log("[tools] Verify Signature: no selection");
+        dialogs.showToast({ message: "Verify Signature: no selection", variant: "info" });
         return true;
       }
       try {
@@ -343,10 +329,10 @@ export const toolsHandler: Handler = async (label, ctx) => {
     // "Find in Files" is handled by App.tsx's main switch (FindInFilesModal)
     // before the registry runs — no case here.
 
-    case "Find File by Name (fuzzy)": {
+    case "Find File by Name…": {
       const pattern = await dialogs.showPrompt({
         title: "find file by name",
-        message: `search within ${ctx.cwd || "(no cwd)"} — fuzzy match:`,
+        message: `names in ${ctx.cwd || "(no cwd)"} and its subfolders that contain (any case):`,
         placeholder: "name or partial",
         validate: (v) => v.trim() ? null : "pattern required",
       });
@@ -385,45 +371,6 @@ export const toolsHandler: Handler = async (label, ctx) => {
         validate: (v) => v.trim() ? null : "path required",
         submit: (v) => openTyped(v, ctx),
       });
-      return true;
-    }
-
-    case "Clipboard Stack": {
-      const current = await ctx.clipboardPaths?.() ?? [];
-      if (current.length > 0) {
-        clipboardStack.push(current);
-        if (clipboardStack.length > 10) clipboardStack.shift();
-      }
-      if (clipboardStack.length === 0) {
-        dialogs.showToast({ message: "Clipboard stack is empty", variant: "info" });
-      } else {
-        const lines = clipboardStack
-          .map((entry, i) => `${i + 1}. [${entry.length}] ${entry.join(", ")}`)
-          .join("\n");
-        void dialogs.showAlert({
-          title: `Clipboard Stack (${clipboardStack.length})`,
-          message: lines,
-          variant: "info",
-        });
-      }
-      return true;
-    }
-
-    case "File Queue": {
-      const cb = await ctx.clipboardPaths?.() ?? [];
-      if (cb.length === 0) {
-        void dialogs.showAlert({
-          title: "file queue",
-          message: "queue is empty — Copy or Cut files first",
-          variant: "info",
-        });
-      } else {
-        void dialogs.showAlert({
-          title: `file queue (${cb.length})`,
-          message: cb.join("\n"),
-          variant: "info",
-        });
-      }
       return true;
     }
 
@@ -479,7 +426,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
     case "Change Owner (chown)…": {
       const p = ctx.firstPath;
       if (!p) {
-        console.log("[tools] Change Owner: no selection");
+        dialogs.showToast({ message: "Change Owner: no selection", variant: "info" });
         return true;
       }
       const owner = await dialogs.showPrompt({

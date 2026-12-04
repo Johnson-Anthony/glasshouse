@@ -3,11 +3,12 @@ import React, { useState, useEffect, useId, useLayoutEffect, useRef, useMemo } f
 import { FileName } from "./FileName";
 import { createPortal } from "react-dom";
 import type { FileRow, FileKind } from "./data";
-import { winClose, winMinimize, winToggleMaximize, type GitInfo } from "./api";
+import { winClose, winMinimize, winSetFullscreen, winToggleMaximize, type GitInfo } from "./api";
 import { viewRows } from "./viewRows";
 import { fileType } from "./fileTypes";
 import { remapIndexes } from "./listing";
 import { rowWindow, rowsInSpan, scrollToRow } from "./paneWindow";
+import { gridMove, isGridKey, measureGrid } from "./gridKeys";
 import { DropHighlight, dragCopies, dropPaths, dropTargetOf, keepSelection, leftWindow, type DropTarget } from "./dragDrop";
 import { splitBreadcrumb } from "./paths";
 import { kbKeys, searchPalette } from "./palette";
@@ -37,12 +38,39 @@ export interface TitlebarProps extends TabStripProps {
 }
 
 export function Titlebar({ split, ...strip }: TitlebarProps) {
+  const fullscreen = useHtmlFlag("data-fullscreen");
   return (
     <div className="titlebar" data-tauri-drag-region>
       <WindowControls />
       {split ? <div className="tabs" data-tauri-drag-region /> : <TabStrip {...strip} dragRegion />}
+      {/* Full screen has no desktop title bar to leave it by, and the
+          window controls may be hidden (Preferences), so the way out for a
+          mouse is always here. F11 and View → Full Screen do the same. */}
+      {fullscreen && (
+        <button type="button" tabIndex={-1} className="fs-exit" title="Exit full screen (F11)" aria-label="Exit full screen"
+          onMouseDown={(e) => e.preventDefault()} onClick={() => { void winSetFullscreen(false); }}>
+          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 0.5v3h-3M6.5 0.5v3h3M3.5 9.5v-3h-3M6.5 9.5v-3h3" /></svg>
+          <span>exit full screen</span>
+        </button>
+      )}
     </div>
   );
+}
+
+/** Whether <html> has `attr="on"`: `data-maximized` and `data-fullscreen`,
+ *  which useLook keeps in step with the window. */
+export function useHtmlFlag(attr: string): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    const read = () => setOn(root.getAttribute(attr) === "on");
+    read();
+    if (typeof MutationObserver === "undefined") return;
+    const mo = new MutationObserver(read);
+    mo.observe(root, { attributes: true, attributeFilter: [attr] });
+    return () => mo.disconnect();
+  }, [attr]);
+  return on;
 }
 
 export interface TabStripProps {
@@ -60,6 +88,8 @@ export interface TabStripProps {
   onTabPointerDown?: (e: React.PointerEvent, tabIndex: number) => void;
   /** Its empty part moves the window (the title bar's). */
   dragRegion?: boolean;
+  /** More buttons after "New tab" (a zoomed pane's way back). */
+  actions?: React.ReactNode;
 }
 
 /** A row of tabs: the title bar's, or a split pane's. `data-tab-bar` and
@@ -70,7 +100,7 @@ export interface TabStripProps {
  *  (WebKit drops them). The shown tab is the one in the Tab order; Left,
  *  Right, Home and End move along the tabs and show the one reached. A
  *  mouse press leaves the focus where it was, usually on the file list. */
-export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, onTabContext, tabPaths, pane = 0, onTabPointerDown, dragRegion }: TabStripProps) {
+export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, onTabContext, tabPaths, pane = 0, onTabPointerDown, dragRegion, actions }: TabStripProps) {
   const onTabKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || tabs.length === 0) return;
     const n = tabs.length;
@@ -114,6 +144,7 @@ export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, o
       </div>
       <div className="tab-actions">
         <button type="button" className="tab-btn" title="New tab" aria-label="New tab" onClick={onNewTab}>+</button>
+        {actions}
       </div>
     </div>
   );
@@ -126,16 +157,7 @@ export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, o
 function WindowControls() {
   // useLook keeps html[data-maximized] in step with the window; the middle
   // button says what it will do.
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => {
-    const root = document.documentElement;
-    const read = () => setMaximized(root.getAttribute("data-maximized") === "on");
-    read();
-    if (typeof MutationObserver === "undefined") return;
-    const mo = new MutationObserver(read);
-    mo.observe(root, { attributes: true, attributeFilter: ["data-maximized"] });
-    return () => mo.disconnect();
-  }, []);
+  const maximized = useHtmlFlag("data-maximized");
   const maxLabel = maximized ? "Restore" : "Maximize";
   return (
     <div className="winctl">
@@ -803,17 +825,22 @@ export function FilePane({
     const currentPos = visiblePos.get(focusIndex);
     const safePos = currentPos ?? 0;
 
-    const move = (nextPos: number, extend: boolean) => {
+    // With Shift the selection runs from the anchor to the new row, in
+    // reading order (in a card mode too, as file managers' icon views do).
+    // `focusOnly` (Ctrl held): the focus moves and the selection stays;
+    // Ctrl+Space then adds or removes the focused row.
+    const move = (nextPos: number, extend: boolean, focusOnly = false) => {
       const clamped = Math.max(0, Math.min(displayFiles.length - 1, nextPos));
       const nextOrig = visibleOrig[clamped];
       setFocusIndex(nextOrig);
       if (extend) {
         rangeSelect(anchorIndex, nextOrig);
-      } else {
+      } else if (!focusOnly) {
         setSelected([nextOrig]);
         setAnchorIndex(nextOrig);
       }
     };
+    const focusOnly = (e.ctrlKey || e.metaKey) && !e.shiftKey;
 
     // Ctrl+A — select all visible
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && shortcutKey(e) === "a") {
@@ -830,33 +857,52 @@ export function FilePane({
       if (k === "x" && onCut) { e.preventDefault(); onCut(); return; }
     }
 
+    // Ctrl+Space: the focused row joins or leaves the selection.
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === " " && currentPos !== undefined) {
+      e.preventDefault();
+      setSelected(selected.includes(focusIndex) ? selected.filter(x => x !== focusIndex) : [...selected, focusIndex]);
+      setAnchorIndex(focusIndex);
+      return;
+    }
+
+    // The card modes (Icons, Tiles, Grid) lay the files out in rows of
+    // columns: the keys move across them as they're drawn now (gridKeys.ts).
+    // Alt+arrows stay Back, Forward and Open Parent (keymap.ts).
+    if (card && isGridKey(key)) {
+      const rowsEl = rowsRef.current;
+      if (e.altKey || !rowsEl) return;
+      e.preventDefault();
+      move(gridMove(key, safePos, displayFiles.length, measureGrid(rowsEl)), e.shiftKey, focusOnly);
+      return;
+    }
+
     switch (key) {
       case "ArrowDown":
         e.preventDefault();
-        move(safePos + 1, e.shiftKey);
+        move(safePos + 1, e.shiftKey, focusOnly);
         return;
       case "ArrowUp":
         e.preventDefault();
         // A new press on the first row goes up to the column headers; a
         // held key stops at the row.
         if (currentPos === 0 && !e.shiftKey && !e.repeat && focusHead()) return;
-        move(safePos - 1, e.shiftKey);
+        move(safePos - 1, e.shiftKey, focusOnly);
         return;
       case "Home":
         e.preventDefault();
-        move(0, e.shiftKey);
+        move(0, e.shiftKey, focusOnly);
         return;
       case "End":
         e.preventDefault();
-        move(displayFiles.length - 1, e.shiftKey);
+        move(displayFiles.length - 1, e.shiftKey, focusOnly);
         return;
       case "PageDown":
         e.preventDefault();
-        move(safePos + PAGE_STEP, e.shiftKey);
+        move(safePos + PAGE_STEP, e.shiftKey, focusOnly);
         return;
       case "PageUp":
         e.preventDefault();
-        move(safePos - PAGE_STEP, e.shiftKey);
+        move(safePos - PAGE_STEP, e.shiftKey, focusOnly);
         return;
       case "Escape":
         e.preventDefault();
@@ -1287,6 +1333,9 @@ export function FilePane({
 export interface PaletteProps {
   onClose: () => void;
   onCommand: (label: string) => void;
+  /** Commands left out in the window's present state (data.ts's
+   *  `hiddenCommands`), as the menus leave them out. */
+  hidden?: ReadonlySet<string>;
 }
 
 const PALETTE_PLACEHOLDER = IS_WINDOWS
@@ -1294,12 +1343,15 @@ const PALETTE_PLACEHOLDER = IS_WINDOWS
   : "type a command, or a path (/…, ~/…)";
 
 /** Every menu command (see palette.ts), plus "Go to" for a typed path. */
-export function Palette({ onClose, onCommand }: PaletteProps) {
+export function Palette({ onClose, onCommand, hidden }: PaletteProps) {
   const [q, setQ] = useState("");
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const rows = useMemo(() => searchPalette(q), [q]);
+  const rows = useMemo(() => {
+    const all = searchPalette(q);
+    return hidden?.size ? all.filter(r => !hidden.has(r.send)) : all;
+  }, [q, hidden]);
   const browsing = !q.trim();
 
   // A dialog to a screen reader, and the focus goes back to what had it
@@ -1369,7 +1421,7 @@ export function Palette({ onClose, onCommand }: PaletteProps) {
         <div className="palette-foot">
           <span><span className="kb">↵</span>run</span>
           <span><span className="kb">Esc</span>close</span>
-          <span style={{marginLeft:"auto"}}>a typed path opens that folder</span>
+          <span style={{marginLeft:"auto"}}>a typed path opens that folder, or shows that file in its folder</span>
         </div>
       </div>
     </div>

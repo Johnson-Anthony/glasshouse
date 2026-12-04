@@ -26,7 +26,7 @@ On 2026-11-11, four read-only agents surveyed the app (at `45ea31b`): frontend b
 | 14 | refresh-cost | both | M | merged (`cool-gauss-d234ca`, 11-13; includes the user-reported stale sidebar tree) |
 | **Wave 5: promises and UX** (README and site claims first) |||||
 | 15 | palette-commands | frontend | M | merged (`laughing-shirley-d547ce`, 11-13) |
-| 16 | menu-honesty | frontend (+ a little Rust) | S–M | running (12-04, release push; decided by the lead on 11-23, see its section; thumbnails are survey-3 task 51) |
+| 16 | menu-honesty | frontend (+ a little Rust) | S–M | merged 12-04 (`claude/menu-honesty`; plan in `docs/plans/completed/menu-honesty.md`; decided by the lead on 11-23, see its section; thumbnails are survey-3 task 51) |
 | 17 | paths-and-search | frontend | S–M | merged (`blissful-pare-68a0fc`, 11-13) |
 | 18 | session-persistence | both | S–M | merged (`nervous-borg-61c97d`, 11-15) |
 | 19 | keyboard-menus | frontend | M | merged (`peaceful-shamir-c528aa`, 11-13) |

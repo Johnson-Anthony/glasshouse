@@ -306,7 +306,7 @@ export function resolveTheme(look: Pick<LookState, "theme" | "lightTheme" | "dar
   return known(pick) ? pick : fallback;
 }
 
-/** View → Switch Theme: the next built-in theme. A fixed theme steps through
+/** Next Theme (the palette): the next built-in theme. A fixed theme steps through
  *  them all; System steps the pick for the scheme shown (`shown`, the theme
  *  on screen) through that scheme's themes, and stays System. */
 export function nextTheme(look: Pick<LookState, "theme">, shown: string): Partial<LookState> {
