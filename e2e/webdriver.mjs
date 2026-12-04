@@ -17,9 +17,15 @@ export const Keys = {
   ALT: "",
   ESCAPE: "",
   DELETE: "\uE017",
+  HOME: "\uE011",
+  END: "\uE010",
   ARROW_LEFT: "",
+  ARROW_UP: "\uE013",
+  ARROW_RIGHT: "\uE014",
+  ARROW_DOWN: "\uE015",
   F2: "\uE032",
   F6: "",
+  F11: "\uE03B",
 };
 
 /** An error answer from the driver: `error` is the spec's code

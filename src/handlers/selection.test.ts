@@ -57,7 +57,7 @@ describe("selection commands use only the visible rows", () => {
     expect(t.picked()).toEqual(["d.ts", "c.md", "e.md"]);
   });
 
-  it("Select by Pattern…, Regex… and Extension →", async () => {
+  it("Select by Pattern…, Regex… and Extension…", async () => {
     let t = makeCtx([]);
     dialogs.showPrompt.mockResolvedValueOnce("*.ts");
     await selectionHandler("Select by Pattern…", t.ctx);
@@ -70,26 +70,26 @@ describe("selection commands use only the visible rows", () => {
 
     t = makeCtx([]);
     dialogs.showPrompt.mockResolvedValueOnce("md");
-    await selectionHandler("Select by Extension →", t.ctx);
+    await selectionHandler("Select by Extension…", t.ctx);
     expect(t.picked()).toEqual(["c.md", "e.md"]);
   });
 
-  it("Select by Tag → offers and picks only visible tagged rows", async () => {
+  it("Select by Tag… offers and picks only visible tagged rows", async () => {
     resetTagStoreForTests({ "/w/b.ts": ["red"], "/w/hidden.ts": ["red"], "/w/e.md": ["blue"] });
     const t = makeCtx([]);
     dialogs.showPrompt.mockResolvedValueOnce("blue");
-    await selectionHandler("Select by Tag →", t.ctx);
+    await selectionHandler("Select by Tag…", t.ctx);
     expect(dialogs.showPrompt.mock.lastCall?.[0]).toMatchObject({ message: "present: blue" });
     expect(t.picked()).toEqual(["e.md"]);
   });
 
-  it("Select by Tag → reads the tag store, not the file", async () => {
+  it("Select by Tag… reads the tag store, not the file", async () => {
     // The file still has the tag on a.ts; the store moved it to e.md.
     vi.mocked(api.readTags).mockResolvedValue({ "/w/a.ts": ["blue"] });
     resetTagStoreForTests({ "/w/e.md": ["blue"] });
     const t = makeCtx([]);
     dialogs.showPrompt.mockResolvedValueOnce("blue");
-    await selectionHandler("Select by Tag →", t.ctx);
+    await selectionHandler("Select by Tag…", t.ctx);
     expect(api.readTags).not.toHaveBeenCalled();
     expect(t.picked()).toEqual(["e.md"]);
   });
@@ -98,9 +98,22 @@ describe("selection commands use only the visible rows", () => {
     let t = makeCtx([]);
     await selectionHandler("Select Modified (Git)", t.ctx);
     expect(t.picked()).toEqual(["a.ts"]);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "selected 1 changed item", variant: "success" });
     t = makeCtx([]);
     await selectionHandler("Select Untracked", t.ctx);
     expect(t.picked()).toEqual(["c.md"]);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "selected 1 untracked item", variant: "success" });
+  });
+
+  it("Select Modified (Git) and Select Untracked say so when nothing matches", async () => {
+    // Only the clean files shown: d.ts and e.md.
+    const t = makeCtx([]);
+    (t.ctx as { visibleRows: () => number[] }).visibleRows = () => [3, 5];
+    await selectionHandler("Select Modified (Git)", t.ctx);
+    expect(t.picked()).toEqual([]);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "nothing here has changes in git", variant: "info" });
+    await selectionHandler("Select Untracked", t.ctx);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "nothing here is untracked in git", variant: "info" });
   });
 
   it("Extend to Line End runs from the anchor to the last row on screen", async () => {

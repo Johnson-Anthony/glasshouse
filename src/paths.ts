@@ -176,6 +176,28 @@ export const {
   plainPath,
 } = pathOps(IS_WINDOWS);
 
+/** A mapped network drive on Windows: its letter (`Z:`) and the share it
+ *  stands for (`\\server\share`, or a folder below one). From the backend's
+ *  `mapped_shares`, which asks Windows (`WNetGetConnection`). */
+export type MappedShare = readonly [letter: string, share: string];
+
+/** `path` as other computers on the network name it, when it's on a mapped
+ *  network drive: `Z:\music\a.flac` with `Z:` on `\\nas\media` is
+ *  `\\nas\media\music\a.flac`. Null for any other path (a local drive, a
+ *  path that's already `\\server\…`, a relative one): Copy as UNC is offered
+ *  only where this isn't null, and copies what it gives. Windows only; the
+ *  rules don't depend on the platform the page runs on. */
+export function uncPath(path: string, shares: readonly MappedShare[]): string | null {
+  const m = /^([A-Za-z]):(?:[\\/]+(.*))?$/s.exec(path);
+  if (!m) return null;
+  const letter = m[1].toUpperCase();
+  const hit = shares.find(([l, share]) => l.replace(/[:\\/]+$/, "").toUpperCase() === letter && /^\\\\[^\\]/.test(share));
+  if (!hit) return null;
+  const root = hit[1].replace(/[\\/]+$/, "");
+  const tail = (m[2] ?? "").split(/[\\/]+/).filter(Boolean).join("\\");
+  return tail ? `${root}\\${tail}` : root;
+}
+
 /** A typed string the router opens as a path rather than runs as a command:
  *  absolute (`/…`), home-relative (`~…`) or drive-prefixed (`C:\…`, `C:/…`).
  *  navHandler's fallback and the palette's "Go to" row both use it. */

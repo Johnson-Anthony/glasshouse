@@ -9,13 +9,14 @@
 
 [[permission]]
 identifier = "files-read"
-description = "Read files, folders and system info (including which apps open a file type, and the OS, desktop and webview versions Report Bug… fills in); hash, diff and search files; watch folders; cancel a running hash, copy or search."
+description = "Read files, folders and system info (including which apps open a file type, the OS, desktop and webview versions Report Bug… fills in, and on Windows which share each mapped network drive stands for); hash, diff and search files; watch folders; cancel a running hash, copy or search."
 commands.allow = [
   "home_dir",
   "list_dir",
   "path_kind",
   "real_path",
   "drives",
+  "mapped_shares",
   "devices_watch",
   "devices_unwatch",
   "list_wsl_distros",
@@ -106,7 +107,7 @@ commands.allow = [
 
 [[permission]]
 identifier = "settings"
-description = "Read and write the app's own pins, tags, saved remotes and recent folders; find (and make) its log folder; ask whether this window saves the session and what it starts with (the paths it was opened with, or its tabs), report its tabs for the session, and quit every window; as a file chooser for another app, read its request and its start folder's rows, show the dialog and answer it; read and change Preferences → Integration (glasshouse as the desktop's folder handler, FileManager1 service and file chooser: mimeapps.list, a desktop entry, D-Bus service files, the portal's backend file and config and environment.d lines on Linux, the HKCU folder verb on Windows)."
+description = "Read and write the app's own pins, tags, saved remotes and recent folders; find (and make) its log folder; ask whether this window saves the session and what it starts with (the paths it was opened with, or its tabs), report its tabs for the session, make this window full screen or not (and ask whether it is), and quit every window; as a file chooser for another app, read its request and its start folder's rows, show the dialog and answer it; read and change Preferences → Integration (glasshouse as the desktop's folder handler, FileManager1 service and file chooser: mimeapps.list, a desktop entry, D-Bus service files, the portal's backend file and config and environment.d lines on Linux, the HKCU folder verb on Windows)."
 commands.allow = [
   "read_pins",
   "write_pins",
@@ -122,6 +123,8 @@ commands.allow = [
   "window_start",
   "session_report",
   "quit_app",
+  "set_fullscreen",
+  "is_fullscreen",
   "chooser_start",
   "chooser_first_listing",
   "chooser_ready",

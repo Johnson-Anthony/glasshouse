@@ -44,6 +44,22 @@ pub fn drives() -> Vec<Drive> {
     crate::devices::list()
 }
 
+/// Windows: the mapped network drives that are connected, each letter
+/// (`Z:`) with its share (`\\server\share`), for Copy as UNC, which is
+/// offered only on one (`uncPath` in src/paths.ts). The lookup is local.
+/// Other platforms have no drive letters: an empty list.
+#[tauri::command(async)]
+pub fn mapped_shares() -> Vec<(String, String)> {
+    #[cfg(windows)]
+    {
+        super::drive_letters::mapped_shares()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
 /// Filesystem labels keyed by canonical device path, read from udev's
 /// `/dev/disk/by-label` links (e.g. `parrot-root -> ../../nvme0n1p6`).
 #[cfg(target_os = "linux")]

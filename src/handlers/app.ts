@@ -1,4 +1,4 @@
-import { homeDir, quitApp, winToggleMaximize } from "../api";
+import { homeDir, quitApp, winToggleFullscreen } from "../api";
 import { nextTheme } from "../look";
 import type { Handler } from "./types";
 
@@ -66,6 +66,8 @@ export const appHandler: Handler = (label, ctx) => {
       panes.swap(); return true;
     case "Focus Other Pane":
       panes.focusOther(); return true;
+    case "Zoom Pane":
+      panes.toggleZoom(); return true;
     case "Copy to Other Pane":
       panes.transferToOther(true); return true;
     case "Move to Other Pane":
@@ -82,8 +84,10 @@ export const appHandler: Handler = (label, ctx) => {
       return true;
     case "Quit":
       void quitApp(); return true;
+    // Real full screen (F11 too); the menu's ✓ and the title bar's exit
+    // button follow the window itself (useLook.ts).
     case "Full Screen":
-      void winToggleMaximize(); return true;
+      void winToggleFullscreen(); return true;
     case "Refresh":
       activeHandle?.actions.refresh(); return true;
     case "Back":
@@ -98,7 +102,7 @@ export const appHandler: Handler = (label, ctx) => {
       setState(prev => ({ ...prev, hidden: !prev.hidden })); return true;
     case "Inspector":
       setShowInspector(v => !v); return true;
-    case "Switch Theme →": {
+    case "Next Theme": {
       const shown = document.documentElement.getAttribute("data-theme") ?? "";
       setState(prev => ({ ...prev, ...nextTheme(prev, shown) }));
       return true;

@@ -117,7 +117,7 @@ describe("palette entries", () => {
       // Platform stripping removes both or neither.
       expect(READ_SENDS.has(from), from).toBe(READ_SENDS.has(to));
     }
-    expect(entryOf("New Window")!.names.map(n => n.label)).toEqual(["New Window", "Open in New Window"]);
+    expect(entryOf("Bookmark This Folder")!.names.map(n => n.label)).toEqual(["Bookmark This Folder", "Bookmark Folder"]);
     expect(entryOf("Git: Stage")).toBe(entryOf("Stage Selected"));
   });
 
@@ -186,9 +186,9 @@ describe("searchPalette", () => {
   });
 
   it("ranks names that start with a query word first", () => {
-    // fuzzyMatch alone put Git › Branches › Merge… above Switch Theme, and
+    // fuzzyMatch alone put Git › Branches › Merge… above Next Theme, and
     // Close Other Tabs above the Sort By items.
-    expect(top("theme").send).toBe("Switch Theme →");
+    expect(top("theme").send).toBe("Next Theme");
     expect(top("sort").where).toEqual(["View", "Sort By"]);
     expect(top("del").send).toBe("Delete Permanently");
     expect(top("git").where).toEqual(["Git"]);
@@ -203,7 +203,7 @@ describe("searchPalette", () => {
   });
 
   it("shows the name that matched", () => {
-    expect(top("open in new window")).toMatchObject({ label: "Open in New Window", where: ["Terminal"], send: "New Window" });
+    expect(top("open in new window")).toMatchObject({ label: "Open in New Window", where: ["Terminal"], send: "Terminal in New Window" });
     expect(top("preferences")).toMatchObject({ label: "Preferences…", where: ["Edit"] });
     const rows = searchPalette("checksum");
     expect(rows.filter(r => r.send === "Checksum (SHA256)")).toHaveLength(1);
