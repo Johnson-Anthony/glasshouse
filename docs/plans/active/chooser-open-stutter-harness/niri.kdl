@@ -1,0 +1,8 @@
+// Scratch config for a nested niri (winit backend), used to time glasshouse windows.
+hotkey-overlay {
+    skip-at-startup
+}
+layout {
+    gaps 8
+}
+prefer-no-csd
