@@ -12,9 +12,12 @@ fn row(id: &str) -> Picked {
     Picked::of(known(id).unwrap_or_else(|| panic!("{id} isn't in the table")))
 }
 
+/// A terminal's id, then its arguments for each case in `FORMS`.
+type Form = (&'static str, &'static [&'static str], &'static [&'static str], &'static [&'static str]);
+
 /// Every row's arguments for: a window in `CWD`; `ssh -p 22 host` with no
 /// folder; both. One line per row, so a new or changed row needs its own.
-const FORMS: &[(&str, &[&str], &[&str], &[&str])] = &[
+const FORMS: &[Form] = &[
     (
         "xdg-terminal-exec",
         &[],

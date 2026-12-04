@@ -306,7 +306,7 @@ mod appimage {
     /// Set by the AppImage runtime for the app itself. Another app that
     /// reads `APPIMAGE` takes itself for this AppImage (Tauri and Electron
     /// apps restart and update "themselves" through it).
-    const RUNTIME_VARS: [&str; 4] = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
+    pub(super) const RUNTIME_VARS: [&str; 4] = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
 
     /// Set by the launcher to a value that doesn't name the image, so what
     /// it set can't be told from what was there, and nothing is saved:
@@ -317,7 +317,7 @@ mod appimage {
     /// - `GST_REGISTRY_REUSE_PLUGIN_SCANNER`: the GStreamer hook sets `no`
     ///   (only in an image built with `bundleMediaFramework`, which this
     ///   one isn't).
-    const OVERWRITTEN_VARS: [&str; 3] = ["GTK_THEME", "PYTHONDONTWRITEBYTECODE", "GST_REGISTRY_REUSE_PLUGIN_SCANNER"];
+    pub(super) const OVERWRITTEN_VARS: [&str; 3] = ["GTK_THEME", "PYTHONDONTWRITEBYTECODE", "GST_REGISTRY_REUSE_PLUGIN_SCANNER"];
 
     /// The image this process runs from, if any: `appdir_roots` of
     /// `$APPDIR` and this program.

@@ -280,3 +280,12 @@ Nothing here has run on Windows. Use a OneDrive folder with Files On-Demand on, 
 - [ ] **W20.6** Copy an online-only file to the Desktop, and open one with Enter → both work (Windows downloads it): asking for a file reads it.
 - [ ] **W20.7** With NVDA or Narrator, ↓ onto an online-only file → "<name>, not downloaded" is part of what's read for the row.
 - [ ] **W20.8** If you have another provider with online-only files (Dropbox, iCloud Drive, Google Drive for desktop in mirror or stream mode): note whether its online-only files get the mark. Google Drive's streamed `G:` drive may not set the attributes glasshouse reads; say what you see.
+
+## W22. Programs glasshouse starts
+
+Every process now starts through one module (`child_env.rs`), which changes nothing on Windows; this branch's Windows code wasn't built before CI. Check that nothing else changed:
+
+- [ ] **W22.1** Right-click a folder → Open in Terminal → Windows Terminal opens there (or PowerShell, without Windows Terminal), with no console window flashing first.
+- [ ] **W22.2** The drawer's ↗ button on a PowerShell, a Command Prompt and a WSL tab → each opens in an external terminal in the folder.
+- [ ] **W22.3** Reveal in Explorer → Explorer selects the file. A git folder shows its status, a git command from the Git menu runs, and compressing a folder and extracting an archive work, none with a console window.
+- [ ] **W22.4** Edit → Preferences → terminal has no "external terminal" row.

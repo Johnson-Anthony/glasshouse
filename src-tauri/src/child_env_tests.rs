@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-use super::appimage::{appdir_roots, cleaned};
+use super::appimage::{appdir_roots, cleaned, OVERWRITTEN_VARS, RUNTIME_VARS};
 use super::linux::{child_vars, diff};
 
 const APPDIR: &str = "/tmp/.mount_glassAbCdEf";
@@ -149,6 +149,22 @@ fn what_the_launcher_sets_outright_is_removed() {
     // doesn't set it), so one that's there is the user's.
     let env = vars(&[("GDK_BACKEND", "x11")]);
     assert_eq!(shown(cleaned(env, &roots())), ["GDK_BACKEND=x11"]);
+}
+
+/// release.yml's hook check lets a hook set a variable to something that
+/// isn't a path in the image only when it's named here, since `cleaned`
+/// can't take such a value out by itself.
+#[test]
+fn the_release_check_allows_only_what_cleaned_removes_by_name() {
+    let script = include_str!("../../scripts/appimage-hooks-check.sh");
+    let known = script
+        .lines()
+        .find_map(|l| l.strip_prefix("KNOWN=\"")?.strip_suffix('"'))
+        .expect("KNOWN=\"…\" in scripts/appimage-hooks-check.sh");
+    assert!(!known.trim().is_empty());
+    for name in known.split_whitespace() {
+        assert!(RUNTIME_VARS.contains(&name) || OVERWRITTEN_VARS.contains(&name), "{name} is in KNOWN but child_env keeps it");
+    }
 }
 
 #[test]
