@@ -937,7 +937,6 @@ function Row({ label, hint, keys, children }: { label: string; hint?: string; ke
   );
 }
 
-/** A row of buttons, one pressed: the setting's value. */
 /** Linux: which terminal "Open in Terminal" starts. Automatic is the
  *  backend's order (commands/terminals.rs); the rest are the terminals it
  *  knows that are installed. A saved one that's gone stays on show, so
@@ -974,6 +973,7 @@ function ExternalTerminalRow({ terminals, value, onPick }: {
   );
 }
 
+/** A row of buttons, one pressed: the setting's value. */
 function Choice<T extends string | boolean>({ label, value, options, onPick, disabled }: {
   label: string;
   value: T;
