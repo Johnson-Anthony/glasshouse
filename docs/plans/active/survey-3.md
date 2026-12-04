@@ -38,6 +38,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 51 | thumbnails | both | M | queued (split from survey-2 task 16 on 11-23) |
 | 52 | small-fixes | both | S | queued (11-23: the long-path overflow and the screen-edge drag handoff from Found by tasks) |
 | 53 | a11y-rest | frontend | M | queued (11-23: what task 38 left; after 16 and 39) |
+| 54 | chooser-open-stutter | both | S–M | running (12-04; the owner's report: the file picker stutters each time a browser opens it) |
 
 Run at most two Rust tasks at once (RAM). Tasks 33, 34, 36 and 37 all touch `src-tauri/src/commands/`, so keep diffs narrow.
 
@@ -279,6 +280,12 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - **Colored text** (error red, git letters) is held to 3:1 only, and the danger item's red on hover is unchecked: hold text to 4.5:1 in every theme.
 - **`chooser/`** (glasshouse as the open and save dialog) inherits the file list's and toolbar's roles; review its own controls.
 - After the release: a WebKitGTK tree check as a repo script and CI step (needs `gir1.2-webkit2-4.1`, `gir1.2-atspi-2.0`, `at-spi2-core`); the recipe is in `docs/decisions/2026-11-23-a11y-roles-and-focus.md`.
+
+## 54. chooser-open-stutter (both, S–M; the owner's report, 2026-12-04)
+- "each time the browser file picker opens theres a notable stutter" (niri 26.04, release build). The chooser's own log that day: first paint about 2.4 s after the call on five opens in a row, 0.44 s on one and 1.4 s on one; on 11-22 the same binary gave 0.44–0.48 s and one 1.4 s. The times fall in bands about a second apart: one wait of about a second before the window is shown, and one between showing it and the first frame, during which the window is on screen and empty.
+- Find what each wait is waiting for (a hidden page's throttled timers and frames, and the compositor's throttled frame callbacks, are the suspects), and fix it: a first frame with the folder listed within about 500 ms of the call on Wayland every time, and no empty window on screen for more than about 100 ms.
+- Check the main window, a new window and a torn-off tab's window for the same pattern.
+- The decision file's "1.6–2.5 s in a nested niri" (11-20) was probably this bug, not the nested compositor.
 
 ## Found by tasks
 - *(from e2e-smoke, for 44)* Reuse `e2e/harness.mjs` and its `waitFor`, not sleeps. Fixtures are made per run in a scratch dir, but on Windows the run uses the runner's real profile, so use unique names. Put the Trash fixture under the scratch `XDG_DATA_HOME`. A task that needs a D-Bus service in the test drops its `.service` file into the scratch `$XDG_DATA_HOME/dbus-1/services`.
