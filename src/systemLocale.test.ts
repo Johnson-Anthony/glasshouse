@@ -18,7 +18,7 @@ describe("loadSystemLocale", () => {
     asked.mockResolvedValue({ time: "de-DE", numeric: "de-DE", collate: "de-DE" });
     await loadSystemLocale();
     expect(formatDate(at)).toBe("23.11.2026, 14:05");
-    expect(formatSize(5.2 * 1024)).toBe("5,2 kB");
+    expect(formatSize(5200)).toBe("5,2 kB");
   });
 
   it("keeps ISO dates when the system names no locale (C or POSIX)", async () => {

@@ -10,6 +10,15 @@
 // none ("C"), dates are ISO and the rest is Intl's default.
 // See docs/decisions/2026-11-23-locale-and-names-formats.md.
 
+import { IS_WINDOWS } from "./platform";
+
+/** How many of one size unit make the next: the one place that decides it,
+ *  so every size on screen agrees. On Windows 1024, which is what Explorer
+ *  shows under "KB", "MB" and "GB"; everywhere else 1000, which is what
+ *  those unit names mean and what GNOME Files shows. The names are Intl's
+ *  either way (it has no "KiB" to localize). */
+export const SIZE_BASE: number = IS_WINDOWS ? 1024 : 1000;
+
 /** BCP 47 tags per kind of format. `undefined`: Intl's default. For
  *  `time`, `null`: no locale, so dates are ISO. */
 export interface Locales {
@@ -162,6 +171,8 @@ function columns(text: string): number {
 }
 
 export interface Formats {
+  /** How many of one size unit make the next (`SIZE_BASE`). */
+  base: number;
   size(bytes: number): string;
   count(n: number): string;
   date(ms: number | null | undefined, style: DateStyle): string;
@@ -172,9 +183,9 @@ export interface Formats {
   sizeColumn(): string;
 }
 
-/** The formatters for `locales`. Tests make their own; the app uses the
- *  shared ones below. */
-export function makeFormats(locales: Locales = {}): Formats {
+/** The formatters for `locales`. Tests make their own, and say which size
+ *  multiple they mean; the app uses the shared ones below. */
+export function makeFormats(locales: Locales = {}, base: number = SIZE_BASE): Formats {
   const numeric = usable(locales.numeric);
   // null: no locale, so ISO. A tag Intl won't take falls back to its default.
   const time = locales.time === null ? null : usable(locales.time);
@@ -195,16 +206,17 @@ export function makeFormats(locales: Locales = {}): Formats {
     return f;
   };
 
-  // Binary multiples, as Explorer and `ls -h` count, under the locale's own
-  // unit names ("kB", "ko"). One decimal below 100, none from there up:
-  // "5.2 kB", "52.0 kB", "520 kB".
+  // Multiples of `base`, under the locale's own unit names ("kB", "ko").
+  // One decimal below 100, none from there up: "5.2 kB", "52.0 kB",
+  // "520 kB".
   const size = (bytes: number): string => {
     if (!Number.isFinite(bytes) || bytes < 0) return "—";
-    if (bytes < 1024) return bytesFmt.format(bytes);
-    let v = bytes / 1024;
+    // A rate can be a fraction of a byte; a size written in bytes is whole.
+    if (Math.round(bytes) < base) return bytesFmt.format(Math.round(bytes));
+    let v = bytes / base;
     let u = 0;
-    // Round before choosing the unit, so 1023.9 kB reads "1.0 MB".
-    while (u < SIZE_UNITS.length - 1 && Math.round(v) >= 1024) { v /= 1024; u++; }
+    // Round before choosing the unit, so 999.9 kB reads "1.0 MB".
+    while (u < SIZE_UNITS.length - 1 && Math.round(v) >= base) { v /= base; u++; }
     return unitFmt(SIZE_UNITS[u], v >= 99.95 ? 0 : 1).format(v);
   };
 
@@ -235,6 +247,7 @@ export function makeFormats(locales: Locales = {}): Formats {
   };
 
   return {
+    base,
     size,
     count: n => number.format(n),
     date,
@@ -255,9 +268,11 @@ export function makeFormats(locales: Locales = {}): Formats {
       return `calc(${n} * 6.6px * var(--fs-k, 1) + 14px)`;
     }),
     // 7.2px: a monospace character at the row's 12px; the 20px is the
-    // cell's gap before the date. English comes to the old 100px.
+    // cell's gap before the date. English with 1024 ("1,023 bytes") comes
+    // to the old 100px. The samples are the longest of each shape: the
+    // most bytes, the most of a unit, and a size with a decimal.
     sizeColumn: () => cached("size", () => {
-      const samples = [1023, 1023 * 1024, 99.9 * 1024 ** 2, 1023 * 1024 ** 3];
+      const samples = [base - 1, (base - 1) * base, 99.9 * base ** 2, (base - 1) * base ** 3];
       const n = Math.max(...samples.map(b => columns(size(b))));
       return `calc(${n} * 7.2px * var(--fs-k, 1) + 20px)`;
     }),
@@ -270,10 +285,11 @@ let order: NameOrder = nameOrder();
 let formats: Formats = makeFormats({ time: null });
 let dateStyle: DateStyle = "system";
 
-/** Use the system's locales, as `system_locale` gave them. */
-export function setLocales(locales: Locales): void {
+/** Use the system's locales, as `system_locale` gave them. `base` is for
+ *  tests, which pin it so they read the same on every machine. */
+export function setLocales(locales: Locales, base: number = SIZE_BASE): void {
   order = nameOrder(usable(locales.collate));
-  formats = makeFormats(locales);
+  formats = makeFormats(locales, base);
 }
 
 /** The date setting. Rows hold their date as text, so whoever builds rows
@@ -311,6 +327,13 @@ export function inNameOrder<T extends { name: string; kind: string }>(entries: T
 /** "512 bytes", "5.2 kB", "1.4 GB": a size in the locale's digits and unit
  *  names. */
 export const formatSize = (bytes: number): string => formats.size(bytes);
+
+/** "5.2 MB (5,200,000 bytes)": the exact count too, once the size is
+ *  rounded. */
+export function formatSizeExact(bytes: number): string {
+  const size = formats.size(bytes);
+  return bytes < formats.base ? size : `${size} (${count(bytes, "byte")})`;
+}
 
 /** A whole number with the locale's grouping: "12,480". */
 export const formatCount = (n: number): string => formats.count(n);

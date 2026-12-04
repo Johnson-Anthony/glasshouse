@@ -92,30 +92,65 @@ describe("nameOrder", () => {
 });
 
 describe("sizes", () => {
-  const en = makeFormats({ numeric: "en-US" });
+  // 1000 everywhere but on Windows, where it's 1024 as in Explorer.
+  const en = makeFormats({ numeric: "en-US" }, 1000);
+  const win = makeFormats({ numeric: "en-US" }, 1024);
 
   it("reads one way at every size", () => {
     expect(en.size(0)).toBe("0 bytes");
     expect(en.size(1)).toBe("1 byte");
-    expect(en.size(1023)).toBe("1,023 bytes");
+    expect(en.size(999)).toBe("999 bytes");
+    expect(en.size(1000)).toBe("1.0 kB");
+    expect(en.size(5200)).toBe("5.2 kB");
+    expect(en.size(52_000)).toBe("52.0 kB");
+    expect(en.size(520_000)).toBe("520 kB");
+    expect(en.size(1.5e9)).toBe("1.5 GB");
+    expect(en.size(3e12)).toBe("3.0 TB");
+  });
+
+  it("means what its unit says: a kB is 1000 bytes, except on Windows", () => {
+    // The same file, as GNOME Files and as Explorer show it.
+    expect(en.size(5_452_595)).toBe("5.5 MB");
+    expect(win.size(5_452_595)).toBe("5.2 MB");
     expect(en.size(1024)).toBe("1.0 kB");
-    expect(en.size(5.2 * 1024)).toBe("5.2 kB");
-    expect(en.size(52 * 1024)).toBe("52.0 kB");
-    expect(en.size(520 * 1024)).toBe("520 kB");
-    expect(en.size(1.5 * 1024 ** 3)).toBe("1.5 GB");
-    expect(en.size(3 * 1024 ** 4)).toBe("3.0 TB");
+    expect(en.size(1e9)).toBe("1.0 GB");
+    expect(win.size(1e9)).toBe("954 MB");
+    expect(en.base).toBe(1000);
+    expect(win.base).toBe(1024);
+  });
+
+  it("counts in 1024s on Windows", () => {
+    expect(win.size(1023)).toBe("1,023 bytes");
+    expect(win.size(1024)).toBe("1.0 kB");
+    expect(win.size(5.2 * 1024)).toBe("5.2 kB");
+    expect(win.size(520 * 1024)).toBe("520 kB");
+    expect(win.size(1.5 * 1024 ** 3)).toBe("1.5 GB");
+    expect(win.size(3 * 1024 ** 4)).toBe("3.0 TB");
   });
 
   it("rounds before it picks the unit", () => {
-    expect(en.size(99.96 * 1024)).toBe("100 kB");
-    expect(en.size(1023.4 * 1024)).toBe("1,023 kB");
-    expect(en.size(1023.6 * 1024)).toBe("1.0 MB");
+    expect(en.size(99_960)).toBe("100 kB");
+    expect(en.size(999_400)).toBe("999 kB");
+    expect(en.size(999_600)).toBe("1.0 MB");
+    expect(win.size(99.96 * 1024)).toBe("100 kB");
+    expect(win.size(1023.4 * 1024)).toBe("1,023 kB");
+    expect(win.size(1023.6 * 1024)).toBe("1.0 MB");
+    // A rate can be a fraction of a byte.
+    expect(en.size(512.4)).toBe("512 bytes");
+    expect(en.size(999.6)).toBe("1.0 kB");
   });
 
   it("uses the locale's digits and unit names", () => {
-    expect(makeFormats({ numeric: "de-DE" }).size(5.2 * 1024)).toBe("5,2 kB");
-    expect(makeFormats({ numeric: "fr-FR" }).size(5.2 * 1024 ** 2)).toMatch(/^5,2\sMo$/);
+    expect(makeFormats({ numeric: "de-DE" }, 1000).size(5200)).toBe("5,2 kB");
+    expect(makeFormats({ numeric: "fr-FR" }, 1000).size(5.2e6)).toMatch(/^5,2\sMo$/);
+    expect(makeFormats({ numeric: "de-DE" }, 1024).size(5.2 * 1024)).toBe("5,2 kB");
     expect(makeFormats({ numeric: "de-DE" }).count(12480)).toBe("12.480");
+  });
+
+  it("makes the size column as wide as the longest size of its multiple", () => {
+    // "999 bytes" is 9 characters, "1,023 bytes" 11.
+    expect(en.sizeColumn()).toBe("calc(9 * 7.2px * var(--fs-k, 1) + 20px)");
+    expect(win.sizeColumn()).toBe("calc(11 * 7.2px * var(--fs-k, 1) + 20px)");
   });
 
   it("has a dash for what isn't a size", () => {
@@ -204,8 +239,8 @@ describe("column widths", () => {
   });
 
   it("fits the longest size", () => {
-    expect(makeFormats({ numeric: "en-US" }).sizeColumn()).toBe("calc(11 * 7.2px * var(--fs-k, 1) + 20px)");
-    const fr = makeFormats({ numeric: "fr-FR" });
+    expect(makeFormats({ numeric: "en-US" }, 1024).sizeColumn()).toBe("calc(11 * 7.2px * var(--fs-k, 1) + 20px)");
+    const fr = makeFormats({ numeric: "fr-FR" }, 1024);
     expect(chars(fr.sizeColumn())).toBeGreaterThanOrEqual([...fr.size(1023)].length);
   });
 });

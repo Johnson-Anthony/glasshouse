@@ -6,7 +6,7 @@ import { errText } from "../errors";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
-import { count, formatDateLong, formatSize } from "../locale";
+import { formatDateLong, formatSizeExact } from "../locale";
 
 // ============= PropertiesDialog =============
 export interface PropertiesDialogProps {
@@ -14,11 +14,7 @@ export interface PropertiesDialogProps {
   onClose: () => void;
 }
 
-/** "5.2 MB (5,452,595 bytes)": the exact count too, once the size is
- *  rounded. */
-function formatBytes(n: number): string {
-  return n < 1024 ? formatSize(n) : `${formatSize(n)} (${count(n, "byte")})`;
-}
+const formatBytes = formatSizeExact;
 
 export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
   const [sha, setSha] = useState<string | null>(null);

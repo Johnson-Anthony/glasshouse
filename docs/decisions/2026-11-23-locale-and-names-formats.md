@@ -25,9 +25,15 @@ Date: 2026-11-23 (finished 2026-12-03). Task: `locale-and-names` (survey-3 task 
 Measured with `pnpm vitest bench --run src/viewRows.bench.ts`, 100,000 rows, mean per sort on this machine (the numbers are in the plan's Status). The name sort is within the lead's bound of twice the old time.
 
 ### Sizes
-- One formatter: `Intl.NumberFormat` with the `unit` style, binary multiples (1024), three significant digits: "512 bytes", "5.2 kB", "52.0 kB", "520 kB", "1.5 GB". A value that rounds up to 1,000 or more of a unit moves to the next unit.
-- **Binary multiples under Intl's unit names.** Intl has no "KiB"; its names are "kB", "MB". File managers on Windows show binary sizes with these names, and the numbers match what the app showed before. Decimal multiples would have changed every size in the app by 2–7%.
-- Properties gives the exact count too: "5.2 MB (5,452,595 bytes)".
+- One formatter: `Intl.NumberFormat` with the `unit` style and the locale's own unit names ("kB", "MB"; "ko", "Mo" in French). One decimal below 100 of a unit, none from there up: "512 bytes", "5.2 kB", "52.0 kB", "520 kB", "1.5 GB". A value that rounds up to a whole next unit is written in that unit.
+- **The multiple matches the unit name it's shown under** (the lead's decision, 2026-12-04). The first version divided by 1024 everywhere and labelled the result "kB", "MB", which is off by 2.4% at kB and 7% at GB from what those names mean.
+  - **Everywhere but Windows: 1000.** A kB is 1000 bytes, which is what the name says and what GNOME Files shows. A file of 5,452,595 bytes reads "5.5 MB".
+  - **Windows: 1024.** Explorer counts in 1024s under "KB", "MB" and "GB", and a Windows-first file manager that disagreed with Explorer about every file's size would be a constant question. The same file reads "5.2 MB".
+  - **One place decides it:** `SIZE_BASE` in `locale.ts`, from `IS_WINDOWS` (`platform.ts`). Every size goes through `formatSize`, so the file list, the status bar, the ops tray, Properties, the trash view, the sidebar's drives, update downloads and the size column's width samples agree. The site's demo is a page in a browser and follows the visitor's platform.
+  - **Why not "KiB", "MiB" for the 1024 case:** Intl has no such unit, so they couldn't be localized; they would be English letters after a localized number, and unlike what Explorer shows.
+- Properties gives the exact count too, once the size is rounded: "5.5 MB (5,452,595 bytes)" (`formatSizeExact`).
+- Tests pin 1000 (`src/testSetup.ts`), and `locale.test.ts` checks both multiples side by side.
+- Two labels typed by hand don't go through the formatter and are as they were: the hex preview's "first 4 KB" (4,096 bytes) and the sample rows in Preferences → Appearance.
 
 ### Dates, and whose format
 **The format is the system's regional format, not the UI language.** The page's own `navigator.language` is the display language; someone with an English UI and German formats would get 11/23/2026. So a new command, `system_locale`, gives the page three tags (time, numbers, sort order):

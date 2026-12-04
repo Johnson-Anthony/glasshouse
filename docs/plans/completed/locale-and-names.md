@@ -45,6 +45,8 @@ Sort time, `pnpm vitest bench --run src/viewRows.bench.ts`, 100,000 rows, mean:
 
 Both columns were measured one after the other on 2026-12-04 with no build running (±4–6% between runs). The name sort is inside the lead's bound of twice the old time, with the sort keys; the collator alone was about 3 times the old time. The bench's names are plain ASCII, so it measures the fast path: a folder of 100,000 names with accents or other scripts sorts at the collator's speed.
 
+**After the lead's review (2026-12-04): a size's multiple matches its unit name.** The first version divided by 1024 everywhere under "kB", "MB". Now `SIZE_BASE` in `locale.ts` is 1024 on Windows (Explorer's convention) and 1000 everywhere else; `formatSizeExact` is Properties' "5.5 MB (5,452,595 bytes)"; the size column's width samples use the same multiple. Tests pin 1000 and check both. Rerun: `pnpm build` passes; `pnpm test` 97 files, 1,399 passed, 2 skipped; `pnpm site:build` and `pnpm site:capture check` as the handoff note gives them. No Rust changed. One earlier run of the suite failed `a11y.dom.test.tsx`'s toast test (a toast with a 5 ms timeout, gone before the check, while other jobs ran); it passed on the rerun and isn't touched here.
+
 Not built or run:
 - The Windows half of `system_locale` (type-checked only), and nothing on Windows: hand checks W18.
 - No real keyboard or layout; `getModifierState("AltGraph")` in WebKitGTK and WebView2 is taken from the spec: L17.8–10, W18.9–11.
