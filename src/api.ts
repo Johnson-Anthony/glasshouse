@@ -1386,8 +1386,8 @@ export function chooserFirstListing(path: string, showHidden: boolean): Promise<
 }
 
 /** The page has rendered: show the dialog (on the caller's window). With
- *  `settled` false its rows haven't come yet, and the backend waits a
- *  moment for a second call that says they have. */
+ *  `settled` false it isn't ready yet (its rows, or its load event), and
+ *  the backend waits a moment for a second call that says it is. */
 export function chooserReady(settled?: boolean): Promise<void> {
   return safe(() => invoke<void>("chooser_ready", { settled: settled ?? null }), undefined);
 }

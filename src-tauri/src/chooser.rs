@@ -12,8 +12,8 @@
 //! `chooser_start`, returns the request, home, the locale, the start folder
 //! and, when they come within `FIRST_LISTING_WAIT`, that folder's rows, so
 //! the first render already has them. The window is made hidden and shown
-//! once the page has rendered with its rows (`chooser_ready`), or
-//! `SHOW_WAIT` after it rendered without them. It's parented to the calling
+//! once the page has its rows and has loaded (`chooser_ready`), or
+//! `SHOW_WAIT` after it rendered, whichever is first. It's parented to the calling
 //! app's window when the request names one and the display can (`x11:` XID,
 //! `wayland:` xdg-foreign handle), else a free dialog.
 //!
@@ -47,8 +47,9 @@ use crate::ops::OpRegistry;
 /// through `chooser_first_listing`.
 const FIRST_LISTING_WAIT: Duration = Duration::from_millis(120);
 
-/// How long the rendered page stays hidden waiting for its rows; then the
-/// window is shown with the folder still loading.
+/// How long the rendered page stays hidden waiting for its rows and its
+/// load event; then the window is shown anyway (a slow folder shows as
+/// loading).
 const SHOW_WAIT: Duration = Duration::from_millis(250);
 
 /// An open that takes longer than this, from the call to the first frame
@@ -208,7 +209,11 @@ struct Timeline {
     /// The page rendered (its first `chooser_ready`).
     rendered: Option<u64>,
     shown: Option<u64>,
-    /// The window was shown with the rows in the page.
+    /// GTK's first draw of the window after it was shown (with whatever
+    /// the page had drawn by then).
+    first_draw: Option<u64>,
+    /// The window was shown when the page said it was ready (its rows in,
+    /// and loaded), not at the cap.
     rows_at_show: bool,
     /// The frame the page drew with its rows settled.
     frame: Option<u64>,
@@ -336,6 +341,7 @@ impl Chooser {
             p.draws.remove(0);
         }
         p.draws.push(at);
+        p.t.first_draw.get_or_insert(at);
         if p.t.frame.is_some_and(|f| at >= f) {
             p.t.drawn = Some(at);
             log_paint(&mut p);
@@ -418,9 +424,10 @@ pub fn chooser_first_listing(
 }
 
 /// The page has rendered. `settled`: its folder's rows (or the error) are
-/// in it; then the window is parented to the caller's and shown. Without
-/// them, it's shown `SHOW_WAIT` later, or when the page calls again with
-/// them, whichever is first. Left out (the crash screen), it's shown now.
+/// in it and it has loaded; then the window is parented to the caller's
+/// and shown. Otherwise it's shown `SHOW_WAIT` later, or when the page
+/// calls again settled, whichever is first. Left out (the crash screen),
+/// it's shown now.
 #[tauri::command]
 pub fn chooser_ready(window: tauri::WebviewWindow, state: State<'_, Chooser>, settled: Option<bool>) -> Result<(), String> {
     state.request()?;
@@ -497,7 +504,15 @@ fn first_paint_line(t: &Timeline) -> (log::Level, String) {
     if t.requested > 0 {
         steps.push(format!("process {}", ms(t.process)));
     }
-    for (name, at) in [("window", t.window), ("page", t.page), ("rendered", t.rendered), ("shown", t.shown), ("drawn", t.drawn)] {
+    for (name, at) in [
+        ("window", t.window),
+        ("page", t.page),
+        ("rendered", t.rendered),
+        ("shown", t.shown),
+        ("first draw", t.first_draw),
+        ("rows frame", t.frame),
+        ("drawn", t.drawn),
+    ] {
         if let Some(at) = at {
             steps.push(format!("{name} {}", ms(at)));
         }
@@ -508,7 +523,7 @@ fn first_paint_line(t: &Timeline) -> (log::Level, String) {
         Renderer::AsSet(v) => format!("WEBKIT_DISABLE_DMABUF_RENDERER={v} as set"),
         Renderer::Unknown => "renderer unknown".to_string(),
     };
-    let rows = if t.rows_at_show { "the rows were in the first frame" } else { "shown before the rows came" };
+    let rows = if t.rows_at_show { "the rows were in the first frame" } else { "shown at the cap, before the page was ready" };
     let head = match total {
         Some(total) => format!("first paint {total} ms after {from}"),
         None => "closed before a frame with the rows was drawn".to_string(),
@@ -966,6 +981,7 @@ mod tests {
             page: Some(1153),
             rendered: Some(1246),
             shown: Some(1250),
+            first_draw: Some(1254),
             rows_at_show: true,
             frame: Some(1380),
             drawn: Some(1394),
@@ -979,7 +995,7 @@ mod tests {
         assert_eq!(level, log::Level::Info);
         assert_eq!(
             line,
-            "glasshouse --chooser: first paint 394 ms after the call (ms after the call: process 18, window 81, page 153, rendered 246, shown 250, drawn 394); the rows were in the first frame; drawn without the GPU"
+            "glasshouse --chooser: first paint 394 ms after the call (ms after the call: process 18, window 81, page 153, rendered 246, shown 250, first draw 254, rows frame 380, drawn 394); the rows were in the first frame; drawn without the GPU"
         );
     }
 
@@ -1000,10 +1016,10 @@ mod tests {
         let (_, line) = first_paint_line(&t);
         assert_eq!(
             line,
-            "glasshouse --chooser: first paint 376 ms after this process started (ms after this process started: window 63, page 135, rendered 228, shown 232, drawn 376); shown before the rows came; WEBKIT_DISABLE_DMABUF_RENDERER=0 as set"
+            "glasshouse --chooser: first paint 376 ms after this process started (ms after this process started: window 63, page 135, rendered 228, shown 232, first draw 236, rows frame 362, drawn 376); shown at the cap, before the page was ready; WEBKIT_DISABLE_DMABUF_RENDERER=0 as set"
         );
         // Closed before a frame with the rows: the steps it got to.
-        let t = Timeline { shown: None, frame: None, drawn: None, ..timeline() };
+        let t = Timeline { shown: None, first_draw: None, frame: None, drawn: None, ..timeline() };
         let (level, line) = first_paint_line(&t);
         assert_eq!(level, log::Level::Info);
         assert!(line.starts_with("glasshouse --chooser: closed before a frame with the rows was drawn (ms after the call: process 18, window 81, page 153, rendered 246); "), "{line}");

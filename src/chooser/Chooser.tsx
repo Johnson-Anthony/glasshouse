@@ -344,12 +344,13 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Shown once rendered with the folder's rows (they usually come with the
-  // start), or a moment after rendering without them (chooser.rs
-  // SHOW_WAIT). The frame the rows are first drawn in goes to the backend,
-  // which logs the time to it on screen.
+  // Shown once the page has its rows and has loaded (WebKit draws nothing
+  // before the load event, so a window shown earlier would sit blank), or
+  // at the backend's cap (chooser.rs SHOW_WAIT) if that takes too long.
+  // The frame the rows are first drawn in goes to the backend, which logs
+  // the time to it on screen.
   useEffect(() => {
-    if (ts.loading) void chooserReady(false);
+    void chooserReady(false);
     if (saving) {
       const el = nameRef.current;
       if (el) {
@@ -365,8 +366,10 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
   useEffect(() => {
     if (painted.current || ts.loading) return;
     painted.current = true;
-    void chooserReady(true);
-    requestAnimationFrame(at => { void chooserPainted(performance.timeOrigin + at); });
+    void pageLoaded().then(() => {
+      void chooserReady(true);
+      requestAnimationFrame(at => { void chooserPainted(performance.timeOrigin + at); });
+    });
   }, [ts.loading]);
 
   // ---------- the window ----------
@@ -523,6 +526,12 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
       <DialogHost />
     </div>
   );
+}
+
+/** Resolves once the page's load event has fired. */
+function pageLoaded(): Promise<void> {
+  if (document.readyState === "complete") return Promise.resolve();
+  return new Promise(resolve => window.addEventListener("load", () => resolve(), { once: true }));
 }
 
 /** `path` as it reads under `base` (search results). */
