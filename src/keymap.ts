@@ -7,10 +7,21 @@
 //
 // Matching: modifiers named in `combo` must be down, the others must be up
 // unless listed in `any`. "Ctrl" means Ctrl or ⌘. Keys compare
-// case-insensitively; `alsoKeys` are other e.key values for the same binding,
-// and `code` is a physical key that fires it whatever the layout types there.
+// case-insensitively; `alsoKeys` are other e.key values for the same binding.
 // Order matters: the first match wins. Nothing matches while a modal dialog
 // is open: the dialog owns the keyboard.
+//
+// Other keyboard layouts (docs/decisions/2026-11-23-locale-and-names-keys.md):
+// - What a key types comes first. Ctrl with the + key is Zoom In on a German
+//   keyboard, though that key sits where the US one has ].
+// - A key that types a dead key or a character outside ASCII (ü, or any
+//   letter of a Cyrillic, Greek, Hebrew or Arabic layout) can't spell a
+//   shortcut, so with Ctrl it counts as the US key in its place
+//   (`shortcutKey`): Ctrl+С is Ctrl+C.
+// - `code` is the binding's physical key, tried when what the key types
+//   spells no binding at all: Ctrl+$ on a French keyboard is Ctrl+].
+// - A character typed with AltGr is text, never a shortcut. Windows reports
+//   AltGr as Ctrl+Alt, told from the real keys by getModifierState.
 
 export type KeyAction =
   | "palette" | "findInFiles" | "terminal" | "cheatsheet"
@@ -22,7 +33,8 @@ export interface KeyBinding {
   combo: string;
   alsoKeys?: string[];
   /** Also this physical key (KeyboardEvent.code), for a character some
-   *  layouts only type with AltGr, which is Ctrl+Alt to the page. */
+   *  layouts only type with AltGr or as a dead key. Tried only with Ctrl
+   *  down, and only when what the key types spells no binding. */
   code?: string;
   /** Modifiers whose state doesn't matter. */
   any?: Mod[];
@@ -56,24 +68,29 @@ export const KEYMAP: KeyBinding[] = [
   { combo: "Ctrl+Shift+E", pane: true, send: "Open in VS Code" },
   { combo: "Ctrl+Shift+R", pane: true, send: "Bulk Rename…" },
   { combo: "Ctrl+Shift+D", send: "Folder" },
-  { combo: "Ctrl+`", any: ["Alt"], inText: true, run: "terminal", cheat: { label: "Toggle terminal", group: "View" } },
+  // The key left of 1: ^ on a German keyboard, ² on a French one, § on a
+  // Nordic one, where ` is a dead key or needs AltGr.
+  { combo: "Ctrl+`", code: "Backquote", any: ["Alt"], inText: true, run: "terminal", cheat: { label: "Toggle terminal", group: "View" } },
   // Shift+` is ~ on US layouts.
-  { combo: "Ctrl+Shift+`", alsoKeys: ["~"], any: ["Alt"], inText: true, send: "New Terminal Tab" },
+  { combo: "Ctrl+Shift+`", alsoKeys: ["~"], code: "Backquote", any: ["Alt"], inText: true, send: "New Terminal Tab" },
   { combo: "Ctrl+,", any: ["Shift", "Alt"], inText: true, send: "Preferences…" },
   // Panel/layout toggles work even while a text input has focus: they don't
   // insert text (VS Code treats Ctrl+B the same way).
   { combo: "Ctrl+B", inText: true, send: "Sidebar" },
   { combo: "Ctrl+J", inText: true, send: "Inspector" },
   { combo: "Ctrl+L", inText: true, send: "Go to Path…" },
-  { combo: "Ctrl+[", inText: true, send: "Previous Location" },
-  { combo: "Ctrl+]", inText: true, send: "Next Location" },
-  { combo: "Ctrl+1", inText: true, send: "Details (rows)" },
-  { combo: "Ctrl+2", inText: true, send: "Compact List" },
-  { combo: "Ctrl+3", inText: true, send: "Icons" },
-  { combo: "Ctrl+4", inText: true, send: "Tiles" },
-  { combo: "Ctrl+5", inText: true, send: "Grid (thumbs)" },
-  { combo: "Ctrl+6", inText: true, send: "Tree Flat" },
-  { combo: "Ctrl+7", inText: true, send: "Miller Columns (ranger)" },
+  // The two keys right of P: [ and ] need AltGr on most European layouts.
+  { combo: "Ctrl+[", code: "BracketLeft", inText: true, send: "Previous Location" },
+  { combo: "Ctrl+]", code: "BracketRight", inText: true, send: "Next Location" },
+  // The digit keys by place too: a French keyboard types & é " there
+  // without Shift.
+  { combo: "Ctrl+1", code: "Digit1", inText: true, send: "Details (rows)" },
+  { combo: "Ctrl+2", code: "Digit2", inText: true, send: "Compact List" },
+  { combo: "Ctrl+3", code: "Digit3", inText: true, send: "Icons" },
+  { combo: "Ctrl+4", code: "Digit4", inText: true, send: "Tiles" },
+  { combo: "Ctrl+5", code: "Digit5", inText: true, send: "Grid (thumbs)" },
+  { combo: "Ctrl+6", code: "Digit6", inText: true, send: "Tree Flat" },
+  { combo: "Ctrl+7", code: "Digit7", inText: true, send: "Miller Columns (ranger)" },
   // Split view: VS Code's Split Editor key, and Windows apps' "next pane".
   // German, Nordic and other layouts type \ with AltGr, so Ctrl+\ can't be
   // pressed there: Ctrl with the key in the US backslash's place (# or ')
@@ -106,7 +123,7 @@ export const KEYMAP: KeyBinding[] = [
   { combo: "Ctrl+T", send: "New Tab" },
   { combo: "Ctrl+=", alsoKeys: ["+"], send: "Zoom In" },
   { combo: "Ctrl+-", alsoKeys: ["_"], send: "Zoom Out" },
-  { combo: "Ctrl+0", send: "Reset Zoom" },
+  { combo: "Ctrl+0", code: "Digit0", send: "Reset Zoom" },
   { combo: "Ctrl+O", send: "Open…" },
   { combo: "Ctrl+N", send: "New Window" },
   { combo: "Ctrl+I", pane: true, send: "Invert Selection" },
@@ -193,7 +210,10 @@ export function parseCombo(combo: string): ParsedCombo {
   };
 }
 
-export type KeyEventLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "defaultPrevented"> & { code?: string };
+export type KeyEventLike = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "defaultPrevented"> & {
+  code?: string;
+  getModifierState?: (key: "AltGraph") => boolean;
+};
 
 const PARSED = new Map<KeyBinding, ParsedCombo>();
 const parsed = (b: KeyBinding): ParsedCombo => {
@@ -202,13 +222,81 @@ const parsed = (b: KeyBinding): ParsedCombo => {
   return p;
 };
 
+interface Held {
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  /** AltGr is down: the key is typing one of its third-level characters. */
+  altGr: boolean;
+}
+
+/** The modifiers as a shortcut reads them. Windows reports AltGr as Ctrl+Alt
+ *  with the AltGraph state on, and what it types is text, so neither counts
+ *  then. Linux reports AltGr as neither, so a Ctrl held along with it is a
+ *  real Ctrl. The left-hand Ctrl and Alt have no AltGraph state: they stay
+ *  Ctrl+Alt. */
+function held(e: KeyEventLike): Held {
+  const altGr = !!e.getModifierState?.("AltGraph");
+  const typing = altGr && e.ctrlKey && e.altKey;
+  return { ctrl: !typing && (e.ctrlKey || e.metaKey), shift: e.shiftKey, alt: !typing && e.altKey, altGr };
+}
+
+const US_PUNCTUATION: Record<string, string> = {
+  Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+  Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/",
+};
+
+/** What the physical key `code` types on a US keyboard, without Shift. */
+function usKey(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  if (/^Key[A-Z]$/.test(code)) return code[3].toLowerCase();
+  if (/^Digit[0-9]$/.test(code)) return code[5];
+  return US_PUNCTUATION[code];
+}
+
+/** A key that can't spell a shortcut: a dead key, or a character outside
+ *  ASCII. */
+const unspellable = (key: string): boolean =>
+  key === "Dead" || ([...key].length === 1 && key.codePointAt(0)! > 0x7f);
+
+/** The key of `e` as a shortcut reads it, lowercased: what the key types,
+ *  or, when that can't spell a shortcut, what the same physical key types
+ *  on a US keyboard. So Ctrl+С on a Russian keyboard is Ctrl+C, and Ctrl+ü
+ *  on a German one is Ctrl+[. An ASCII character is always itself: on an
+ *  AZERTY or Dvorak keyboard the letters are where the user sees them. Not
+ *  with Alt or AltGr down, when the key is typing a character. For a
+ *  handler that reads a shortcut's key itself (Ctrl+A in the file list, the
+ *  git chord's second key). */
+export function shortcutKey(e: KeyEventLike): string {
+  if (unspellable(e.key) && !e.altKey && !e.getModifierState?.("AltGraph")) {
+    const us = usKey(e.code);
+    if (us) return us;
+  }
+  return e.key.toLowerCase();
+}
+
+function modsMatch(b: KeyBinding, p: ParsedCombo, h: Held): boolean {
+  const any = b.any ?? [];
+  const ok = (mod: Mod, want: boolean, down: boolean) => any.includes(mod) || want === down;
+  return ok("Ctrl", p.ctrl, h.ctrl) && ok("Shift", p.shift, h.shift) && ok("Alt", p.alt, h.alt);
+}
+
+/** `e` is this binding by what its key types. */
 export function matches(b: KeyBinding, e: KeyEventLike): boolean {
   const p = parsed(b);
-  const key = e.key.toLowerCase();
-  if (key !== p.key && !b.alsoKeys?.some(k => k.toLowerCase() === key) && !(b.code && e.code === b.code)) return false;
-  const any = new Set(b.any ?? []);
-  const ok = (mod: Mod, want: boolean, down: boolean) => any.has(mod) || want === down;
-  return ok("Ctrl", p.ctrl, e.ctrlKey || e.metaKey) && ok("Shift", p.shift, e.shiftKey) && ok("Alt", p.alt, e.altKey);
+  const h = held(e);
+  // Only a Ctrl shortcut reads a key by its place: "/" and "*" are the
+  // characters themselves.
+  const key = h.ctrl ? shortcutKey(e) : e.key.toLowerCase();
+  if (key !== p.key && !b.alsoKeys?.some(k => k.toLowerCase() === key)) return false;
+  return modsMatch(b, p, h);
+}
+
+/** `e` is this binding by its physical key (`code`). */
+function matchesCode(b: KeyBinding, e: KeyEventLike): boolean {
+  const h = held(e);
+  if (!b.code || e.code !== b.code || !h.ctrl || h.alt || h.altGr) return false;
+  return modsMatch(b, parsed(b), h);
 }
 
 export interface KeyState {
@@ -234,9 +322,19 @@ export const CONTROL_SELECTOR =
 /** The binding `e` triggers, if any. */
 export function findBinding(e: KeyEventLike, state: KeyState): KeyBinding | undefined {
   if (state.modal) return undefined;
+  const typed = firstBinding(e, state, matches);
+  if (typed) return typed;
+  // The physical key only when what it types spells no binding at all. A
+  // binding that doesn't apply right now (Zoom In, in a text field) still
+  // owns its key.
+  if (KEYMAP.some(b => matches(b, e))) return undefined;
+  return firstBinding(e, state, matchesCode);
+}
+
+function firstBinding(e: KeyEventLike, state: KeyState, test: (b: KeyBinding, e: KeyEventLike) => boolean): KeyBinding | undefined {
   for (const b of KEYMAP) {
     if (state.inText && !b.inText) continue;
-    if (!matches(b, e)) continue;
+    if (!test(b, e)) continue;
     if (b.unlessHandled && (e.defaultPrevented || state.control)) continue;
     if (b.pane && state.sidebar) continue;
     if (b.unlessText && state.textSelected) continue;

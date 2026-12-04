@@ -9,6 +9,7 @@ import { copyUndo, moveUndo, type PathPair } from "../undoActions";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { count } from "../locale";
 
 // ============= Paste Special dialog =============
 
@@ -169,7 +170,7 @@ export function PasteSpecialDialog({
     }
     if (done.length > 0) {
       // As for Paste: replaced entries stay in the trash.
-      const label = `paste special: ${mode === "move" ? "move" : "copy"} ${done.length} item(s)`;
+      const label = `paste special: ${mode === "move" ? "move" : "copy"} ${count(done.length, "item")}`;
       pushUndo(mode === "move" ? moveUndo(label, done, "move") : copyUndo(label, done));
     }
     setRunning(false);
@@ -248,7 +249,7 @@ export function PasteSpecialDialog({
           }}
         >
           <span style={{ color: "var(--accent)" }}>
-            ⎘ paste special · {items.length} item{items.length === 1 ? "" : "s"}
+            ⎘ paste special · {count(items.length, "item")}
           </span>
           <span style={{ color: "var(--fg-3)", fontSize: 12 }}>
             {running
@@ -334,7 +335,7 @@ export function PasteSpecialDialog({
         }}>
           {failCount > 0 && !running && (
             <span style={{ color: "var(--red, #f7768e)", fontSize: 12, marginRight: "auto" }}>
-              {failCount} failure{failCount === 1 ? "" : "s"} — see rows above
+              {count(failCount, "failure")} — see rows above
             </span>
           )}
           <button
@@ -362,9 +363,9 @@ export function PasteSpecialDialog({
             {running
               ? `working ${doneCount}/${rows.length}…`
               : mode === "move"
-                ? `move ${items.length} item${items.length === 1 ? "" : "s"}`
+                ? `move ${count(items.length, "item")}`
                 : mode === "copy"
-                  ? `copy ${items.length} item${items.length === 1 ? "" : "s"}`
+                  ? `copy ${count(items.length, "item")}`
                   : `copy + verify ${items.length}`}
           </button>
         </div>

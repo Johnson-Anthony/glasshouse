@@ -1,5 +1,6 @@
 import { dialogs } from "../dialogs/DialogHost";
 import { spawnTerminal, spawnVscodeStrict, homeDir, listDir, newWindow } from "../api";
+import { shownName } from "../bidi";
 import { openFile } from "../openWith";
 import { renamePath } from "../tags";
 import { basename, parentPath, joinPath, normalizePath } from "../paths";
@@ -181,7 +182,7 @@ export const targetHandler: Handler = (label, ctx) => {
             const taken = await namesIn(dir).catch(() => new NameSet([], IS_WINDOWS));
             const next = await dialogs.showPrompt({
               title: "rename",
-              message: `rename "${base}" to:`,
+              message: `rename "${shownName(base)}" to:`,
               initialValue: base,
               placeholder: "new name",
               validate: (v) => nameProblem(v, taken, base),
@@ -204,7 +205,7 @@ export const targetHandler: Handler = (label, ctx) => {
             const home = await homeDir();
             setFolderPicker({
               initialPath: home ?? undefined,
-              title: `move "${basename(target)}" to…`,
+              title: `move "${shownName(basename(target))}" to…`,
               onPick: (to) => {
                 setFolderPicker(null);
                 void (async () => {
@@ -265,7 +266,7 @@ export const targetHandler: Handler = (label, ctx) => {
           const app = ctx.app;
           void (async () => {
             if (await clearAllTags([target], app) === "none") {
-              dialogs.showToast({ message: `${basename(target) || target} has no tags`, variant: "info" });
+              dialogs.showToast({ message: `${shownName(basename(target) || target)} has no tags`, variant: "info" });
             }
           })();
           return true;

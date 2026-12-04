@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { listenHere } from "./events";
+import { FileName } from "./FileName";
 import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
 import { checkedDrives, deviceActions, deviceDescription, deviceDetail, deviceIcon, deviceName, displayText, removeAction, wantsDevices, type DeviceAction } from "./devices";
 import { mountDevice, removeDevice } from "./deviceActions";
@@ -9,6 +10,7 @@ import { isModalOpen } from "./dialogs/modal";
 import { RefreshGate } from "./refreshGate";
 import { dropTree, pruneUnder } from "./treeRefresh";
 import { pruneGoneTags } from "./tags";
+import { inNameOrder } from "./locale";
 
 // ============= Sidebar =============
 interface TreeNodeState {
@@ -320,7 +322,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
   const listTreeFolder = async (p: string): Promise<FileEntry[] | null> => {
     let kids: FileEntry[];
     try {
-      kids = filterKids(await readDir(p, treePrefs.showHidden));
+      kids = inNameOrder(filterKids(await readDir(p, treePrefs.showHidden)));
     } catch {
       const kind = await pathKind(p);
       if (kind === null || kind === "file") {
@@ -840,7 +842,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
                  title={p}
                  style={{cursor:"pointer"}}>
               <span className="ic">{home && p === home ? "󰋜" : ""}</span>
-              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{basename(p) || p}</span>
+              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={basename(p) || p} /></span>
               <span className="badge"></span>
             </div>
           );
@@ -924,7 +926,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
               style={{cursor:"pointer"}}
             >{hasChildren ? (n.open ? "" : "") : ""}</span>
             <span className="ic">{n.open ? "" : ""}</span>
-            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{n.name}</span>
+            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={n.name} /></span>
             <span className="git"></span>
           </div>
         );

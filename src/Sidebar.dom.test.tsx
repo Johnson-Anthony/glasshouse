@@ -247,7 +247,7 @@ describe("the sidebar's tags", () => {
 });
 
 describe("the sidebar's devices", () => {
-  const GB = 1024 ** 3;
+  const GB = 1000 ** 3;
   const device = (over: Partial<Drive>): Drive => ({
     letter: "/", label: "", total: 100 * GB, free: 40 * GB, fs: "ext4", id: "mount:/", kind: "disk",
     mounted: true, can_mount: false, can_unmount: false, can_eject: false, ...over,
@@ -284,7 +284,7 @@ describe("the sidebar's devices", () => {
   it("shows each new list the backend sends", async () => {
     await announce([ROOT, STICK, DATA]);
     expect(names()).toEqual(["/", "STICK", "DATA"]);
-    expect(rowNamed("STICK").querySelector(".sb-device-detail")!.textContent).toBe("60.0G / 100G · vfat");
+    expect(rowNamed("STICK").querySelector(".sb-device-detail")!.textContent).toBe("60.0 GB / 100 GB · vfat");
     expect(rowNamed("DATA").querySelector(".sb-device-detail")!.textContent).toBe("not mounted · ntfs");
     expect(rowNamed("DATA").classList.contains("unmounted")).toBe(true);
     // A mounted row's tooltip is where it is.

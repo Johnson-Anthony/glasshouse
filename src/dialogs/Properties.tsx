@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { hashSha256, type FileEntry } from "../api";
+import { FileName } from "../FileName";
 import { isCancelled, runOp } from "../ops";
 import { errText } from "../errors";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { formatDateLong, formatSizeExact } from "../locale";
 
 // ============= PropertiesDialog =============
 export interface PropertiesDialogProps {
@@ -12,15 +14,7 @@ export interface PropertiesDialogProps {
   onClose: () => void;
 }
 
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const kb = n / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
-}
+const formatBytes = formatSizeExact;
 
 export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
   const [sha, setSha] = useState<string | null>(null);
@@ -55,11 +49,11 @@ export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
   };
 
   const rows: Array<[string, React.ReactNode]> = [
-    ["name", entry.name],
-    ["path", entry.path],
+    ["name", <FileName name={entry.name} />],
+    ["path", <FileName name={entry.path} />],
     ["kind", entry.kind],
     ["size", isFolder ? "—" : formatBytes(entry.size)],
-    ["modified", entry.modified_ms ? new Date(entry.modified_ms).toLocaleString() : "—"],
+    ["modified", formatDateLong(entry.modified_ms)],
     ["extension", entry.ext && entry.ext.length > 0 ? entry.ext : "—"],
     ["hidden", entry.hidden ? "yes" : "no"],
     ["symlink", entry.is_symlink ? "yes" : "no"],

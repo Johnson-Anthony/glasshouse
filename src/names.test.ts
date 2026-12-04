@@ -239,7 +239,7 @@ describe("runRenameSteps", () => {
     const res = await run;
     expect(res).toMatchObject({ ok: false, ran: 2, stuck: [{ dir: "/y", from: "c", to: "d" }] });
     expect(disk.files()).toEqual({ "/x/a": "A", "/y/d": "C", "/z/e": "E" });
-    expect(renameFailure(res as Extract<typeof res, { ok: false }>)).toContain("1 earlier rename(s) couldn't be put back; check the folder");
+    expect(renameFailure(res as Extract<typeof res, { ok: false }>)).toContain("1 earlier rename couldn't be put back; check the folder");
   });
 
   it("reports a first-step failure as just the error", async () => {

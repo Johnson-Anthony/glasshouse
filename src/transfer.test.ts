@@ -250,7 +250,7 @@ describe("runTransfer", () => {
     // The skip after the cancel is still reported.
     expect(res?.skipped).toEqual([{ src: "/s/c.txt", reason: "conflict" }]);
     expect(summarize(res!, "copy", false).message)
-      .toBe("copied 1 item(s), skipped 1 that already exist, cancelled: 2 item(s) not copied");
+      .toBe("copied 1 item, skipped 1 that already exist, cancelled: 2 items not copied");
   });
 });
 
@@ -341,16 +341,16 @@ describe("conflictMessage", () => {
 describe("summarize", () => {
   it("reports what happened", () => {
     expect(summarize({ done: [{ src: "a", dst: "b" }], replaced: [], skipped: [], failed: [] }, "copy", false))
-      .toEqual({ message: "copied 1 item(s)", variant: "success" });
+      .toEqual({ message: "copied 1 item", variant: "success" });
     expect(summarize({
       done: [], replaced: [], skipped: [{ src: "/d/a", reason: "same-place" }], failed: [],
-    }, "move", false)).toEqual({ message: "1 item(s) already there", variant: "info" });
+    }, "move", false)).toEqual({ message: "1 item already there", variant: "info" });
     expect(summarize({
       done: [{ src: "a", dst: "b" }], replaced: ["b"], skipped: [{ src: "f", reason: "into-itself" }], failed: [],
     }, "move", true).message).toBe(
-      "moved 1 item(s), replaced 1 (old in the Recycle Bin), skipped 1: a folder can't go inside itself",
+      "moved 1 item, replaced 1 (old in the Recycle Bin), skipped 1: a folder can't go inside itself",
     );
     expect(summarize({ done: [], replaced: [], skipped: [], failed: [], cancelled: 3 }, "move", false))
-      .toEqual({ message: "cancelled: 3 item(s) not moved", variant: "info" });
+      .toEqual({ message: "cancelled: 3 items not moved", variant: "info" });
   });
 });

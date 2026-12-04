@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Drive } from "./api";
 import { checkedDrives, deviceActions, deviceDescription, deviceDetail, deviceIcon, deviceName, displayText, onGoneDevice, removeAction, wantsDevices } from "./devices";
 
-const GB = 1024 ** 3;
+const GB = 1000 ** 3;
 
 function drive(over: Partial<Drive>): Drive {
   return { letter: "/mnt/data", label: "", total: 100 * GB, free: 40 * GB, fs: "ext4", id: "mount:/mnt/data", kind: "disk", mounted: true, can_mount: false, can_unmount: false, can_eject: false, ...over };
@@ -44,7 +44,7 @@ describe("deviceName", () => {
   });
 
   it("goes by size for an unmounted volume with no label", () => {
-    expect(deviceName(drive({ letter: "", label: "", mounted: false, total: 32 * GB }), false)).toBe("32.0G volume");
+    expect(deviceName(drive({ letter: "", label: "", mounted: false, total: 32 * GB }), false)).toBe("32.0 GB volume");
     expect(deviceName(drive({ letter: "", label: "DATA", mounted: false }), false)).toBe("DATA");
   });
 
@@ -56,7 +56,7 @@ describe("deviceName", () => {
 
 describe("deviceDetail", () => {
   it("says how full a mounted volume is", () => {
-    expect(deviceDetail(drive({}))).toBe("60.0G / 100G · ext4");
+    expect(deviceDetail(drive({}))).toBe("60.0 GB / 100 GB · ext4");
   });
 
   it("shows no numbers for a mount that didn't answer", () => {

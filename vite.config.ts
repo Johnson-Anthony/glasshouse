@@ -23,6 +23,7 @@ export default defineConfig({
   // Only this checkout's tests: task worktrees live under .claude/worktrees/.
   test: {
     include: ["src/**/*.test.{ts,tsx}", "site/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
+    setupFiles: ["src/testSetup.ts"],
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {

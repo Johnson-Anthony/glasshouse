@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTEXT_EMPTY, CONTEXT_FILE, GIT_CHORDS, MENUS, PALETTE_ONLY, type MenuItemDef } from "./data";
-import { BOUND_CHARS, CHEATSHEET, GIT_CHORD_MS, KEYMAP, chordPending, findBinding, gitChord, matches, parseCombo, type KeyAction, type KeyEventLike, type KeyState } from "./keymap";
+import { BOUND_CHARS, CHEATSHEET, GIT_CHORD_MS, KEYMAP, chordPending, findBinding, gitChord, matches, parseCombo, shortcutKey, type KeyAction, type KeyEventLike, type KeyState } from "./keymap";
 
 function key(combo: string, extra: Partial<KeyEventLike> = {}): KeyEventLike {
   const p = parseCombo(combo);
@@ -171,6 +171,135 @@ describe("Ctrl+\\ on layouts that type \\ with AltGr", () => {
     // AZERTY's * is on that key: still Select by Pattern.
     expect(sends("*", {}, { code: "Backslash" })).toBe("Select by Pattern…");
     expect(sends("Ctrl+]", {}, { code: "BracketRight" })).toBe("Next Location");
+  });
+});
+
+describe("shortcuts on other keyboard layouts", () => {
+  /** A key press as the page gets it: what the key types, and where it is. */
+  const press = (mods: string, typed: string, code: string, state: Partial<KeyState> = {}, more: Partial<KeyEventLike> = {}) =>
+    sends(`${mods}x`, state, { key: typed, code, ...more });
+  /** getModifierState with AltGr down. */
+  const altGraph = { getModifierState: (k: string) => k === "AltGraph" };
+
+  it("takes a dead key or a non-ASCII key as the US key in its place", () => {
+    // German: ^ (dead) left of 1, ü and + right of P.
+    expect(press("Ctrl+", "Dead", "Backquote")).toBe("run:terminal");
+    expect(press("Ctrl+Shift+", "°", "Backquote")).toBe("New Terminal Tab");
+    expect(press("Ctrl+", "ü", "BracketLeft")).toBe("Previous Location");
+    // French: ² left of 1, ^ (dead) and $ right of P.
+    expect(press("Ctrl+", "²", "Backquote")).toBe("run:terminal");
+    expect(press("Ctrl+", "Dead", "BracketLeft")).toBe("Previous Location");
+    expect(press("Ctrl+", "$", "BracketRight")).toBe("Next Location");
+    // Nordic: § left of 1, å and ¨ (dead) right of P.
+    expect(press("Ctrl+", "§", "Backquote")).toBe("run:terminal");
+    expect(press("Ctrl+", "å", "BracketLeft")).toBe("Previous Location");
+    expect(press("Ctrl+", "Dead", "BracketRight")).toBe("Next Location");
+  });
+
+  it("lets what a key types win over where the key is", () => {
+    // German + is where the US ] is: Zoom In, not Next Location.
+    expect(press("Ctrl+", "+", "BracketRight")).toBe("Zoom In");
+    // And it stays Zoom In's key in a text field, where Zoom In doesn't fire.
+    expect(press("Ctrl+", "+", "BracketRight", { inText: true })).toBeUndefined();
+    // Italian \ is left of 1: Split, as the menu says.
+    expect(press("Ctrl+", "\\", "Backquote")).toBe("Split Side by Side");
+    // AZERTY - is on the 6 key: Zoom Out, not Tree Flat.
+    expect(press("Ctrl+", "-", "Digit6")).toBe("Zoom Out");
+  });
+
+  it("reaches the digit shortcuts on AZERTY, which types symbols there", () => {
+    expect(press("Ctrl+", "&", "Digit1")).toBe("Details (rows)");
+    expect(press("Ctrl+", "é", "Digit2")).toBe("Compact List");
+    expect(press("Ctrl+", "\"", "Digit3")).toBe("Icons");
+    expect(press("Ctrl+", "à", "Digit0")).toBe("Reset Zoom");
+  });
+
+  it("reads letters by place on a keyboard that types another script", () => {
+    // Russian: с is on C, з on P, я on Z, м on V; б is on the comma key.
+    expect(press("Ctrl+", "с", "KeyC", { selected: 1 })).toBe("Copy");
+    expect(press("Ctrl+", "м", "KeyV")).toBe("Paste");
+    expect(press("Ctrl+", "я", "KeyZ")).toBe("Undo");
+    expect(press("Ctrl+", "з", "KeyP")).toBe("run:palette");
+    expect(press("Ctrl+Shift+", "З", "KeyP")).toBe("Batch Permissions…");
+    expect(press("Ctrl+", "б", "Comma")).toBe("Preferences…");
+    // Greek, Hebrew and Arabic the same way.
+    expect(press("Ctrl+", "τ", "KeyT")).toBe("New Tab");
+    expect(press("Ctrl+", "ש", "KeyA")).toBeUndefined();
+    expect(press("Ctrl+", "ص", "KeyW")).toBe("Close Tab");
+  });
+
+  it("leaves ASCII letters where the keyboard has them", () => {
+    // AZERTY: the A key is where the US Q is. Not Quit.
+    expect(press("Ctrl+", "a", "KeyQ")).toBeUndefined();
+    expect(press("Ctrl+", "q", "KeyA")).toBe("Quit");
+    // Dvorak: ' is where the US Q is, ; where Z is.
+    expect(press("Ctrl+", "'", "KeyQ")).toBeUndefined();
+    expect(press("Ctrl+", ";", "KeyZ")).toBeUndefined();
+  });
+
+  it("only reads a key by its place with Ctrl down", () => {
+    // Russian . is where the US / is: a character, not Focus search.
+    expect(press("", ".", "Slash")).toBeUndefined();
+    expect(press("", "ю", "Period")).toBeUndefined();
+    expect(press("", "/", "Slash")).toBe("run:focusSearch");
+  });
+
+  it("never takes a character typed with AltGr for a shortcut", () => {
+    // Windows reports AltGr as Ctrl+Alt. Czech AltGr+7 types `: text, even
+    // in the terminal, not Toggle Terminal.
+    expect(press("Ctrl+Alt+", "`", "Digit7", { inText: true }, altGraph)).toBeUndefined();
+    // US-International AltGr+P types ö: not the palette.
+    expect(press("Ctrl+Alt+", "ö", "KeyP", { inText: true }, altGraph)).toBeUndefined();
+    // German AltGr+8 types [: not Previous Location.
+    expect(press("Ctrl+Alt+", "[", "Digit8", { inText: true }, altGraph)).toBeUndefined();
+    // A character AltGr types is still that character: AltGr+/ on a layout
+    // that needs it focuses the search.
+    expect(press("Ctrl+Alt+", "/", "Digit7", {}, altGraph)).toBe("run:focusSearch");
+  });
+
+  it("still takes the left-hand Ctrl+Alt, which has no AltGraph state", () => {
+    const leftKeys = { getModifierState: () => false };
+    expect(press("Ctrl+Alt+", "p", "KeyP", {}, leftKeys)).toBe("run:palette");
+    expect(press("Ctrl+Alt+", "`", "Backquote", {}, leftKeys)).toBe("run:terminal");
+    expect(press("Ctrl+Alt+", "Tab", "Tab", {}, leftKeys)).toBe("Next Tab");
+    // Windows types a character with them where the layout has one
+    // (US-International ö): text, and not read by the key's place.
+    expect(press("Ctrl+Alt+", "ö", "KeyP", { inText: true }, leftKeys)).toBeUndefined();
+  });
+
+  it("takes Ctrl with AltGr on Linux, where AltGr isn't Ctrl+Alt", () => {
+    // Czech Ctrl+AltGr+7: Ctrl+`.
+    expect(press("Ctrl+", "`", "Digit7", {}, altGraph)).toBe("run:terminal");
+    // But not by the key's place: AltGr is typing a character.
+    expect(press("Ctrl+", "€", "KeyE", {}, altGraph)).toBeUndefined();
+  });
+});
+
+describe("shortcutKey", () => {
+  const ev = (key: string, code: string, more: Partial<KeyEventLike> = {}): KeyEventLike =>
+    ({ key, code, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...more });
+
+  it("is what the key types, lowercased", () => {
+    expect(shortcutKey(ev("A", "KeyA"))).toBe("a");
+    expect(shortcutKey(ev("a", "KeyQ"))).toBe("a");
+    expect(shortcutKey(ev("Enter", "Enter"))).toBe("enter");
+    expect(shortcutKey(ev("&", "Digit1"))).toBe("&");
+  });
+
+  it("is the US key for a dead key or a character outside ASCII", () => {
+    expect(shortcutKey(ev("ф", "KeyA"))).toBe("a");
+    expect(shortcutKey(ev("Ф", "KeyA", { shiftKey: true }))).toBe("a");
+    expect(shortcutKey(ev("Dead", "Backquote"))).toBe("`");
+    expect(shortcutKey(ev("é", "Digit2"))).toBe("2");
+    expect(shortcutKey(ev("ü", "BracketLeft"))).toBe("[");
+    // No known place: the key as it is.
+    expect(shortcutKey(ev("ü", "IntlRo"))).toBe("ü");
+    expect(shortcutKey({ ...ev("ü", ""), code: undefined })).toBe("ü");
+  });
+
+  it("is the typed character with Alt or AltGr down", () => {
+    expect(shortcutKey(ev("ö", "KeyP", { altKey: true }))).toBe("ö");
+    expect(shortcutKey(ev("ö", "KeyP", { getModifierState: k => k === "AltGraph" }))).toBe("ö");
   });
 });
 

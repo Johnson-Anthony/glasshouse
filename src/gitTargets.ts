@@ -4,6 +4,7 @@
 // backend checks again: git_discard never touches ignored or staged-only
 // content (commands/git.rs `discard_paths`).
 import type { FileEntry, GitDiscardResult } from "./api";
+import { count } from "./locale";
 
 export type GitAction = "stage" | "unstage" | "discard";
 
@@ -29,8 +30,8 @@ const SHOW_SKIPPED = 5;
  *  left alone (worth an alert rather than a toast). */
 export function discardReport(r: GitDiscardResult): { message: string; leftAlone: boolean } {
   const done: string[] = [];
-  if (r.restored > 0) done.push(`restored ${r.restored} file(s) from the last commit`);
-  if (r.trashed > 0) done.push(`moved ${r.trashed} untracked item(s) to the trash`);
+  if (r.restored > 0) done.push(`restored ${count(r.restored, "file")} from the last commit`);
+  if (r.trashed > 0) done.push(`moved ${count(r.trashed, "untracked item")} to the trash`);
   const head = done.length > 0 ? done.join(", ") : "nothing discarded";
   if (r.skipped.length === 0) return { message: head, leftAlone: false };
   const lines = r.skipped.slice(0, SHOW_SKIPPED).map(s => `${s.path}: ${s.reason}`);

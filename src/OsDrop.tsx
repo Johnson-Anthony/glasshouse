@@ -10,6 +10,7 @@
 // The backend holds that drag while the OS has it, and says whether a drag
 // is it (dragOutOwn, commands/drag_out.rs).
 import { useEffect, useRef, useState } from "react";
+import { shownName } from "./bidi";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { dragOutOwn } from "./api";
@@ -28,7 +29,7 @@ export function osDropPlan(paths: string[], target: DropTarget | null, own: bool
   const moving = dropPaths(paths, target.path, own === true);
   if (moving.length === 0) return null;
   const what = moving.length === 1 ? basename(moving[0]) : `${moving.length} items`;
-  return { paths: moving, dir: target.path, copy, label: `${copy ? "copy" : "move"} ${what} to ${basename(target.path) || target.path}` };
+  return { paths: moving, dir: target.path, copy, label: `${copy ? "copy" : "move"} ${what} to ${shownName(basename(target.path) || target.path)}` };
 }
 
 export function OsDrop({ onDrop }: { onDrop: (paths: string[], dir: string, copy: boolean) => void }) {

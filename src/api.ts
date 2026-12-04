@@ -1195,6 +1195,19 @@ export function pathFsType(path: string): Promise<string> {
   return safe(() => invoke<string>("path_fs_type", { path }), "");
 }
 
+/** The locales the system's formats follow (commands/locale.rs): BCP 47
+ *  tags, each null when the system sets none. Null when the backend can't
+ *  be asked. */
+export interface SystemLocale {
+  time: string | null;
+  numeric: string | null;
+  collate: string | null;
+}
+
+export function systemLocale(): Promise<SystemLocale | null> {
+  return safe(() => invoke<SystemLocale>("system_locale"), null);
+}
+
 export interface Space {
   /** What the user can still write. */
   free: number;

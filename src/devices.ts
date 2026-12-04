@@ -5,6 +5,7 @@
 import type { Drive } from "./api";
 import { IS_WINDOWS } from "./platform";
 import { basename } from "./paths";
+import { formatSize } from "./locale";
 
 /** Text that came from a device (a stick's label, a share's name, a mount
  *  path) as it's shown: user data, so control characters and the marks that
@@ -14,22 +15,13 @@ export function displayText(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff]/g, "").trim();
 }
 
-function bytes(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0B";
-  const units = ["B", "K", "M", "G", "T", "P"];
-  let v = n;
-  let u = 0;
-  while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
-  return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)}${units[u]}`;
-}
-
 /** A row's name: the label where there is one. Windows keeps the letter in
  *  front (`E: PHOTOS`); elsewhere the root is `/`, and an unlabelled mount
  *  goes by its folder's name. A volume that isn't mounted and has no label
  *  goes by its size. */
 export function deviceName(d: Drive, windows = IS_WINDOWS): string {
   const label = displayText(d.label);
-  if (!d.mounted) return label || `${bytes(d.total)} volume`;
+  if (!d.mounted) return label || `${formatSize(d.total)} volume`;
   const where = displayText(d.letter);
   if (windows) {
     const letter = where.replace(/\\$/, "");
@@ -48,7 +40,7 @@ export function deviceDetail(d: Drive, busy?: DeviceAction): string {
   if (!d.mounted) return fs ? `not mounted · ${fs}` : "not mounted";
   if (d.total <= 0) return fs || "no size reported";
   const used = d.total > d.free ? d.total - d.free : 0;
-  return `${bytes(used)} / ${bytes(d.total)}${fs ? " · " + fs : ""}`;
+  return `${formatSize(used)} / ${formatSize(d.total)}${fs ? " · " + fs : ""}`;
 }
 
 const KIND_WORDS: Record<string, string> = {
