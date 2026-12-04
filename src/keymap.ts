@@ -23,6 +23,8 @@
 // - A character typed with AltGr is text, never a shortcut. Windows reports
 //   AltGr as Ctrl+Alt, told from the real keys by getModifierState.
 
+import { PLATFORM_STRIPPED } from "./data";
+
 export type KeyAction =
   | "palette" | "findInFiles" | "terminal" | "cheatsheet"
   | "focusSearch" | "gitChord" | "quickLook";
@@ -55,7 +57,7 @@ export interface KeyBinding {
   cheat?: { label: string; group: string; keys?: string };
 }
 
-export const KEYMAP: KeyBinding[] = [
+const BINDINGS: KeyBinding[] = [
   { combo: "Ctrl+Tab", any: ["Alt"], inText: true, send: "Next Tab", cheat: { label: "Next Tab", group: "Navigate" } },
   { combo: "Ctrl+Shift+Tab", any: ["Alt"], inText: true, send: "Prev Tab", cheat: { label: "Previous Tab", group: "Navigate" } },
   { combo: "Ctrl+P", any: ["Alt"], inText: true, run: "palette" },
@@ -63,7 +65,7 @@ export const KEYMAP: KeyBinding[] = [
   { combo: "Ctrl+Shift+G", any: ["Alt"], inText: true, send: "Connect to Server…" },
   { combo: "Ctrl+Shift+V", any: ["Alt"], pane: true, send: "Paste Special…" },
   // Menu-advertised Ctrl+Shift bindings.
-  { combo: "Ctrl+Shift+N", inText: true, send: "New Private Session" },
+  { combo: "Ctrl+Shift+N", inText: true, send: "New Private Tab" },
   { combo: "Ctrl+Shift+P", inText: true, pane: true, send: "Batch Permissions…" },
   { combo: "Ctrl+Shift+E", pane: true, send: "Open in VS Code" },
   { combo: "Ctrl+Shift+R", pane: true, send: "Bulk Rename…" },
@@ -88,8 +90,8 @@ export const KEYMAP: KeyBinding[] = [
   { combo: "Ctrl+2", code: "Digit2", inText: true, send: "Compact List" },
   { combo: "Ctrl+3", code: "Digit3", inText: true, send: "Icons" },
   { combo: "Ctrl+4", code: "Digit4", inText: true, send: "Tiles" },
-  { combo: "Ctrl+5", code: "Digit5", inText: true, send: "Grid (thumbs)" },
-  { combo: "Ctrl+6", code: "Digit6", inText: true, send: "Tree Flat" },
+  { combo: "Ctrl+5", code: "Digit5", inText: true, send: "Grid" },
+  // Ctrl+6 was Tree Flat, a mode that was only denser rows; Miller keeps 7.
   { combo: "Ctrl+7", code: "Digit7", inText: true, send: "Miller Columns (ranger)" },
   // Split view: VS Code's Split Editor key, and Windows apps' "next pane".
   // German, Nordic and other layouts type \ with AltGr, so Ctrl+\ can't be
@@ -97,6 +99,9 @@ export const KEYMAP: KeyBinding[] = [
   // splits too.
   { combo: "Ctrl+\\", code: "Backslash", inText: true, send: "Split Side by Side" },
   { combo: "Ctrl+F6", any: ["Shift"], inText: true, send: "Focus Other Pane" },
+  // Full screen from anywhere, a text field and the terminal included (the
+  // terminal leaves F11 to the app: Terminal.tsx).
+  { combo: "F11", any: ["Ctrl", "Shift", "Alt"], inText: true, send: "Full Screen" },
   { combo: "/", any: ["Shift"], run: "focusSearch", cheat: { label: "Focus search", group: "Navigate" } },
 
   // Everything below is file and selection work, so none of it fires while
@@ -135,7 +140,6 @@ export const KEYMAP: KeyBinding[] = [
   { combo: "Alt+ArrowUp", send: "Open Parent" },
   { combo: "Alt+Enter", pane: true, send: "Properties" },
   { combo: "F5", any: ["Ctrl", "Shift", "Alt"], send: "Refresh" },
-  { combo: "F11", any: ["Ctrl", "Shift", "Alt"], send: "Full Screen" },
   { combo: "F3", any: ["Ctrl", "Shift", "Alt"], send: "Tree + Pane + Inspector" },
   { combo: "F7", any: ["Ctrl", "Shift", "Alt"], send: "Single Pane" },
   { combo: "F2", any: ["Ctrl", "Shift", "Alt"], when: "multi", pane: true, send: "Bulk Rename…" },
@@ -149,6 +153,11 @@ export const KEYMAP: KeyBinding[] = [
   // unlessHandled: the file pane and the dialogs handle Enter themselves.
   { combo: "Enter", when: "selection", unlessHandled: true, pane: true, send: "Open", cheat: { label: "Open selected", group: "File" } },
 ];
+
+/** The bindings this platform has: a key whose command the menus don't
+ *  have here (data.ts strips Batch Permissions on Windows, for one) is
+ *  left unbound, not bound to something no menu shows. */
+export const KEYMAP: KeyBinding[] = BINDINGS.filter(b => !(b.send && PLATFORM_STRIPPED.has(b.send)));
 
 /** Keys App handles in code rather than through KEYMAP, for the cheatsheet. */
 const CODE_CHEATS: CheatEntry[] = [

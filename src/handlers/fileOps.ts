@@ -358,7 +358,11 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
     }
     case "Open in Terminal": {
       // Inside an archive: the folder that holds it.
-      await spawnTerminal(realFolderOf(cwd));
+      try {
+        await spawnTerminal(realFolderOf(cwd));
+      } catch (err) {
+        void showError({ title: "open in terminal failed", err });
+      }
       return true;
     }
     case "Open in VS Code": {

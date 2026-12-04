@@ -142,7 +142,8 @@ export const targetHandler: Handler = (label, ctx) => {
           void newWindow([target]); return true;
         case "Open in Terminal":
           cmdState.contextTarget = null;
-          void spawnTerminal(realFolderOf(target)); return true;
+          void spawnTerminal(realFolderOf(target)).catch(err => showError({ title: "open in terminal failed", err }));
+          return true;
         case "Open in VS Code":
           cmdState.contextTarget = null;
           void (async () => {

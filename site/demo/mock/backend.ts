@@ -305,6 +305,8 @@ export function createBackend(hooks: BackendHooks) {
     // The demo has no links: every path is its own.
     real_path: a => str(a.path),
     drives: () => DRIVES,
+    // No drive letters, so no network drive to name by its share.
+    mapped_shares: () => [],
     list_wsl_distros: () => [],
     path_fs_type: a => driveOf(str(a.path)).fs,
     path_space: a => {
@@ -731,6 +733,9 @@ export function createBackend(hooks: BackendHooks) {
     spawn_vscode: notInDemo("Opening VS Code"),
     new_window: notInDemo("Opening a second window"),
     quit_app: notInDemo("Quitting"),
+    // The demo is a page in a browser tab; the browser's own F11 works.
+    set_fullscreen: notInDemo("Full screen"),
+    is_fullscreen: () => false,
     // Saves the tabs as the app does (src/session.ts), into the demo's
     // in-memory storage (install.ts), so no visit reopens another's tabs.
     session_owner: () => true,

@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { dialogs } from "../dialogs/DialogHost";
 import { showError } from "../errorDialog";
+import { errText } from "../errors";
 import { basename, joinPath, parentPath } from "../paths";
 import { IS_WINDOWS } from "../platform";
 import { failureDetails, leftDetails, runTransfer, type TransferItem, type TransferResult } from "../transfer";
@@ -352,12 +353,14 @@ export const archiveHandler: Handler = async (label, ctx) => {
       }
       const made: string[] = [];
       const leftOut: ArchiveSkip[] = [];
+      let firstError: unknown;
       for (const p of paths) {
         try {
           leftOut.push(...(await archiveCreate([p], p + ".zip", "zip")).skipped);
           made.push(p);
         } catch (e) {
           console.log(`[archive] compress failed for ${p}:`, e);
+          firstError ??= e;
         }
       }
       if (made.length > 0) {
@@ -367,10 +370,12 @@ export const archiveHandler: Handler = async (label, ctx) => {
         pushUndo(madeUndo(`compress ${count(made.length, "item")} each to .zip`, made.map(p => p + ".zip"), remake, { verb: "created" }));
       }
       ctx.refresh();
-      dialogs.showToast({
-        message: `compressed ${made.length} of ${count(paths.length, "file")}`,
-        variant: "success",
-      });
+      dialogs.showToast(made.length === paths.length
+        ? { message: `compressed ${count(made.length, "item")}, each to its own .zip`, variant: "success" }
+        : {
+          message: `compressed ${made.length} of ${count(paths.length, "item")}: ${errText(firstError)}`,
+          variant: made.length > 0 ? "warning" : "error",
+        });
       showLeftOut(leftOut, "left out of the archives");
       return true;
     }

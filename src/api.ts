@@ -39,17 +39,61 @@ export async function winTheme(): Promise<"dark" | "light" | null> {
   try { return await getCurrentWindow().theme(); } catch { return null; }
 }
 
-/** Calls `cb` with whether the window is maximized now and after each
- *  resize. Returns the cleanup. */
-export function onWinMaximized(cb: (maximized: boolean) => void): () => void {
+/** How the window fills the screen. */
+export interface WinShape {
+  maximized: boolean;
+  fullscreen: boolean;
+}
+
+/** `onWinShape`'s checks, to run again when the app itself changes the
+ *  window's shape. */
+const shapeChecks = new Set<() => void>();
+
+/** Calls `cb` with whether the window is maximized or full screen now and
+ *  after each resize. Returns the cleanup. */
+export function onWinShape(cb: (shape: WinShape) => void): () => void {
   if (!TAURI_AVAILABLE) return () => {};
   const w = getCurrentWindow();
-  const check = () => { w.isMaximized().then(cb, () => {}); };
+  const check = () => {
+    Promise.all([w.isMaximized(), isFullscreen()]).then(
+      ([maximized, fullscreen]) => cb({ maximized, fullscreen }),
+      () => {},
+    );
+  };
   check();
+  shapeChecks.add(check);
   let off: (() => void) | null = null;
   let gone = false;
   w.onResized(check).then(u => { if (gone) u(); else off = u; }, () => {});
-  return () => { gone = true; off?.(); };
+  return () => { gone = true; shapeChecks.delete(check); off?.(); };
+}
+
+/** Whether this window is full screen, from the backend: on Linux the
+ *  window manager's answer, where the window API's own `isFullscreen` is
+ *  only what the app last asked for (src-tauri/src/fullscreen.rs). */
+async function isFullscreen(): Promise<boolean> {
+  try { return (await rawInvoke<unknown>("is_fullscreen")) === true; } catch { return false; }
+}
+
+/** How long a window manager may take to make a window full screen. */
+const SHAPE_SETTLE_MS = 400;
+
+/** Full screen on or off for this window (src-tauri/src/fullscreen.rs):
+ *  the real thing, over the desktop's panels. A window manager may refuse,
+ *  or take a moment, so what the UI shows comes from the window itself
+ *  (`onWinShape`), asked now and once it has settled. */
+export async function winSetFullscreen(on: boolean): Promise<void> {
+  if (!TAURI_AVAILABLE) return;
+  try { await rawInvoke("set_fullscreen", { on }); } catch { /* the window stays as it is */ }
+  const recheck = () => { for (const check of shapeChecks) check(); };
+  recheck();
+  setTimeout(recheck, SHAPE_SETTLE_MS);
+}
+
+/** View → Full Screen and F11: the other of what the window is now. */
+export async function winToggleFullscreen(): Promise<void> {
+  if (!TAURI_AVAILABLE) return;
+  await winSetFullscreen(!(await isFullscreen()));
 }
 
 export interface FileEntry {
@@ -805,8 +849,10 @@ export function tabToNewWindow(record: TabTransfer): Promise<void> {
   return mustInvoke<void>("tab_to_new_window", { record });
 }
 
+/** Open the desktop's terminal at `path`. Throws when none could be
+ *  started, so the menu item can say why. */
 export function spawnTerminal(path: string): Promise<void> {
-  return safe(() => invoke<void>("spawn_terminal", { path }), undefined);
+  return mustInvoke<void>("spawn_terminal", { path });
 }
 
 /** Throws on failure so callers can surface the error (e.g. alert on missing VS Code). */
@@ -1139,9 +1185,22 @@ export function logDir(): Promise<string | null> {
 }
 
 /** A new window in this process (src-tauri/src/app_windows.rs): one tab at
- *  home, or `paths` opened as another app's "Show in folder" would. */
-export function newWindow(paths?: string[]): Promise<void> {
-  return safe(() => invoke<void>("new_window", { paths: paths ?? null }), undefined);
+ *  home, or `paths` opened as another app's "Show in folder" would.
+ *  `terminal`: it opens with its terminal drawer shown. */
+export function newWindow(paths?: string[], opts: { terminal?: boolean } = {}): Promise<void> {
+  return safe(() => invoke<void>("new_window", { paths: paths ?? null, terminal: !!opts.terminal }), undefined);
+}
+
+/** Windows: each connected mapped network drive's letter (`Z:`) with the
+ *  share it stands for (`\\server\share`), for `uncPath` (paths.ts). A
+ *  local lookup; empty on other platforms and when it can't be asked. */
+export function mappedShares(): Promise<Array<[string, string]>> {
+  return safe(async () => {
+    const shares = await invoke<unknown>("mapped_shares");
+    if (!Array.isArray(shares)) return [];
+    return shares.filter((s): s is [string, string] =>
+      Array.isArray(s) && s.length === 2 && typeof s[0] === "string" && typeof s[1] === "string");
+  }, []);
 }
 
 /** Quit: every window closes, and all of them come back at the next start. */
@@ -1225,7 +1284,9 @@ export interface LaunchRequest {
  *  window before there's a session file, the tabs in the v1 key. */
 export type WindowStartKind =
   | { kind: "plain" }
-  | { kind: "launch"; launch: LaunchRequest }
+  /** `terminal`: the window opens with its terminal drawer shown
+   *  (Terminal → Open in New Window). */
+  | { kind: "launch"; launch: LaunchRequest; terminal?: boolean }
   | { kind: "restore"; session: unknown }
   | { kind: "legacy" }
   /** A tab moved out of another window: its record (tabTransfer.ts), to

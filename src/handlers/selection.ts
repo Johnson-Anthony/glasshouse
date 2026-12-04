@@ -83,7 +83,7 @@ export const selectionHandler: Handler = async (label, ctx) => {
       });
       return true;
     }
-    case "Select by Extension →": {
+    case "Select by Extension…": {
       // Gather the set of extensions actually present in the current view so
       // we can surface them as hint text — avoids the user typing a
       // non-existent extension and wondering why nothing happened.
@@ -108,7 +108,7 @@ export const selectionHandler: Handler = async (label, ctx) => {
       });
       return true;
     }
-    case "Select by Tag →": {
+    case "Select by Tag…": {
       // Only offer tags that something in this folder carries, as
       // Select by Extension does for extensions.
       const tags = getTags();
@@ -138,17 +138,19 @@ export const selectionHandler: Handler = async (label, ctx) => {
     }
     case "Select Modified (Git)": {
       const modified = new Set(["M", "A", "D", "R", "U"]);
-      setSelected(pick(e => !!e.git && modified.has(e.git)));
+      const next = pick(e => !!e.git && modified.has(e.git));
+      setSelected(next);
+      dialogs.showToast(next.length > 0
+        ? { message: `selected ${count(next.length, "changed item")}`, variant: "success" }
+        : { message: "nothing here has changes in git", variant: "info" });
       return true;
     }
     case "Select Untracked": {
-      setSelected(pick(e => e.git === "?"));
-      return true;
-    }
-    case "Expand Selection to Folder": {
-      const hasFolder = selected.some(i => entries[i]?.kind === "folder");
-      if (!hasFolder) return true;
-      setSelected(ctx.visibleRows());
+      const next = pick(e => e.git === "?");
+      setSelected(next);
+      dialogs.showToast(next.length > 0
+        ? { message: `selected ${count(next.length, "untracked item")}`, variant: "success" }
+        : { message: "nothing here is untracked in git", variant: "info" });
       return true;
     }
     case "Extend to Line End (Visual)": {

@@ -64,11 +64,16 @@ export const navHandler: Handler = async (label, ctx) => {
     }
 
     case "New Window":
-    case "Open in New Window":
       void newWindow();
       return true;
 
-    case "New Private Session":
+    // Terminal → Open in New Window: a window on this tab's folder with the
+    // terminal shown. (The sidebar's Open in New Window is target.ts's.)
+    case "Terminal in New Window":
+      void newWindow(ctx.cwd ? [ctx.cwd] : [], { terminal: true });
+      return true;
+
+    case "New Private Tab":
       ctx.newTab?.(ctx.cwd, { private: true });
       return true;
 
@@ -107,14 +112,6 @@ export const navHandler: Handler = async (label, ctx) => {
     case "Bookmark This Folder":
       if (ctx.cwd) ctx.pinPath(ctx.cwd);
       return true;
-
-    case "Zoom Pane": {
-      const target =
-        document.querySelector(".file-pane.active") ??
-        document.documentElement;
-      target.classList.toggle("zoomed");
-      return true;
-    }
 
     case "Root  /":
       ctx.activeHandle?.actions.goTo("/");

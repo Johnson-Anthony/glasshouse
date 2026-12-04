@@ -47,6 +47,7 @@ These add to CLAUDE.md's rules for task branches. The lead is the session that s
 **This machine** (15 GB RAM, no swap; see `~/.claude/environment.md`)
 - Run every heavy command through `heavy-job`, in the background: `heavy-job cargo clippy …`, `heavy-job -m 3G pnpm test`, `heavy-job -m 3G pnpm site:capture check`, `heavy-job pnpm tauri build --debug --no-bundle`, `heavy-job -m 2G pnpm e2e`, and any Xvfb, browser or GUI run. It caps memory and lets two run at once across all agents; yours may wait in line, so don't use a short timeout.
 - cargo with `-j 4`, except `cargo test`: the crate's test build passed 4 GB on 2026-12-04 and `heavy-job` stopped it (exit 143, "Terminated"), so run it as `heavy-job -m 5G cargo test -j 2`. Check `df -h /` before your first cargo build, and tell the lead if under 12 GB is free.
+- Task agents run on Opus at high effort (`model: "opus"`, `effort: "high"` in the Agent call); only the lead is on Fable. The owner asked for this on 2026-12-04. The four agents running then (tasks 54, 16, 55, 37) committed, wrote their state into their plans and were replaced by Opus agents in the same worktrees.
 - A frontend-only task doesn't build Rust in its worktree. Say so in your report; the lead runs the Rust checks and e2e at the merge.
 
 **Checks before handoff** (all must pass; give numbers)

@@ -136,14 +136,15 @@ function isTheater(body, sf) {
 
 // ─── senders: src/data.ts ───────────────────────────────────────────────
 
-// Run data.ts in a sandbox with IS_WINDOWS on, so the Windows-only items it
-// strips on other platforms are audited too.
-function loadData() {
+// Run data.ts in a sandbox as Windows or as any other platform. It strips
+// each one's items from the other's menus (WSL and UNC off Windows, chown
+// and shell scripts on it), so the audit reads both and checks every item.
+function loadData(windows) {
   const { outputText } = ts.transpileModule(fs.readFileSync(DATA, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   });
   const mod = { exports: {} };
-  const stubs = { "./platform": { IS_WINDOWS: true } };
+  const stubs = { "./platform": { IS_WINDOWS: windows } };
   const ctx = { module: mod, exports: mod.exports, require: (id) => stubs[id] ?? {}, console };
   vm.createContext(ctx);
   new vm.Script(outputText, { filename: rel(DATA) }).runInContext(ctx);
@@ -316,8 +317,16 @@ const looksLikePath = (l) => l.startsWith("/") || l.startsWith("~") || /^[A-Za-z
 // ─── checks ─────────────────────────────────────────────────────────────
 
 function audit() {
-  const data = loadData();
-  const { sent: menuSent, submenus } = dataSenders(data);
+  // Both platforms' menus, each item once.
+  const perPlatform = [true, false].map((windows) => dataSenders(loadData(windows)));
+  const seenMenu = new Set();
+  const menuSent = perPlatform.flatMap((p) => p.sent).filter((s) => {
+    const key = `${s.where}\n${s.label}`;
+    if (seenMenu.has(key)) return false;
+    seenMenu.add(key);
+    return true;
+  });
+  const submenus = new Set(perPlatform.flatMap((p) => [...p.submenus]));
   const sent = [...menuSent, ...codeSenders()];
   const { receivers, pathFallback } = handlerReceivers();
   const handled = new Set(receivers.map((r) => r.label));

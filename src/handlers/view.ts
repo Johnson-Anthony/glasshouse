@@ -9,6 +9,31 @@ function setZoom(ctx: HandlerCtx, zoom: (z: number) => number): void {
 
 export const DISPLAY_MODE_KEY = "glasshouse.displayMode";
 export const DISPLAY_MODE_DEFAULT = "Details (rows)";
+/** The View → Display Mode items (the cases below). */
+export const DISPLAY_MODES: readonly string[] = [
+  "Details (rows)", "Compact List", "Icons", "Tiles", "Grid", "Miller Columns (ranger)",
+];
+/** What a mode saved under an old name opens as. "Grid (thumbs)" never had
+ *  thumbnails and is Grid; "Tree Flat" was only denser rows, which is what
+ *  Compact List is. */
+const OLD_DISPLAY_MODES: Readonly<Record<string, string>> = {
+  "Grid (thumbs)": "Grid",
+  "Tree Flat": "Compact List",
+};
+
+/** The display mode a saved value names: a current mode as itself, an old
+ *  name as what it became, anything else as the default. */
+export function displayModeOf(saved: string | null): string {
+  if (saved === null) return DISPLAY_MODE_DEFAULT;
+  const mode = OLD_DISPLAY_MODES[saved] ?? saved;
+  return DISPLAY_MODES.includes(mode) ? mode : DISPLAY_MODE_DEFAULT;
+}
+
+/** The saved display mode (every window shares it). */
+export function savedDisplayMode(): string {
+  return displayModeOf(localStorage.getItem(DISPLAY_MODE_KEY));
+}
+
 export const LAYOUT_KEY = "glasshouse.layout";
 export const LAYOUT_DEFAULT = "Tree + Pane + Inspector";
 
@@ -107,11 +132,10 @@ export const viewHandler: Handler = (label, ctx) => {
 
     case "Compact List":
     case "Details (rows)":
-    case "Grid (thumbs)":
+    case "Grid":
     case "Icons":
     case "Tiles":
     case "Miller Columns (ranger)":
-    case "Tree Flat":
       setDisplayMode(label);
       return true;
 

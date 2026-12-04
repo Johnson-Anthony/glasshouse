@@ -68,7 +68,7 @@ A path inside an archive is the archive file's own path with the entry's path jo
 ## Tests
 - cargo (`archive_view_tests.rs`): archives written by the tests, raw bytes where the zip writer won't (climbing names, duplicates, lying sizes, CP437 and invalid UTF-8 names, the encrypted flag, links); listing, implied folders, cache reuse, 100,000 entries timed; single-entry reads and the cap; extraction with each question; `copy_path` from an archive; `path_kind`.
 - vitest: `archivePlace.test.ts` (paths, classification covers every label), state, openEntry decisions, the Inspector.
-- e2e flow 9 (Linux): Enter on a zip, into a folder, preview a file, extract a selection onto a taken name, undo.
+- e2e flow 10 (Linux): Enter on a zip, into a folder, preview a file, extract a selection onto a taken name, undo.
 - Hand checks: L21, W21.
 
 ## Status
@@ -115,7 +115,7 @@ Handed off unfinished on 2026-12-04 (the owner moved task agents to another mode
 7. **Drag out** (`App.tsx` `onDragOut` ~1223): `archiveReadEntry` each entry, then `startDragOut(cachePaths, true)`; over the cap, say so.
 8. **Copy's feedback** says once that paths inside an archive paste only in glasshouse. Find in Files is refused by the gate; Find File by Name already works through the backend. Reveal in File Manager on an inner path reveals the archive file. A pane banner: read-only, inside which archive, plus the left-out, duplicate and password notes from `TabState.archive`.
 9. **Site demo:** `site/demo/mock/backend.ts` has no handlers for the six new commands and the demo's file system holds `photos-2026-10.zip` (`mock/content.ts:207`), so the demo breaks on it until they're added. Then `pnpm site:build` and commit `docs/demo`.
-10. **Tests and docs:** vitest (archivePlace, state, open decisions, Inspector, classification); e2e flow 9 in `e2e/smoke.test.mjs` (Enter on a zip, list, into a subfolder, copy a file to the other pane, a refused write command with its sentence); hand checks L21 (`docs/testing/linux.md`) and W21 (`windows.md`); `docs/ARCHITECTURE.md`; decision files `docs/decisions/2026-12-04-archive-open-<topic>.md` (none written yet).
+10. **Tests and docs:** vitest (archivePlace, state, open decisions, Inspector, classification); e2e flow 10 in `e2e/smoke.test.mjs` (Enter on a zip, list, into a subfolder, copy a file to the other pane, a refused write command with its sentence); hand checks L21 (`docs/testing/linux.md`) and W21 (`windows.md`); `docs/ARCHITECTURE.md`; decision files `docs/decisions/2026-12-04-archive-open-<topic>.md` (none written yet).
 11. Merge `main`, run every check in the worker rules (`cargo test` as `heavy-job -m 5G cargo test -j 2`), move this plan to `completed/`, report.
 
 ### The lead's ten points

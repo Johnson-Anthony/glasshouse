@@ -1,8 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { pathOps } from "./paths";
+import { pathOps, uncPath, type MappedShare } from "./paths";
 
 const win = pathOps(true);
 const posix = pathOps(false);
+
+describe("uncPath", () => {
+  // As commands/drive_letters.rs's mapped_shares gives them.
+  const shares: MappedShare[] = [["Z:", "\\\\nas\\media"], ["Y:", "\\\\files.example.com\\home$\\"]];
+
+  it("names a path on a mapped drive by its server and share", () => {
+    expect(uncPath("Z:\\music\\a.flac", shares)).toBe("\\\\nas\\media\\music\\a.flac");
+    expect(uncPath("y:\\notes.txt", shares)).toBe("\\\\files.example.com\\home$\\notes.txt");
+  });
+
+  it("gives the share itself for the drive's root", () => {
+    expect(uncPath("Z:\\", shares)).toBe("\\\\nas\\media");
+    expect(uncPath("Z:", shares)).toBe("\\\\nas\\media");
+  });
+
+  it("takes either slash, and doubled ones", () => {
+    expect(uncPath("Z:/music//live/b.flac", shares)).toBe("\\\\nas\\media\\music\\live\\b.flac");
+  });
+
+  it("is null for a local drive: there's no share to name", () => {
+    expect(uncPath("C:\\Users\\me\\a.txt", shares)).toBeNull();
+    expect(uncPath("C:\\", [])).toBeNull();
+  });
+
+  it("is null for what isn't a drive path", () => {
+    for (const p of ["\\\\server\\share\\x", "\\\\wsl$\\Ubuntu\\home", "/home/me", "relative\\path", "", "Z"]) {
+      expect(uncPath(p, shares), p).toBeNull();
+    }
+  });
+
+  it("ignores a share that isn't a \\\\server\\share path", () => {
+    expect(uncPath("X:\\a", [["X:", "not a share"]])).toBeNull();
+    expect(uncPath("X:\\a", [["X:", ""]])).toBeNull();
+  });
+});
 
 describe("joinPath", () => {
   it("joins posix dirs", () => {

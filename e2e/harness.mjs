@@ -9,6 +9,10 @@
 //                      Linux, $EDGEWEBDRIVER\msedgedriver.exe on Windows)
 //   E2E_ARTIFACTS      where artifacts go (default: e2e/artifacts)
 //   E2E_SESSION_DEADLINE_MS  how long the app may take to start (120 s)
+//   E2E_WM             Linux: a window manager to start on the Xvfb display
+//                      first (`marco`, say), for the steps only a window
+//                      manager can answer, such as full screen. Without one
+//                      those steps are noted and skipped.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -405,6 +409,43 @@ export async function startDriver({ env, wrap = [], logFile }) {
     throw new Error(failure);
   }
   return { base, bin, native, stop };
+}
+
+/** Linux, with E2E_WM set: that window manager, started on the run's
+ *  display in the app's scratch environment (no settings service: GSettings
+ *  stays in memory), once it has said it's there (`_NET_SUPPORTING_WM_CHECK`
+ *  on the root window, read with xprop). Null without E2E_WM. Its output
+ *  goes to `logFile`. */
+export async function startWindowManager(env, logFile) {
+  const wm = process.env.E2E_WM;
+  if (IS_WINDOWS || !wm) return null;
+  const log = openSync(logFile, "w");
+  const proc = spawn(wm, [], { env: { ...env, GSETTINGS_BACKEND: "memory" }, stdio: ["ignore", log, log] });
+  closeSync(log);
+  let exited = null;
+  proc.on("exit", (code, signal) => { exited = signal ?? code; });
+  proc.on("error", e => { exited = e.message; });
+  const onExit = () => proc.kill("SIGKILL");
+  process.on("exit", onExit);
+  const stop = async () => {
+    proc.kill("SIGTERM");
+    for (let i = 0; i < 30 && exited === null; i++) await sleep(100);
+    if (exited === null) proc.kill("SIGKILL");
+    process.off("exit", onExit);
+  };
+  const end = Date.now() + 15_000;
+  for (;;) {
+    await sleep(200);
+    if (exited !== null) throw new Error(`${wm} exited (${exited}); see ${logFile}`);
+    try {
+      const said = execFileSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { env, encoding: "utf8", timeout: 5_000 });
+      if (/window id/.test(said)) return { name: wm, stop };
+    } catch { /* xprop failed: try again */ }
+    if (Date.now() > end) {
+      await stop();
+      throw new Error(`${wm} didn't take the display in 15 s; see ${logFile}`);
+    }
+  }
 }
 
 /** A screenshot of the whole screen, taken while the app is open: on Xvfb

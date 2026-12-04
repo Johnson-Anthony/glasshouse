@@ -1,28 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canExtractArchive, EXTRACT_EXTS, extractSummary, leftOutDetails } from "./archive";
-import { winToUnc } from "./tools";
-
-describe("winToUnc", () => {
-  it("maps a drive path to its administrative share", () => {
-    expect(winToUnc("C:\\Users\\me\\a.txt")).toBe("\\\\localhost\\C$\\Users\\me\\a.txt");
-    expect(winToUnc("d:\\data")).toBe("\\\\localhost\\D$\\data");
-  });
-
-  it("turns forward slashes into backslashes", () => {
-    expect(winToUnc("C:/Users/me")).toBe("\\\\localhost\\C$\\Users\\me");
-  });
-
-  it("maps a drive root to the share root", () => {
-    expect(winToUnc("C:\\")).toBe("\\\\localhost\\C$\\");
-  });
-
-  it("returns UNC, WSL and posix paths unchanged", () => {
-    for (const p of ["\\\\server\\share\\x", "\\\\wsl$\\Ubuntu\\home", "/home/me", "relative\\path"]) {
-      expect(winToUnc(p)).toBe(p);
-    }
-  });
-});
 
 describe("canExtractArchive", () => {
   it("accepts every supported extension, in any case", () => {
