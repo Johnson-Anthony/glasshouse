@@ -21,7 +21,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 36 | os-clipboard | both | M–L | merged 11-23 (`claude/os-clipboard`; plan in `docs/plans/completed/os-clipboard.md`) |
 | 37 | linux-launch-env | Rust + CI | M | queued (coordinate with task 30's activation token) |
 | 38 | a11y | frontend | M–L | merged 11-23 (`claude/a11y`; plan in `docs/plans/completed/a11y.md`; the rest is task 53) |
-| 39 | locale-and-names | frontend (+ a little Rust) | S–M | running (11-23, release push) |
+| 39 | locale-and-names | frontend (+ a little Rust) | S–M | merged 12-04 (`claude/locale-and-names`; plan in `docs/plans/completed/locale-and-names.md`) |
 | 40 | first-run-defaults | frontend | S–M | merged 11-20 (`claude/nice-ishizaka-1d4fec`; plan in `docs/plans/completed/first-run-defaults.md`) |
 | 47 | themes-and-cosmetics | frontend | L | merged 11-20 (`claude/elegant-euler-fb95a5`; plan in `docs/plans/completed/themes-and-cosmetics.md`) |
 | 48 | updater | both + CI | M | merged 11-20 (`claude/eloquent-chebyshev-4e12bf`; plan in `docs/plans/completed/updater.md`; releases wait for the two signing secrets) |
@@ -171,6 +171,7 @@ Copy in glasshouse then Paste in Explorer, Nautilus, Dolphin, a mail or chat app
 - **Shred:** "random bytes" (`misc.ts:329`) is wrong, since `fs_ops.rs:907` writes fixed patterns, and overwriting doesn't reach old data on SSDs, btrfs, ZFS or NTFS with shadow copies. Fix the wording, or hide Shred on copy-on-write filesystems. This also belongs to task 16's honesty list; do it here.
 - **D5** (a string table) is out of scope.
 - **Decided by the lead on 2026-11-23:** dates, numbers and the sort follow the system's regional format (`LC_TIME`, `LC_NUMERIC`, `LC_COLLATE` on Linux; `GetUserDefaultLocaleName` on Windows), not the UI language, through a small backend command, because an English UI with a non-US region is common and today's ISO dates are at least unambiguous. A setting keeps ISO dates for those who want them; with no usable locale (`C`, `POSIX`) dates stay ISO.
+- **Decided by the lead on 2026-12-04:** a size's multiple matches its unit name: 1000 everywhere except Windows, which keeps 1024 as Explorer does. KiB was not an option, since Intl has no such unit to localize.
 
 ## 40. first-run-defaults (frontend, S–M; after 47)
 The theme, font and window-control items moved to task 47.
@@ -345,3 +346,8 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - *(from devices, for 26)* e2e flow 6 ("a folder reached through a link") failed once in three runs, waiting for a folder to open after Enter. `commands::launch::tests::run_capped_kills_the_whole_tree_at_the_timeout` failed once in three `cargo test` runs on the locale-and-names branch ("background child outlived the timeout"), with other builds running. Make both hold under load.
 - *(from devices, for 53)* The eject button and the row menu from the keyboard (in section 53).
 - *(from devices, after the release)* Unmount for network, FUSE and GVfs mounts; unlocking an encrypted volume; Eject on Windows for Thunderbolt and other hot-plug enclosures that report a fixed disk; device rows as drop targets.
+- *(from locale-and-names)* Not run: Windows (the `GetUserDefaultLocaleName` half is type-checked only; hand checks W18), a real keyboard or layout (`getModifierState("AltGraph")` is taken from the spec), another locale by hand, and nothing was looked at by eye in a real window (the mark, a long right-to-left name's ellipsis, the column widths): hand checks L18.
+- *(from locale-and-names)* Layouts left without a key for one shortcut, because the key types another binding's character: Ctrl+] on German, Spanish and Italian and Ctrl+[ on Portuguese (the key types +, Zoom In); Ctrl+6 on AZERTY (it types -, Zoom Out); Ctrl+` on Italian and Portuguese (it types \, Split). The menu items work. On Windows the size label is Intl's "kB" where Explorer writes "KB".
+- *(from locale-and-names, for 26)* The toast test in `a11y.dom.test.tsx` failed once (a toast with a 5 ms timeout was gone before the check). No e2e flow asserts the date format under a set `LC_TIME`; the demo has no file with a direction control and no `system_locale`, so no capture covers the mark or a non-ISO date column.
+- *(from locale-and-names, for 52)* `shownName` is not at every message site, and the status bar's path and the window title are not isolated (the dialog host's net covers dialogs and toasts). Two hand-typed size labels don't go through the formatter: the hex preview's "first 4 KB" and the sample rows in Preferences → Appearance.
+- *(from locale-and-names, after the release)* Windows custom date patterns and the 12/24-hour override are not read (the ISO setting is the way out). Shred does not detect SSDs, and does not mention or refuse hard-linked files.
