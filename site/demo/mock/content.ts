@@ -243,6 +243,22 @@ export const SEED: Seed = {
     },
   },
   boot: { efi: { EFI: { BOOT: { "BOOTX64.EFI": { size: 950_272 } } } } },
+  // What the demo's zips hold, by the zip's name (backend.ts's archive
+  // commands read here; a zip made in the demo holds nothing).
+  ".archives": {
+    "photos-2026-10.zip": {
+      "2026-10-03 hike": {
+        "dunes.jpg": img("dunes.jpg", 27769),
+        "forest-mist.jpg": img("forest-mist.jpg", 285531),
+        "matterhorn.jpg": img("matterhorn.jpg", 154166),
+      },
+      "2026-10-19 coast": {
+        "crete-coast.jpg": img("crete-coast.jpg", 188508),
+        "quebec-night.jpg": img("quebec-night.jpg", 269250),
+      },
+      "readme.txt": "Photos from October 2026.\nThe hike was on the 3rd, the coast on the 19th.\n",
+    },
+  },
   tmp: {},
   usr: { bin: { bash: { size: 1_446_024 }, git: { size: 3_571_240 } } },
 };

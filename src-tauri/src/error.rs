@@ -108,6 +108,14 @@ impl AppError {
         let path = path.as_ref();
         let kind = kind_of(e);
         let what = action.phrase(&quoted_name(path));
+        // A write to a path through an archive: the OS only says a part of
+        // the path isn't a folder, or isn't there.
+        let in_archive = (matches!(kind, Kind::NotFound | Kind::NotAFolder) && !matches!(action, Action::Open | Action::Start))
+            .then(|| crate::commands::archive_view::read_only_reason(path))
+            .flatten();
+        if let Some(why) = in_archive {
+            return AppError::new(Kind::ReadOnly, Some(path), format!("Couldn't {what} because {why}."), format!("{}: {}", path.display(), e));
+        }
         let message = match kind {
             Kind::Exists => taken(path),
             Kind::NotFound => format!("Couldn't {what} because {}.", action.not_found()),

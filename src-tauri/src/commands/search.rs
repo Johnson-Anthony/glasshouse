@@ -211,6 +211,10 @@ fn search_names(root: &str, pattern: &str, max_results: u32, op: &Op) -> Result<
         return Ok(Vec::new());
     }
     let cap = clamp_limit(max_results as usize, 500, FIND_HARD_CAP);
+    // Inside an archive the names come from its index.
+    if let Some(found) = super::archive_view::search_names(root, pattern, cap, op) {
+        return found;
+    }
     let needle = pattern.to_ascii_lowercase();
 
     let results: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));

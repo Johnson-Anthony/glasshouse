@@ -168,7 +168,10 @@ fn checked(paths: &[String]) -> Result<Vec<PathBuf>, AppError> {
             if !path.is_absolute() {
                 return Err(AppError::other(Action::Copy, &path, "it isn't a full path"));
             }
-            std::fs::symlink_metadata(&path).map_err(|e| AppError::io(Action::Copy, &path, &e))?;
+            // An entry inside an archive is there by the archive's index.
+            if super::archive_view::entry_is_dir(&path).is_none() {
+                std::fs::symlink_metadata(&path).map_err(|e| AppError::io(Action::Copy, &path, &e))?;
+            }
             Ok(path)
         })
         .collect()
@@ -183,8 +186,11 @@ fn sort_out(paths: &[PathBuf]) -> (Vec<ClipboardItem>, usize, usize) {
     for p in paths {
         match p.to_str() {
             None => unnamed += 1,
-            Some(_) if std::fs::symlink_metadata(p).is_err() => gone += 1,
-            Some(s) => items.push(ClipboardItem { path: s.to_string(), folder: p.is_dir() }),
+            Some(s) => match super::archive_view::entry_is_dir(p) {
+                Some(folder) => items.push(ClipboardItem { path: s.to_string(), folder }),
+                None if std::fs::symlink_metadata(p).is_err() => gone += 1,
+                None => items.push(ClipboardItem { path: s.to_string(), folder: p.is_dir() }),
+            },
         }
     }
     (items, gone, unnamed)
@@ -195,6 +201,10 @@ fn sort_out(paths: &[PathBuf]) -> (Vec<ClipboardItem>, usize, usize) {
 #[tauri::command(async)]
 pub fn clipboard_write_files(app: AppHandle, paths: Vec<String>, cut: bool) -> Result<(), AppError> {
     let files = checked(&paths)?;
+    if cut {
+        // A cut is a move, and nothing moves out of an archive.
+        files.iter().try_for_each(|p| super::archive_view::refuse_write(Action::Move, p))?;
+    }
     let id = lock(&app.state::<Clipboard>().0).next();
     let held = if cut { paths } else { Vec::new() };
     platform::write_files(&app, id, &files, cut, held).map_err(|e| failed("Couldn't put the files on the clipboard.", e))

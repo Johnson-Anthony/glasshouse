@@ -233,6 +233,10 @@ export interface TransferDeps {
   /** `path` with its links resolved, to tell that two paths are one place
    *  (`Places`). Without it, paths are compared as they are written. */
   real?: (path: string) => Promise<string>;
+  /** Asked first, before the destination is listed: the operation to run
+   *  (a move out of an archive, which is read-only, is a copy), or null to
+   *  do nothing, having said why. Without it, `op` runs as asked. */
+  check?: (items: readonly TransferItem[], dstDir: string, op: TransferOp) => Promise<TransferOp | null>;
   windows: boolean;
 }
 
@@ -263,6 +267,9 @@ export interface TransferResult {
   /** Set when the user cancelled a copy or move partway: how many items
    *  didn't happen, the cancelled one included. Steps before it stand. */
   cancelled?: number;
+  /** Set when what ran isn't what was asked: a move out of an archive is a
+   *  copy (`TransferDeps.check`). Undo and the closing message follow it. */
+  op?: TransferOp;
 }
 
 /** List the destination, ask about conflicts, and plan. Null = cancelled.
@@ -323,6 +330,11 @@ export async function runTransfer(
   deps: TransferDeps,
 ): Promise<TransferResult | null> {
   const res: TransferResult = { done: [], replaced: [], skipped: [], left: [], followed: 0, failed: [] };
+  if (deps.check) {
+    const ran = await deps.check(items, dstDir, op);
+    if (!ran) return null;
+    if (ran !== op) res.op = op = ran;
+  }
   let steps: TransferStep[] | null;
   try {
     steps = await planTransfer(items, dstDir, op, deps);

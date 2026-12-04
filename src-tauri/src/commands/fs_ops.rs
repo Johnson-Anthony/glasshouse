@@ -42,7 +42,7 @@ pub(super) fn no_clobber_err(path: &str, e: std::io::Error) -> String {
 /// on something inside a folder being copied names that entry (`Within`).
 /// Only the top entry can be taken: a folder's contents go into a folder
 /// this copy just made.
-fn transfer_err(action: Action, from: &str, to: &str, e: &std::io::Error) -> AppError {
+pub(super) fn transfer_err(action: Action, from: &str, to: &str, e: &std::io::Error) -> AppError {
     let detail = format!("{from} -> {to}: {e}");
     if e.kind() == std::io::ErrorKind::AlreadyExists {
         return AppError { detail, ..AppError::io(action, to, e) };
@@ -207,6 +207,12 @@ pub fn copy_entry(
 /// behind: the file being copied is removed, and so is a folder copy's whole
 /// new folder. Errors from inside a folder name the entry that failed.
 pub(crate) fn copy_path(from: &str, to: &str, op: &Op, policy: Policy) -> Result<Report, AppError> {
+    // Nothing is written into an archive; a source inside one is extracted,
+    // with the same questions and report (archive_view.rs).
+    super::archive_view::refuse_write(Action::Copy, Path::new(to))?;
+    if let Some(at) = super::archive_view::locate_inside(Path::new(from)) {
+        return super::archive_view::extract_path(from, &at, to, op, policy);
+    }
     let mut items = Items::new(op, Action::Copy, Path::new(to), policy);
     let done = copy_as(Action::Copy, from, to, &mut items)?;
     Ok(items.report(done))
@@ -245,7 +251,7 @@ fn copy_as(action: Action, from: &str, to: &str, items: &mut Items) -> Result<bo
 
 /// What became of one entry of a copy.
 #[derive(Debug, PartialEq, Eq)]
-enum Made {
+pub(super) enum Made {
     Yes,
     /// Left out, and recorded in the copy's `Items`.
     Skipped,
@@ -351,7 +357,7 @@ fn copy_dir(src: &Path, dst: &Path, top: bool, items: &mut Items) -> std::io::Re
 
 /// Settle the entry `src`, which can't be copied to `dst` because of `why`
 /// and can only be left out (`Items::decide`). An error names the entry.
-fn settle(items: &mut Items, kind: ItemKind, src: &Path, dst: &Path, why: std::io::Error) -> std::io::Result<Made> {
+pub(super) fn settle(items: &mut Items, kind: ItemKind, src: &Path, dst: &Path, why: std::io::Error) -> std::io::Result<Made> {
     items.decide(kind, src, dst, why, None).map(|_| Made::Skipped).map_err(|e| copying(src, e))
 }
 
@@ -373,7 +379,7 @@ impl std::fmt::Display for Within {
 impl std::error::Error for Within {}
 
 /// `e`, naming the entry of a copy it's about.
-fn copying(src: &Path, e: std::io::Error) -> std::io::Error {
+pub(super) fn copying(src: &Path, e: std::io::Error) -> std::io::Error {
     within("copy", src, e)
 }
 
@@ -674,6 +680,9 @@ pub fn move_entry(
 pub(crate) fn move_path(from: &str, to: &str, op: &Op, policy: Policy) -> Result<Report, AppError> {
     let src = Path::new(from);
     let dst = Path::new(to);
+    // Neither out of an archive nor into one: archives are read-only.
+    super::archive_view::refuse_write(Action::Move, src)?;
+    super::archive_view::refuse_write(Action::Move, dst)?;
     let meta = std::fs::symlink_metadata(src).map_err(|e| AppError::io(Action::Move, from, &e))?;
     check_not_into_self(Action::Move, src, dst, &meta, true)?;
     let whole = |policy| Report { done: true, policy, ..Report::default() };

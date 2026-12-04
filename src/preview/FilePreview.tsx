@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { FileKind } from "../data";
 import { FileName } from "../FileName";
-import { listDir, readHexDump, readImageB64, readText, type FileEntry } from "../api";
+import { listAnyDir } from "../archivePlace";
+import { archiveSummary, readHexDump, readImageB64, readText, type ArchiveSummary, type FileEntry } from "../api";
+import { formatSize } from "../locale";
 import { fullName, kindIcon } from "../components";
 import type { InspectableFile } from "./Inspector";
 import { errText } from "../errors";
@@ -223,7 +225,8 @@ function FolderPreview({ path, large }: { path: string; large: boolean }) {
     setEntries(null);
     let cancelled = false;
     void (async () => {
-      const es = await listDir(path, true);
+      // A folder inside a zip is listed there (archivePlace.ts).
+      const es = await listAnyDir(path, true);
       if (cancelled) return;
       const sorted = inNameOrder(es);
       setEntries(sorted);
@@ -250,6 +253,41 @@ function FolderPreview({ path, large }: { path: string; large: boolean }) {
         );
       })}
       {entries.length > max && <div className="more">+{entries.length - max} more</div>}
+    </div>
+  );
+}
+
+/** An archive: what's in it, instead of its bytes. A format that isn't
+ *  listed here (tar, 7z) shows its first bytes as before. */
+function ArchivePreview({ path, large }: { path: string; large: boolean }) {
+  const [summary, setSummary] = useState<ArchiveSummary | null | undefined>(undefined);
+  useEffect(() => {
+    setSummary(undefined);
+    let cancelled = false;
+    archiveSummary(path).then(s => { if (!cancelled) setSummary(s); }, () => { if (!cancelled) setSummary(null); });
+    return () => { cancelled = true; };
+  }, [path]);
+  if (summary === undefined) return <div className="ghost">reading…</div>;
+  if (!summary || !summary.listed) return <HexPreview path={path} large={large} />;
+  const max = large ? summary.first.length : 12;
+  return (
+    <div className="pv-folder">
+      <div className="sum">
+        {count(summary.files, "file")} · {formatSize(summary.size)} unpacked
+      </div>
+      {summary.first.slice(0, max).map(name => {
+        const folder = name.endsWith("/");
+        const ki = kindIcon(folder ? "folder" : "text");
+        return (
+          <div key={name} className="ent">
+            <span className={"ic " + ki.cls}>{ki.ic}</span>
+            <span className="nm"><FileName name={folder ? name.slice(0, -1) : name} /></span>
+          </div>
+        );
+      })}
+      {summary.more + summary.first.length - Math.min(max, summary.first.length) > 0 && (
+        <div className="more">+{(summary.more + summary.first.length - Math.min(max, summary.first.length)).toLocaleString()} more</div>
+      )}
     </div>
   );
 }
@@ -599,6 +637,8 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
         />
       );
     }
+  } else if (f.kind === "archive") {
+    body = <ArchivePreview path={f.entry.path} large={large} />;
   } else {
     body = <HexPreview path={f.entry.path} large={large} />;
     badge = <>binary · first {large ? "4 KB" : "512 B"}</>;

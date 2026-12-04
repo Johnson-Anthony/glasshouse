@@ -738,7 +738,8 @@
    "version": "0.4.44",
    "license": "MIT OR Apache-2.0",
    "platforms": [
-    "linux"
+    "linux",
+    "windows"
    ],
    "licenses": [
     {
@@ -3351,7 +3352,8 @@
    "version": "0.2.19",
    "license": "MIT OR Apache-2.0",
    "platforms": [
-    "linux"
+    "linux",
+    "windows"
    ],
    "licenses": [
     {

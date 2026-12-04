@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef } from "react";
 import type { FileRow, FileKind } from "../data";
 import { shownName } from "../bidi";
 import { FileName } from "../FileName";
-import { fileStatExtended, gitFileInfo, setPermissions, type FileEntry, type FileStatExt, type GitFileInfo } from "../api";
+import { archiveSummary, fileStatExtended, gitFileInfo, setPermissions, type ArchiveSummary, type FileEntry, type FileStatExt, type GitFileInfo } from "../api";
+import { isKnownInside } from "../archivePlace";
+import { formatSize } from "../locale";
 import { basename, parentPath } from "../paths";
 import { formatDate, fullName, tagColor } from "../components";
 import { dialogs } from "../dialogs/DialogHost";
@@ -197,6 +199,45 @@ export function ReadOnlyLine({ path, name, readonly, onChanged }: PermissionsPro
   );
 }
 
+/** What's in an archive: its entry count, total size and first entries.
+ *  `summary` is undefined while it's read, null when it couldn't be, and
+ *  `onRead` is offered for a cloud file, which isn't read unasked. */
+export function ArchiveContents({ summary, onRead }: { summary: ArchiveSummary | null | undefined; onRead?: () => void }) {
+  let body: React.ReactNode;
+  if (onRead) {
+    body = <p className="prefs-note">This file is in the cloud: reading what's in it downloads it.{" "}
+      <button type="button" className="link-btn" onClick={onRead}>read it</button></p>;
+  } else if (summary === undefined) {
+    body = <span style={{color:"var(--fg-3)"}}>…</span>;
+  } else if (summary === null || !summary.listed) {
+    body = <span style={{color:"var(--fg-3)"}}>{summary === null ? "couldn't be read" : "listed only for .zip archives"}</span>;
+  } else {
+    const notes: string[] = [];
+    if (summary.encrypted > 0) notes.push(`${summary.encrypted} protected with a password`);
+    if (summary.leftOut > 0) notes.push(`${summary.leftOut} left out: their names lead outside the archive`);
+    body = <>
+      <dl className="kv">
+        <dt>files</dt><dd>{summary.files.toLocaleString()}</dd>
+        <dt>folders</dt><dd>{summary.folders.toLocaleString()}</dd>
+        <dt>unpacked</dt><dd>{formatSize(summary.size)}</dd>
+      </dl>
+      {summary.first.length > 0 && (
+        <ul className="insp-archive-list" aria-label="first entries">
+          {summary.first.map(name => <li key={name}><FileName name={name} /></li>)}
+          {summary.more > 0 && <li style={{color:"var(--fg-3)"}}>…and {summary.more.toLocaleString()} more</li>}
+        </ul>
+      )}
+      {notes.map(n => <p key={n} className="prefs-note">{n}</p>)}
+    </>;
+  }
+  return (
+    <div className="insp-section">
+      <h4>CONTENTS</h4>
+      {body}
+    </div>
+  );
+}
+
 export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
   // Each result remembers its file and shows only while that file is the
   // inspected one, so nothing lands on the next file.
@@ -207,6 +248,25 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
   const [gitFile, setGitFile] = useState<GitFileInfo | null>(null);
   const inspected = useRef<string | undefined>(undefined);
   useEffect(() => { inspected.current = file?.entry.path; }, [file?.entry.path]);
+  // An archive's contents; a cloud one only once asked (`readCloud`).
+  const [summary, setSummary] = useState<{ path: string; s: ArchiveSummary | null } | null>(null);
+  const [readCloud, setReadCloud] = useState<string | null>(null);
+  const isArchive = file?.kind === "archive";
+  const cloudWait = isArchive && !!file?.entry.cloud && readCloud !== file.entry.path;
+  useEffect(() => {
+    if (!file || !isArchive || cloudWait) return;
+    const p = file.entry.path;
+    let cancelled = false;
+    const id = window.setTimeout(() => {
+      archiveSummary(p).then(
+        s => { if (!cancelled) setSummary({ path: p, s }); },
+        () => { if (!cancelled) setSummary({ path: p, s: null }); },
+      );
+    }, 150);
+    return () => { cancelled = true; window.clearTimeout(id); };
+  }, [file?.entry.path, isArchive, cloudWait]);
+  // An entry inside an archive has no inode, owner or repository to ask about.
+  const inside = !!file && isKnownInside(file.entry.path);
 
   // Debounce both backend fetches so rapid arrow/click navigation doesn't
   // queue up one IPC + subprocess per row. 150ms is imperceptible when you
@@ -214,7 +274,7 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
   // `statTick` reads the stat again after a permission change.
   useEffect(() => {
     setStat(null);
-    if (!file) return;
+    if (!file || inside) return;
     const p = file.entry.path;
     let cancelled = false;
     const id = window.setTimeout(() => {
@@ -224,11 +284,11 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
       })();
     }, 150);
     return () => { cancelled = true; window.clearTimeout(id); };
-  }, [file?.entry.path, statTick]);
+  }, [file?.entry.path, statTick, inside]);
 
   useEffect(() => {
     setGitFile(null);
-    if (!file) return;
+    if (!file || inside) return;
     const parent = parentPath(file.entry.path);
     let cancelled = false;
     const id = window.setTimeout(() => {
@@ -238,7 +298,7 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
       })();
     }, 150);
     return () => { cancelled = true; window.clearTimeout(id); };
-  }, [file?.entry.path]);
+  }, [file?.entry.path, inside]);
 
   const computeHash = () => {
     if (!file) return;
@@ -283,7 +343,9 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
   const md5 = shownSums?.md5 ?? null;
   const crc32 = shownSums?.crc32 ?? null;
   const hashing = hashingPath === f.entry.path;
-  const mime = mimeGuess(f.kind, f.ext);
+  const shownSummary = summary?.path === f.entry.path ? summary.s : undefined;
+  // An archive's type from its first bytes, once read.
+  const mime = shownSummary?.mime ?? mimeGuess(f.kind, f.ext);
   const createdStr = formatDate(statExt?.created_ms ?? null);
   const ownerStr = statExt?.owner ?? "—";
   const inodeStr = statExt?.file_index != null ? String(statExt.file_index) : "—";
@@ -331,7 +393,14 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
         </dl>
       </div>
 
-      {IS_WINDOWS ? (
+      {isArchive && (
+        <ArchiveContents
+          summary={shownSummary}
+          onRead={cloudWait ? () => setReadCloud(f.entry.path) : undefined}
+        />
+      )}
+
+      {inside ? null : IS_WINDOWS ? (
         <ReadOnlyLine
           key={f.entry.path}
           path={f.entry.path}

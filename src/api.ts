@@ -489,11 +489,118 @@ export function deleteEntry(path: string, recursive: boolean): Promise<void> {
 }
 
 export function readText(path: string, maxBytes: number): Promise<string> {
-  return safe(() => invoke<string>("read_text", { path, maxBytes }), "");
+  return safe(async () => invoke<string>("read_text", { path: await readable(path), maxBytes }), "");
 }
 
-export function readImageB64(path: string, maxBytes: number = 0): Promise<string> {
-  return mustInvoke<string>("read_image_b64", { path, maxBytes });
+export async function readImageB64(path: string, maxBytes: number = 0): Promise<string> {
+  return mustInvoke<string>("read_image_b64", { path: await readable(path), maxBytes });
+}
+
+// ---------- archives as places (commands/archive_view.rs) ----------
+
+/** What a listing says about the zip it's in. */
+export interface ArchiveInfo {
+  /** The archive file. */
+  file: string;
+  /** The folder inside it that was listed, `/` between names; "" at its root. */
+  inner: string;
+  /** Entries left out because their name could lead out of a folder. */
+  leftOut: number;
+  /** Some name is used by more than one entry; one of each is listed. */
+  duplicates: boolean;
+  /** Entries protected with a password. */
+  encrypted: number;
+}
+
+/** A listing of a place: `archive` is null for a real folder. */
+export interface PlaceListing {
+  archive: ArchiveInfo | null;
+  entries: FileEntry[];
+}
+
+/** Whether `path`'s text allows it to be a zip or inside one: some name in
+ *  it ends in `.zip`. Only the backend can say that it is (a folder can be
+ *  named `x.zip`); paths without such a name never ask. */
+export function mayBeArchivePath(path: string): boolean {
+  return /\.zip(?:[\\/]|$)/i.test(path);
+}
+
+/** List `path`, a real folder or a folder inside a zip. Rejects as readDir
+ *  does. `opId` lets a listing that's been left be cancelled. */
+export function listPlace(path: string, showHidden: boolean, opId?: string): Promise<PlaceListing> {
+  if (!TAURI_AVAILABLE || !mayBeArchivePath(path)) {
+    return readDir(path, showHidden).then(entries => ({ archive: null, entries }));
+  }
+  return invoke<PlaceListing>("archive_list", { path, showHidden, opId });
+}
+
+/** The zip `path` is, or is inside. Stats only; `cloud` says the archive
+ *  file's contents may have to be fetched, so nothing reads it unasked. */
+export interface ArchivePlace {
+  file: string;
+  inner: string;
+  cloud: boolean;
+}
+
+export function archiveLocate(path: string): Promise<ArchivePlace | null> {
+  if (!mayBeArchivePath(path)) return Promise.resolve(null);
+  return safe(() => invoke<ArchivePlace | null>("archive_locate", { path }), null);
+}
+
+/** `pathKind` for the main window, where a zip is a place: "folder" for a
+ *  zip and a folder inside one. A cloud archive is read only when
+ *  `explicit` (the person opened it); otherwise it's a "file". */
+export function placeKind(path: string, explicit: boolean): Promise<"folder" | "file" | "unknown" | null> {
+  if (!mayBeArchivePath(path)) return pathKind(path);
+  return safe(() => invoke<"folder" | "file" | null>("place_kind", { path, explicit }), "unknown");
+}
+
+/** What extracting `paths` (entries inside archives) would write. */
+export interface ArchiveMeasure {
+  files: number;
+  folders: number;
+  bytes: number;
+}
+
+export function archiveMeasure(paths: string[]): Promise<ArchiveMeasure> {
+  return safe(() => invoke<ArchiveMeasure>("archive_measure", { paths }), { files: 0, folders: 0, bytes: 0 });
+}
+
+/** What the Inspector shows for an archive file. */
+export interface ArchiveSummary {
+  /** From the file's first bytes; null when they're no archive's. */
+  mime: string | null;
+  /** Its entries were read (a zip); the counts are zero otherwise. */
+  listed: boolean;
+  files: number;
+  folders: number;
+  size: number;
+  /** The first entries at its root; a folder's name ends in `/`. */
+  first: string[];
+  more: number;
+  encrypted: number;
+  leftOut: number;
+}
+
+/** Reads the archive file: not for a cloud file until asked. */
+export function archiveSummary(path: string): Promise<ArchiveSummary> {
+  return mustInvoke<ArchiveSummary>("archive_summary", { path });
+}
+
+/** Copy the entry at `path` (inside a zip) into the app's cache folder and
+ *  return the copy's path. Rejects with the reason: over the size cap,
+ *  protected with a password, a link. */
+export function archiveReadEntry(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("archive_read_entry", { path, opId });
+}
+
+/** A path the read commands can open for `path`: itself, or for an entry
+ *  inside a zip its copy in the cache (made now, or the one made before).
+ *  Rejects when the entry can't be copied out. */
+export async function readable(path: string): Promise<string> {
+  if (!TAURI_AVAILABLE || !mayBeArchivePath(path)) return path;
+  const at = await archiveLocate(path);
+  return at && at.inner ? archiveReadEntry(path) : path;
 }
 
 /** The git line for the repo holding `path`. Its dirty count is reused from
@@ -999,24 +1106,24 @@ export function archiveCanHandle(
   return safe(() => invoke<boolean>("archive_can_handle", { format }), false);
 }
 
-export function hashSha256(path: string, opId?: string): Promise<string> {
-  return mustInvoke<string>("hash_sha256", { path, opId });
+export async function hashSha256(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("hash_sha256", { path: await readable(path), opId });
 }
 
 export function setPermissions(path: string, mode: number): Promise<void> {
   return mustInvoke<void>("set_permissions", { path, mode });
 }
 
-export function readHexDump(
+export async function readHexDump(
   path: string,
   offset: number = 0,
   length: number = 0,
 ): Promise<string> {
-  return mustInvoke<string>("read_hex_dump", { path, offset, length });
+  return mustInvoke<string>("read_hex_dump", { path: await readable(path), offset, length });
 }
 
-export function diffFiles(a: string, b: string): Promise<string> {
-  return mustInvoke<string>("diff_files", { a, b });
+export async function diffFiles(a: string, b: string): Promise<string> {
+  return mustInvoke<string>("diff_files", { a: await readable(a), b: await readable(b) });
 }
 
 /** Like findInFiles: with `opId` it rejects on failure or cancel. */
@@ -1342,12 +1449,12 @@ export function fileStatExtended(path: string): Promise<FileStatExt | null> {
   );
 }
 
-export function hashMd5(path: string, opId?: string): Promise<string> {
-  return mustInvoke<string>("hash_md5", { path, opId });
+export async function hashMd5(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("hash_md5", { path: await readable(path), opId });
 }
 
-export function hashCrc32(path: string, opId?: string): Promise<string> {
-  return mustInvoke<string>("hash_crc32", { path, opId });
+export async function hashCrc32(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("hash_crc32", { path: await readable(path), opId });
 }
 
 export function gitFileInfo(cwd: string, path: string): Promise<GitFileInfo | null> {

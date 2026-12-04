@@ -24,6 +24,7 @@ vi.mock("../api", async importOriginal => ({
 
 const START: TweakState = {
   autoUpdate: false,
+  openArchives: "here",
   ...LOOK_CLASSIC,
   hidden: false,
   showExtensions: true,
@@ -138,7 +139,7 @@ describe("PreferencesDialog", () => {
     await category("text");
     expect(labels()).toEqual(["interface font", "file list font", "code font", "text size", "line spacing", "zoom"]);
     await category("files");
-    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates"]);
+    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates", "open archives"]);
     expect(host.querySelector(".prefs-nav [aria-current=page]")?.textContent).toBe("files");
   });
 

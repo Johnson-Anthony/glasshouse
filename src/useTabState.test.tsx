@@ -17,16 +17,29 @@ const fake = vi.hoisted(() => ({
   git: null as GitInfo | null,
   onFsChanged: [] as Array<(e: { payload: string }) => void>,
   onDeviceGone: [] as Array<(e: { payload: unknown }) => void>,
+  // Folders inside zips, by path: their listing says which archive.
+  archives: {} as Record<string, string>,
   copy: <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T,
 }));
-vi.mock("./api", () => ({
-  readDir: vi.fn(async (p: string) => fake.copy(fake.dirs[p] ?? [])),
+vi.mock("./api", () => {
+  const readDir = vi.fn(async (p: string, _hidden?: boolean) => fake.copy(fake.dirs[p] ?? []));
+  return {
+  readDir,
+  // A real folder's listing, as the app's listPlace gives one.
+  listPlace: vi.fn(async (p: string, hidden: boolean) => {
+    const entries = await readDir(p, hidden);
+    const file = fake.archives[p];
+    if (file === "gone") throw new Error("it isn't a zip archive that can be read here");
+    return { archive: file ? { file, inner: p.slice(file.length + 1), leftOut: 0, duplicates: false, encrypted: 0 } : null, entries };
+  }),
+  cancelOp: vi.fn(async () => {}),
   gitStatus: vi.fn(async () => fake.copy(fake.git)),
   watchDir: vi.fn(async () => {}),
   unwatchDir: vi.fn(async () => {}),
   appendRecent: vi.fn(async () => {}),
   homeDir: vi.fn(async () => "/home/ann"),
-}));
+  };
+});
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
     if (name === "device-gone") {
@@ -38,7 +51,8 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-import { gitStatus, homeDir, readDir } from "./api";
+import { gitStatus, homeDir, readDir, watchDir } from "./api";
+import { forgetArchives } from "./archivePlace";
 import { REFRESH_GAP_MS } from "./refreshGate";
 import { useTabState, type TabSeed, type UseTabResult } from "./state";
 import type { TabSort } from "./session";
@@ -78,6 +92,8 @@ beforeEach(async () => {
   fake.git = { repo_root: "/w", branch: "main", ahead: 0, behind: 0, dirty: 1 };
   fake.onFsChanged = [];
   fake.onDeviceGone = [];
+  fake.archives = {};
+  forgetArchives();
   renders = 0;
   shown = true;
   host = document.createElement("div");
@@ -237,6 +253,55 @@ describe("useTabState navigation", () => {
     expect(tab.state.loading).toBe(false);
     // A navigation takes a dirty count up to one poll old.
     expect(vi.mocked(gitStatus).mock.calls.at(-1)).toEqual(["/x", 30000]);
+  });
+});
+
+describe("useTabState inside an archive", () => {
+  const open = async (path: string) => {
+    act(() => tab.actions.goTo(path));
+    await settle();
+  };
+  beforeEach(() => {
+    fake.dirs["/w"].push(entry("/w", "p.zip"));
+    fake.dirs["/w/p.zip"] = [entry("/w/p.zip", "d")];
+    fake.dirs["/w/p.zip/d"] = [entry("/w/p.zip/d", "f.txt")];
+    fake.archives = { "/w/p.zip": "/w/p.zip", "/w/p.zip/d": "/w/p.zip" };
+  });
+
+  it("knows the archive, asks no git status, and watches the folder holding it", async () => {
+    vi.mocked(gitStatus).mockClear();
+    vi.mocked(watchDir).mockClear();
+    await open("/w/p.zip/d");
+    expect(tab.state.archive?.file).toBe("/w/p.zip");
+    expect(tab.state.entries.map(e => e.name)).toEqual(["f.txt"]);
+    expect(tab.state.gitInfo).toBeNull();
+    expect(gitStatus).not.toHaveBeenCalled();
+    // Once its listing says it's inside an archive (the first watch, before
+    // that, finds no folder to watch).
+    expect(vi.mocked(watchDir).mock.calls.at(-1)).toEqual(["/w"]);
+    await open("/x");
+    expect(tab.state.archive).toBeNull();
+  });
+
+  it("goes Up from the archive's root to its folder, with the archive selected", async () => {
+    await open("/w/p.zip/d");
+    act(() => tab.actions.up());
+    await settle();
+    expect(tab.state.path).toBe("/w/p.zip");
+    act(() => tab.actions.up());
+    await settle();
+    expect(tab.state.path).toBe("/w");
+    const { entries, selected } = tab.state;
+    expect(selected.map(i => entries[i].name)).toEqual(["p.zip"]);
+  });
+
+  it("goes to the folder that held an archive that can't be read anymore", async () => {
+    await open("/w/p.zip/d");
+    fake.archives["/w/p.zip/d"] = "gone";
+    await fsChanged("/w");
+    await settle();
+    expect(tab.state.path).toBe("/w");
+    expect(tab.state.error).toBeNull();
   });
 });
 

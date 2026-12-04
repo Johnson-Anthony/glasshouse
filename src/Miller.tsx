@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileName } from "./FileName";
 import { listenHere } from "./events";
-import { listDir, unwatchDir, watchDir, type FileEntry } from "./api";
+import { unwatchDir, watchDir, type FileEntry } from "./api";
+import { listAnyDir, realFolderOf } from "./archivePlace";
 import { normalizePath, parentPath } from "./paths";
 import { RefreshGate } from "./refreshGate";
 import { CloudMark, LinkMark } from "./components";
@@ -70,12 +71,15 @@ function useColumn(path: string | null, showHidden: boolean): FileEntry[] | null
     let live = true;
     let unlisten: (() => void) | null = null;
     const gate = new RefreshGate<void>(async () => {
-      const entries = inNameOrder(await listDir(path, showHidden));
+      // A folder inside a zip is listed there (archivePlace.ts).
+      const entries = inNameOrder(await listAnyDir(path, showHidden));
       if (live) setCol({ path, entries });
     });
     gate.start();
-    void watchDir(path);
-    const target = normalizePath(path);
+    // Inside an archive, the folder that holds it reports its changes.
+    const watched = realFolderOf(path);
+    void watchDir(watched);
+    const target = normalizePath(watched);
     void listenHere<string>("fs-changed", evt => {
       if (normalizePath(typeof evt.payload === "string" ? evt.payload : "") === target) gate.refresh();
     }).then(fn => {
@@ -86,7 +90,7 @@ function useColumn(path: string | null, showHidden: boolean): FileEntry[] | null
       live = false;
       gate.cancel();
       unlisten?.();
-      void unwatchDir(path);
+      void unwatchDir(watched);
     };
   }, [path, showHidden]);
   return path !== null && col?.path === path ? col.entries : null;

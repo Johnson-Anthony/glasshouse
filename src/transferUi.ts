@@ -2,6 +2,7 @@
 // question, the toasts and undo entries every copy/move-into-a-folder shares,
 // and the name checks before creating or renaming.
 import { copyEntry, isAlreadyExists, moveEntry, pathFsType, readDir, realPath } from "./api";
+import { archiveOf, extractQuestion, intoArchiveText, isInsideArchive } from "./archivePlace";
 import type { AskHandler } from "./opStore";
 import { dialogs } from "./dialogs/DialogHost";
 import { NameSet, nameProblem, takenProblem } from "./names";
@@ -64,12 +65,35 @@ export const transferDeps: TransferDeps = {
   move: moveAsking(askAboutItem),
   trash: async p => { await trashPath(p); },
   real: realPath,
+  check: checkArchives,
   windows: IS_WINDOWS,
 };
 
+/** `TransferDeps.check` for archives (archivePlace.ts): nothing goes into
+ *  one, a move out of one is a copy (the archive keeps its files), and a
+ *  very large extraction, or one bigger than the free space, is asked
+ *  about first. */
+export async function checkArchives(items: readonly TransferItem[], dstDir: string, op: TransferOp): Promise<TransferOp | null> {
+  const into = await archiveOf(dstDir);
+  if (into) {
+    dialogs.showToast({ message: intoArchiveText(into), variant: "warning" });
+    return null;
+  }
+  const inside = items.map(it => it.path);
+  const flags = await Promise.all(inside.map(isInsideArchive));
+  if (!flags.some(Boolean)) return op;
+  const question = await extractQuestion(inside.filter((_, i) => flags[i]), dstDir);
+  if (question) {
+    const ok = await dialogs.showConfirm({ title: "extract", message: question, okLabel: "extract" });
+    if (!ok) return null;
+  }
+  return "copy";
+}
+
 /** Toast the outcome (unless `onlyIfNotable` and it all just worked) and
  *  alert any failures. */
-export function reportTransfer(res: TransferResult, op: TransferOp, onlyIfNotable = false) {
+export function reportTransfer(res: TransferResult, asked: TransferOp, onlyIfNotable = false) {
+  const op = res.op ?? asked;
   const clean = res.skipped.length + res.left.length + res.followed + res.failed.length + res.replaced.length === 0;
   const left = leftDetails(res, op);
   if (left) {
@@ -103,7 +127,8 @@ export function reportTransfer(res: TransferResult, op: TransferOp, onlyIfNotabl
  *  (into what's left of a folder that was moved in part). Redo copies or
  *  moves them again, leaving out what was left out. Replaced entries stay
  *  in the trash. */
-export function pushTransferUndo(res: TransferResult, op: TransferOp, label: string) {
+export function pushTransferUndo(res: TransferResult, asked: TransferOp, label: string) {
+  const op = res.op ?? asked;
   const done = res.done.map(item => ({ ...item }));
   if (done.length === 0) return;
   pushUndo(op === "copy" ? copyUndo(label, done) : moveUndo(label, done, "move"));
