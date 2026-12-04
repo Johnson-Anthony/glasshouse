@@ -17,7 +17,6 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, sy
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, afterEach, before, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver } from "./harness.mjs";
 import { Keys, Session, WebDriverError, waitFor } from "./webdriver.mjs";
@@ -775,11 +774,18 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
         return now && !asked.some(a => a.message === now.message) ? now : null;
       });
       asked.push(q);
-      assert.ok(byTitle[q.title], `a question nobody expected: ${JSON.stringify(q)}`);
+      const label = byTitle[q.title];
+      assert.ok(label, `a question nobody expected: ${JSON.stringify(q)}`);
       // It arrived unasked, so it takes no answer in its first half second
-      // (UNASKED_GUARD_MS in src/dialogs/DialogHost.tsx).
-      await sleep(700);
-      await press(byTitle[q.title]);
+      // (UNASKED_GUARD_MS in src/dialogs/DialogHost.tsx): pressed until it
+      // does. Each press is followed by a look, so none lands on the next
+      // question.
+      await waitFor(`"${label}" to answer question ${i + 1}`, async () => {
+        const button = await session.execute(want =>
+          [...document.querySelectorAll('[role="alertdialog"] button')].find(b => b.textContent === want) ?? null, label);
+        if (button) await session.click(button);
+        return (await dialog())?.message !== q.message;
+      });
     }
     await waitFor(`no question after the ${count} expected`, async () => (await dialog()) === null);
     return asked;

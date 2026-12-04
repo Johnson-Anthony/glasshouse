@@ -198,8 +198,9 @@ impl CloudWalk {
         CloudWalk { mounts: CloudMounts::current(), root: root.to_path_buf(), real_root }
     }
 
-    /// `new` with the mounts given, for tests.
-    #[cfg(test)]
+    /// `new` with the mounts given, for tests (which only Unix has: on
+    /// Windows the mounts decide nothing).
+    #[cfg(all(test, unix))]
     pub fn with_mounts(root: &Path, mounts: CloudMounts) -> Self {
         CloudWalk { mounts, ..CloudWalk::new(root) }
     }

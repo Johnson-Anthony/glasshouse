@@ -718,16 +718,36 @@ fn remove_moved(dir: &Path, stay: &std::collections::HashSet<PathBuf>) -> std::i
         let path = entry.path();
         if stay.contains(&path) {
             emptied = false;
-        } else if entry.file_type()?.is_dir() {
-            emptied &= remove_moved(&path, stay)?;
         } else {
-            std::fs::remove_file(&path)?;
+            let ty = entry.file_type()?;
+            if ty.is_dir() {
+                emptied &= remove_moved(&path, stay)?;
+            } else {
+                remove_non_folder(&path, &ty)?;
+            }
         }
     }
     if emptied {
         std::fs::remove_dir(dir)?;
     }
     Ok(emptied)
+}
+
+/// Remove the entry at `path`, of type `ty`, which isn't a folder with
+/// contents of its own: a file, or a link (what it points to is left
+/// alone). On Windows a link to a folder, or a junction, goes the way a
+/// folder does; `remove_file` refuses it.
+fn remove_non_folder(path: &Path, ty: &std::fs::FileType) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        if ty.is_symlink_dir() {
+            return std::fs::remove_dir(path);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = ty;
+    std::fs::remove_file(path)
 }
 
 /// Undo of a move that left part of a folder behind: put every entry of
