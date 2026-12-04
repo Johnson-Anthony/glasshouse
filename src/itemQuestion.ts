@@ -7,7 +7,7 @@
 //
 // It's asked in the app's one choice dialog, the same from Paste, a drop and
 // Copy to / Move to, since all three run through transferDeps.
-// docs/decisions/2026-12-03-transfers-and-cloud-item-questions.md
+// docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md
 import type { ItemKind } from "./api";
 import { dialogs } from "./dialogs/DialogHost";
 import { pathOps } from "./paths";

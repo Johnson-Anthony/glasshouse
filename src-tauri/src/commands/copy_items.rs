@@ -8,7 +8,7 @@
 //! (`Policy`), what happened (`Report`), and the deciding (`Items::decide`).
 //! A copy with no one to ask (no op id, or its window gone) fails on such an
 //! entry with the entry's own error, as every copy did before.
-//! See `docs/decisions/2026-11-23-transfers-and-cloud-item-questions.md`.
+//! See `docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md`.
 
 use std::path::{Path, PathBuf};
 

@@ -14,7 +14,7 @@
 //!   "on a cloud mount", not "not downloaded".
 //!
 //! A file's contents are never read to decide.
-//! See `docs/decisions/2026-12-03-transfers-and-cloud-cloud-flag.md`.
+//! See `docs/decisions/2026-12-04-transfers-and-cloud-cloud-flag.md`.
 
 use std::path::{Path, PathBuf};
 

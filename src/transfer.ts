@@ -8,7 +8,7 @@
 // An entry the destination can't hold (a link, a name, a pipe) is asked
 // about by the copy itself, where it meets it (`TransferDeps.copy`); what
 // was skipped comes back here for the closing message and for Undo.
-// docs/decisions/2026-12-03-transfers-and-cloud-item-questions.md
+// docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md
 import type { ItemKind, SkippedItem, TransferPolicy, TransferReport } from "./api";
 import { pathOps } from "./paths";
 import { isCancelled } from "./opStore";
