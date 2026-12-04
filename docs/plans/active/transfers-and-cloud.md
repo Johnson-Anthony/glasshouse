@@ -31,9 +31,9 @@ Branch `claude/transfers-and-cloud`, from local `main` at 8131b85. Backlog: `sur
 - Docs: ARCHITECTURE, two decision files, `docs/testing/windows.md` and `linux.md`.
 
 ## e2e flow 7 (Linux)
-A folder holding a file, a subfolder, a symlink and `bad:name.txt`. The destination is a folder on another device (`/dev/shm`), which the debug build is told to treat as FAT (`GLASSHOUSE_DEBUG_FS_TYPE=<dir>=vfat`, read only with `debug_assertions`). No mount, no sudo.
-- Copy and paste: two questions; "copy target" for the link, Skip for the name. On disk: the link is a file with the target's content, the bad name is absent, the rest is there. Undo removes the copy.
-- Cut and paste: Skip all. The destination has the rest; the source folder holds exactly the link and the bad name. Undo puts everything back and removes the destination folder.
+A folder holding a file, a subfolder, two symlinks (to a file and to a folder) and two names FAT can't hold. The destination is a folder on another device (`/dev/shm`), which the debug build is told to treat as FAT (`GLASSHOUSE_DEBUG_FS_TYPE=<dir>=vfat`, read only with `debug_assertions`). No mount, no sudo.
+- Copy and paste: four questions; "copy target" for each link, Skip for each name. On disk: each link is a file or folder with the target's content, the bad names are absent, the rest is there. The toast counts them and its "show skipped" lists the paths. Undo removes the copy.
+- Cut and paste: "skip all" twice, so two questions. The destination has the rest; the source folder holds exactly the links and the bad names. Undo puts everything back and removes the destination folder; Redo moves the same entries and asks nothing.
 
 ## Steps
 1. Backend: name rules, `copy_items.rs`, ask/answer in `ops.rs`, the walk, move and `move_back`, tests.
@@ -50,6 +50,19 @@ A folder holding a file, a subfolder, a symlink and `bad:name.txt`. The destinat
 For the report: how tasks 51 (thumbnails) and 25 (folder size) should use the cloud flag; names go into new dialog text the way the existing confirm dialogs put them (task 39 reconciles).
 
 ## Status
-- 2026-11-23: plan written; backend step started. Stopped by a usage limit with nothing committed.
-- 2026-12-03: **step 1 (backend) done and committed**: name rules in `winpath.rs`, `commands/copy_items.rs`, ask/answer in `ops.rs`, the walk, the partial move and `move_back` in `fs_ops.rs`, the fs-type helper and its debug override in `system.rs`. `cargo test`: 481 passed. Redo passes the entries skipped one at a time by path (`Policy::paths`), so it repeats the choices exactly.
-- Next: step 2 (frontend: `api.ts`, `ops.ts` and `opStore.ts` are changed but their callers aren't yet, so `pnpm build` fails until `transfer.ts`, `transferUi.ts`, `undoActions.ts`, `tags.ts` and `PasteSpecial.tsx` follow), then steps 3 and 4.
+**Done, 2026-12-04.** Branch `claude/transfers-and-cloud`, from `main` at 8131b85.
+
+- 2026-11-23: plan written and approved with the four conditions above; backend step started. Stopped by a usage limit with nothing committed.
+- 2026-12-03: step 1 (backend): name rules in `winpath.rs`, `commands/copy_items.rs`, ask/answer in `ops.rs`, the walk, the partial move and `move_back` in `fs_ops.rs`, the fs-type helper and its debug override in `system.rs`. Redo passes the entries skipped one at a time by path (`Policy::paths`), so it repeats the choices exactly.
+- 2026-12-04: step 2 (frontend: the question in the choice dialog, the dialog queue and `unasked`, the closing count and its list, undo of a partial move, the tray's note and "waiting for your answer"), step 3 (the cloud flag in listings and searches, the mark, the preview that waits, the counts in Find in Files and Find & Replace), step 4 (e2e flow 7, the two decision files, ARCHITECTURE, hand checks W18, W19, L17, L18).
+
+**The lead's conditions:** 1 (count per kind, the list from the toast, "still where they were", the tray's "skipped N"): `transfer.ts` `summarize`/`leftDetails`, `transferUi.ts` `reportTransfer`, `OpsTray.tsx`. 2 (GVfs by backend): `cloud.rs` `GVFS_CLOUD`, with the list and the reasons in the cloud-flag decision. 3 (wording per platform): `src/cloud.ts`, in the row's name through `CloudMark`. 4 (the queue keeps the focus rules): `dialogs/queue.dom.test.tsx`.
+
+**Checks** are in the handoff report (the last commit's message names what was run).
+
+**Not built or run:** anything on Windows. `cloud.rs`, `winpath.rs` and `remove_non_folder` pass clippy for `x86_64-pc-windows-msvc` in a scratch crate; the rest of the `cfg(windows)` code (links that need Developer Mode, the name check on every destination, the attributes from a real OneDrive folder) is first compiled by Windows CI and first run by hand checks W18 and W19. No real FAT drive, SMB share or cloud mount on Linux (L17, L18).
+
+**Left for others:**
+- Task 25 (folder size) and task 51 (thumbnails): how to use the cloud flag is in the cloud-flag decision's "For other tasks".
+- Task 39 (names in dialog text): the new dialog and toast text puts names in as `"${name}"`, like the confirm dialogs.
+- Known limits are listed at the end of each decision file. The two most likely to be met: Undo refuses a move in which a followed folder link's target had skips, and the skipped list is only reachable from the toast (15 s).
