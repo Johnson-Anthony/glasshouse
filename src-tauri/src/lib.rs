@@ -1,5 +1,6 @@
 mod app_windows;
 mod chooser;
+mod cloud;
 mod commands;
 mod diagnostics;
 mod error;

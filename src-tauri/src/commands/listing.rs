@@ -23,6 +23,11 @@ pub struct FileEntry {
     /// "?" (untracked); see `git_status_code`. `None` for clean, ignored or
     /// outside-repo.
     pub git: Option<String>,
+    /// Reading the contents may fetch them from somewhere else (`cloud.rs`):
+    /// on Windows a file that isn't on this PC, on Linux a file on a cloud
+    /// mount. Left out of the JSON when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cloud: bool,
 }
 
 #[tauri::command]
@@ -96,15 +101,19 @@ fn entry_from(raw_path: PathBuf, name: String, link_meta: std::fs::Metadata) -> 
         is_symlink,
         lossy,
         git: None,
+        cloud: false,
     }
 }
 
 /// One path's entry, as `list_dir` would list it (no git label); None when
-/// nothing is there.
-pub(crate) fn entry_at(path: &Path) -> Option<FileEntry> {
+/// nothing is there. `cloud` is the walk that found it.
+pub(crate) fn entry_at(path: &Path, cloud: &crate::cloud::CloudWalk) -> Option<FileEntry> {
     let link_meta = std::fs::symlink_metadata(path).ok()?;
     let name = path.file_name()?.to_string_lossy().to_string();
-    Some(entry_from(path.to_path_buf(), name, link_meta))
+    let cloud = cloud.is_cloud(path, &link_meta);
+    let mut entry = entry_from(path.to_path_buf(), name, link_meta);
+    entry.cloud = cloud;
+    Some(entry)
 }
 
 /// The folder a listing reads and joins its entries' names to: the path as
@@ -125,6 +134,12 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, AppEr
     let p = listing_base(&path);
     let mut out = Vec::new();
     let rd = std::fs::read_dir(&p).map_err(|e| AppError::io(Action::Open, &p, &e))?;
+    let real = canonicalize_soft(&p);
+    // Cloud files are marked from what the enumeration already gives
+    // (Windows: each entry's attributes) or from the folder's mount
+    // (Linux: asked once here). No entry is opened for it.
+    let mounts = crate::cloud::CloudMounts::current();
+    let folder_cloud = mounts.holds(&real);
     for entry in rd.flatten() {
         // DirEntry::metadata doesn't follow links.
         let link_meta = match entry.metadata() {
@@ -135,14 +150,17 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, AppEr
         if !show_hidden && is_hidden(&name, &link_meta) {
             continue;
         }
-        out.push(entry_from(entry.path(), name, link_meta));
+        let entry_path = entry.path();
+        let cloud = mounts.entry_is_cloud(folder_cloud, &entry_path, &link_meta);
+        let mut fe = entry_from(entry_path, name, link_meta);
+        fe.cloud = cloud;
+        out.push(fe);
     }
     // Compute per-row git status by opening the repo containing this dir, if
     // any, and building an absolute-path -> status-char map. Cheap on
     // normally-sized repos (single-digit ms for <1k files). If anything
     // fails (no repo, corrupt, permissions), fall through with all `git`
     // fields left None — we just don't show the column.
-    let real = canonicalize_soft(&p);
     if let Some(git_map) = scan_repo_statuses(&real) {
         for fe in out.iter_mut() {
             // The scan's keys are under the canonical folder, so each entry
