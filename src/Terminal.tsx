@@ -111,6 +111,16 @@ interface TermPaneProps {
 // Whether a DECSET/DECRST's parameters include `mode`.
 const hasMode = (params: (number | number[])[], mode: number) => params.some(p => p === mode);
 
+/** xterm's key filter: false gives the key to the window instead of the
+ *  program. F11 (Full Screen) and Shift+F6 (the previous region) are the
+ *  window's; plain F6 stays the program's, as regions.ts's f6Moves says. */
+export function terminalKeyFilter(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">): boolean {
+  const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (e.key === "F11" && plain && !e.shiftKey) return false;
+  if (e.key === "F6" && plain && e.shiftKey) return false;
+  return true;
+}
+
 /** One xterm + one PTY session, alive for the lifetime of its tab. Closing
  *  the tab unmounts the pane, which kills the PTY. Inactive panes stay
  *  mounted (their sessions keep running) and are hidden with
@@ -181,12 +191,10 @@ function TermPane({ profile, cwd, visible, open, follow, screenReader, height, o
 
     // F11 is the window's (Full Screen) here as everywhere: xterm would
     // send it to the shell and stop it, and the keymap would never see it.
-    // F6 and Shift+F6 are the window's too: they move to the next region
-    // (regions.ts), so the keyboard can leave the terminal.
-    term.attachCustomKeyEventHandler(e => !(
-      (e.key === "F11" && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) ||
-      (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey)
-    ));
+    // Shift+F6 is the window's too: it moves to the previous region
+    // (regions.ts), so the keyboard can leave the terminal. Plain F6 stays
+    // the program's (Midnight Commander, htop): terminalKeyFilter.
+    term.attachCustomKeyEventHandler(terminalKeyFilter);
 
     term.onData(d => {
       promptRef.current.input(d, term.buffer.active.type === "alternate");

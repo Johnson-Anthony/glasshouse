@@ -566,8 +566,8 @@ async function axTree(cdp) {
   };
 }
 
-const VK = { ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Escape: 27, Enter: 13, Delete: 46, Home: 36, End: 35, F2: 113, F6: 117, F10: 121, Tab: 9, " ": 32, ",": 188, "\\": 220 };
-const CODE = { " ": "Space", ",": "Comma", "\\": "Backslash" };
+const VK = { ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Escape: 27, Enter: 13, Delete: 46, Home: 36, End: 35, F2: 113, F6: 117, F10: 121, Tab: 9, " ": 32, ",": 188, "\\": 220, "`": 192 };
+const CODE = { " ": "Space", ",": "Comma", "\\": "Backslash", "`": "Backquote" };
 async function press(cdp, key, { ctrl = false, shift = false } = {}) {
   const letter = key.length === 1 && !(key in VK);
   const ev = {
@@ -804,6 +804,24 @@ async function checkA11y(cdp, base, dump) {
   await press(cdp, "Escape");
   t = await when(onList);
   ok("Escape from the toast goes back to the list", onList(t), t.focused?.role);
+
+  // The terminal: plain F6 is the program's there, Shift+F6 leaves, and F6
+  // from elsewhere still visits it in its place.
+  const inXterm = () => evaluate(cdp, `!!document.activeElement?.closest(".xterm")`);
+  await press(cdp, "`", { ctrl: true });
+  let opened = false;
+  for (let i = 0; i < 30 && !(opened = await inXterm()); i++) await sleep(150);
+  await press(cdp, "F6");
+  const keptF6 = await inXterm();
+  ok("in the terminal, plain F6 stays with the program", opened && keptF6, `opened ${opened}, after F6 ${await regionNow()}`);
+  await press(cdp, "F6", { shift: true });
+  const leftTo = await regionNow();
+  await press(cdp, "F6");
+  const backIn = await inXterm();
+  ok("Shift+F6 leaves it for the previous region, and F6 from there comes back in", leftTo === "inspector" && backIn, `${leftTo}, back ${backIn}`);
+  await press(cdp, "`", { ctrl: true });
+  t = await when(onList);
+  ok("Ctrl+` closes the terminal, the focus back on the list", onList(t) && !(await evaluate(cdp, `!!document.querySelector(".term-drawer.open")`)), t.focused?.role);
 
   // The menubar: titles only, and the highlighted one named.
   const menubar = t.role("menubar")[0];

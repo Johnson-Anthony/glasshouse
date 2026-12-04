@@ -9,6 +9,10 @@
 // notifications, Tab moves between the region's controls and wraps; Escape
 // goes back to the file list. In the sidebar, the file lists and the terminal,
 // Tab keeps its own job (App.tsx: the next pane; the shell's in the terminal).
+//
+// In the terminal, plain F6 is the program's (Midnight Commander, htop use
+// it): only Shift+F6 leaves, to the previous region, and Ctrl+` still closes
+// the drawer. F6 from any other region still visits the terminal in its place.
 
 export type RegionKind = "tabs" | "toolbar" | "sidebar" | "files" | "inspector" | "terminal" | "status" | "toasts";
 
@@ -105,6 +109,18 @@ export function regionTarget(region: HTMLElement): HTMLElement {
 let home: (() => void) | null = null;
 export function setRegionHome(fn: (() => void) | null): void { home = fn; }
 export function goHome(): void { home?.(); }
+
+/** Whether F6 (Shift+F6 when `back`) pressed on `from` moves between
+ *  regions. Plain F6 inside the terminal's screen goes to the program running
+ *  there; Shift+F6 leaves. Terminal.tsx's key handler follows the same rule. */
+export function f6Moves(from: Element | null, back: boolean): boolean {
+  return back || !inTerminalScreen(from);
+}
+
+/** Whether an element is inside a terminal's screen (xterm). */
+function inTerminalScreen(el: Element | null): boolean {
+  return !!el?.closest?.(".xterm");
+}
 
 /** The region F6 (or Shift+F6) goes to from the one holding `from`. When
  *  the focus is in none, the first (or last) region. */
