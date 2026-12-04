@@ -227,7 +227,7 @@ export function createBackend(hooks: BackendHooks) {
     let files = 0, folders = 0, bytes = 0;
     for (const [, n] of vfs.walk(real)) {
       if (n.dir) folders++;
-      else { files++; bytes += n.size; }
+      else { files++; bytes += n.size ?? 0; }
     }
     return { files, folders, bytes };
   };
