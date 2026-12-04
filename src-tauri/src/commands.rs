@@ -15,6 +15,8 @@ pub mod git;
 pub mod hash;
 pub mod integration;
 #[cfg_attr(windows, allow(dead_code))]
+pub(crate) mod integration_menu;
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) mod integration_portal;
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) mod integration_xdg;

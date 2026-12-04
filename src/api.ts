@@ -1346,6 +1346,8 @@ export interface IntegrationStatus {
   program: string | null;
   /** Open folders with glasshouse (Linux and Windows). */
   folders: IntegrationFeature | null;
+  /** Add glasshouse to the app menu (Linux, from an AppImage, or while its entry is there). */
+  menu: IntegrationFeature | null;
   /** Answer other apps' "Show in folder" (Linux). */
   fileManager: IntegrationFeature | null;
   /** Use glasshouse for other apps' open and save dialogs (Linux). */
@@ -1373,9 +1375,9 @@ export interface IntegrationDialogs extends IntegrationFeature {
   pendingLogin: boolean;
 }
 
-export type IntegrationKey = "folders" | "fileManager" | "dialogs" | `dialogs.${IntegrationToolkit["key"]}`;
+export type IntegrationKey = "folders" | "menu" | "fileManager" | "dialogs" | `dialogs.${IntegrationToolkit["key"]}`;
 
-const NO_INTEGRATION: IntegrationStatus = { supported: false, program: null, folders: null, fileManager: null, dialogs: null, limits: [] };
+const NO_INTEGRATION: IntegrationStatus = { supported: false, program: null, folders: null, menu: null, fileManager: null, dialogs: null, limits: [] };
 
 export function integrationStatus(): Promise<IntegrationStatus> {
   return safe(() => invoke<IntegrationStatus>("integration_status"), NO_INTEGRATION);

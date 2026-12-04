@@ -64,15 +64,16 @@ pub(crate) fn app_command(program: impl AsRef<OsStr>, startup_notify: bool) -> C
 /// for itself and the used token go, as for any child (the caller sets a
 /// new token). An AppImage's environment stays when `exe` is the binary
 /// inside the image's folder, which needs it to find its libraries. When
-/// `exe` is the AppImage file, the image's launcher builds it again, so
-/// it's undone first: left in, each generation would stack its paths on
-/// the last one's, and the launcher's own helpers would run with the
-/// first image's libraries.
+/// `exe` is anywhere else (the AppImage file, where it was moved to,
+/// another copy), it's undone first: an AppImage's launcher builds it
+/// again, and left in, each generation would stack its paths on the last
+/// one's, and the launcher's own helpers would run with the first image's
+/// libraries.
 pub(crate) fn own_command(exe: impl AsRef<OsStr>) -> Command {
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut cmd = Command::new(&exe);
     #[cfg(target_os = "linux")]
-    linux::changes(linux::is_appimage_file(exe.as_ref())).apply(&mut cmd);
+    linux::changes(linux::outside_image(exe.as_ref())).apply(&mut cmd);
     cmd
 }
 
@@ -134,6 +135,15 @@ pub(crate) fn keep_inherited_fds() {
     let Ok(dir) = std::fs::read_dir("/proc/self/fd") else { return };
     let fds: Vec<i32> = dir.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).filter(|&fd| fd > 2).collect();
     linux::close_on_exec(&fds);
+}
+
+/// Whether this process runs from an AppImage's folder (`$APPDIR` holds
+/// this program), mounted or extracted. An `APPDIR` or `APPIMAGE`
+/// inherited from another AppImage (a terminal started from one) doesn't
+/// count.
+#[cfg(target_os = "linux")]
+pub(crate) fn in_appimage() -> bool {
+    appimage::roots().is_some()
 }
 
 // ---------- activation tokens ----------
@@ -216,9 +226,14 @@ mod linux {
         }
     }
 
-    /// Whether `exe` is the AppImage file this process runs from.
-    pub(super) fn is_appimage_file(exe: &OsStr) -> bool {
-        appimage::roots().is_some() && std::env::var_os("APPIMAGE").is_some_and(|a| a == exe)
+    /// Whether this process runs from an AppImage and `exe` is somewhere
+    /// outside the image's folder: the AppImage file, where it was moved
+    /// to, another copy, or an installed glasshouse. Each of those builds
+    /// its own environment (or needs none); only the binary inside the
+    /// image needs the image's.
+    pub(super) fn outside_image(exe: &OsStr) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        appimage::roots().is_some_and(|roots| appimage::under(exe.as_bytes(), roots).is_none())
     }
 
     /// The changes for a child of this process. `undo_image`: also take an
@@ -428,7 +443,7 @@ mod appimage {
 
     /// What's left of `entry` after the root it's inside (`""` for the root
     /// itself), or None when it's somewhere else.
-    fn under<'a>(entry: &'a [u8], roots: &[Vec<u8>]) -> Option<&'a [u8]> {
+    pub(super) fn under<'a>(entry: &'a [u8], roots: &[Vec<u8>]) -> Option<&'a [u8]> {
         roots.iter().find_map(|root| {
             let rest = entry.strip_prefix(root.as_slice())?;
             (rest.is_empty() || rest.starts_with(b"/")).then_some(rest)

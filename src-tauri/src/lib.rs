@@ -45,6 +45,8 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn run() {
     #[cfg(target_os = "linux")]
     child_env::keep_inherited_fds();
+    #[cfg(target_os = "linux")]
+    startup::hold_appimage();
     let startup = startup::from_env();
     diagnostics::install_panic_hook(!matches!(startup, startup::Startup::FatalDialog(_)));
     if let startup::Startup::FatalDialog(why) = startup {
@@ -308,6 +310,10 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
             // What glasshouse processes that are gone left of the files
             // they copied out of archives (archive_view.rs).
             std::thread::spawn(commands::archive_view::sweep_cache);
+            // From an AppImage that was moved or renamed, or a new one under
+            // another name: the integration settings follow it.
+            #[cfg(target_os = "linux")]
+            std::thread::spawn(commands::integration::follow);
         }
         tauri::RunEvent::WindowEvent { label, event, .. } => app_windows::on_window_event(handle, &label, &event),
         tauri::RunEvent::Exit => {
