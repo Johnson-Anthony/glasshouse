@@ -400,6 +400,7 @@ describe("CHEATSHEET", () => {
       "/ Focus search",
       "Alt or F10 Open the menu bar",
       "Alt+letter Open a menu by its underlined letter",
+      "Alt+↑ Alt+↓ Sidebar: move a group",
       "Backspace Open parent",
       "Ctrl+Drag Copy to a folder, tab or breadcrumb",
       "Ctrl+Shift+Tab Previous Tab",
@@ -411,14 +412,20 @@ describe("CHEATSHEET", () => {
       "Drag the tab to the file area's edge Split with a tab",
       "Enter Open selected",
       "Enter Run the highlighted menu item",
+      "Esc Back to the file list from the toolbar, a tab bar, the Inspector or the status bar",
       "Esc Clear the selection",
       "Esc Close a menu",
       "Esc Close modal / palette",
+      "F6 or Shift+F6 Next or previous part of the window (tab bar, toolbar, sidebar, files, Inspector, terminal, status bar, notifications)",
       "Menu or Shift+F10 Context menu of the selection",
+      "Menu or Shift+F10 Sidebar: a row's or a group's menu",
       "Shift+Del Delete permanently",
+      "Tab Next control in the toolbar, a tab bar, the Inspector, the status bar or a notification",
+      "Tab or Shift+Tab Sidebar, file panes and terminal in turn",
       "Type its first letters Jump to a file by name",
       "h l j k or ← → ↓ ↑ Miller columns: parent folder, open, down, up",
       "↑ ↓ → ← Move in a menu; into and out of submenus",
+      "↑ ↓ → ← Sidebar: walk the groups and rows; open or close one",
     ]);
   });
 });
