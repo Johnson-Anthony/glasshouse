@@ -5,6 +5,8 @@ import { fullName, kindIcon } from "../components";
 import type { InspectableFile } from "./Inspector";
 import { errText } from "../errors";
 import { copyText as copyToClipboard } from "../clipboard";
+import { cloudPreviewNote } from "../cloud";
+import { IS_WINDOWS } from "../platform";
 
 // Heuristic: text-like if kind is text/code OR extension matches a plain-text
 // family. Used so the preview can attempt to render small config files that
@@ -404,6 +406,15 @@ function AudioPreview({ file }: { file: InspectableFile }) {
   );
 }
 
+/** Cloud files whose preview the user asked for in this run, by path: the
+ *  Inspector's card and Quick Look are two FilePreviews of one file. */
+const cloudAsked = new Set<string>();
+
+/** Forget which cloud previews were asked for, for tests. */
+export function resetCloudPreviewsForTests(): void {
+  cloudAsked.clear();
+}
+
 export interface FilePreviewProps {
   file: InspectableFile;
   large?: boolean;
@@ -433,12 +444,23 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
 
   const TEXT_CAP = large ? 256 * 1024 : 64 * 1024;
   const imgSizeWarn = isImg && f.entry.size > 10 * 1024 * 1024;
+  // A cloud file isn't read just because it's selected: that could download
+  // it. It's read once the user asks for this file's preview (the card's
+  // button; Quick Look shares the answer, so asking once is enough).
+  // Read from the set on every render, never from state: state from the
+  // file shown before would let this one's first render through.
+  const [, askedNow] = useState(0);
+  const held = !isFolder && f.entry.cloud === true && !cloudAsked.has(f.entry.path);
+  const askForPreview = () => {
+    cloudAsked.add(f.entry.path);
+    askedNow(n => n + 1);
+  };
 
   useEffect(() => {
     setText("");
     setSniffedBinary(false);
     setTextErr("");
-    if (!isTextLike) {
+    if (!isTextLike || held) {
       setTextLoading(false);
       return;
     }
@@ -457,13 +479,13 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
       }
     })();
     return () => { cancelled = true; };
-  }, [f.entry.path, isTextLike, TEXT_CAP]);
+  }, [f.entry.path, isTextLike, TEXT_CAP, held]);
 
   useEffect(() => {
     setImgSrc("");
     setImgErr("");
     setImgDims(null);
-    if (!isImg || imgSizeWarn) {
+    if (!isImg || imgSizeWarn || held) {
       setImgLoading(false);
       return;
     }
@@ -480,7 +502,7 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
       }
     })();
     return () => { cancelled = true; };
-  }, [f.entry.path, isImg, imgSizeWarn]);
+  }, [f.entry.path, isImg, imgSizeWarn, held]);
 
   const loadLargeImage = () => {
     if (!isImg) return;
@@ -516,6 +538,13 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
   let badge: React.ReactNode = null;
   if (isFolder) {
     body = <FolderPreview path={f.entry.path} large={large} />;
+  } else if (held) {
+    body = (
+      <div className="pv-cloud">
+        <div className="ghost" style={{ fontSize: 10 }}>{cloudPreviewNote(IS_WINDOWS)}</div>
+        <button type="button" onClick={askForPreview}>show preview</button>
+      </div>
+    );
   } else if (isImg) {
     if (imgSizeWarn && !imgSrc && !imgLoading && !imgErr) {
       body = (
@@ -575,7 +604,7 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
     badge = <>binary · first {large ? "4 KB" : "512 B"}</>;
   }
 
-  const showTextTools = isTextLike && !sniffedBinary && !!text;
+  const showTextTools = isTextLike && !sniffedBinary && !!text && !held;
   return (
     <div className={"file-preview" + (large ? " pv-large" : "") + (isImg ? " is-img" : "")}>
       {body}

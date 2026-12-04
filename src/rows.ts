@@ -58,6 +58,7 @@ export function entryToRow(
     hidden: e.hidden,
     ext,
     link: e.is_symlink,
+    ...(e.cloud ? { cloud: true } : {}),
     entry: e,
   };
 }

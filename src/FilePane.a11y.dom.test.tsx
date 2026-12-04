@@ -223,6 +223,36 @@ describe("the list modes: a grid", () => {
   });
 });
 
+describe("a cloud file's row", () => {
+  // What a screen reader says for a cell or an option: its text, with a
+  // named image read by its name.
+  const spoken = (el: Element): string => [...el.childNodes].map(n =>
+    n instanceof Element ? (n.getAttribute("role") === "img" ? ` ${n.getAttribute("aria-label")}` : spoken(n)) : n.textContent ?? "").join("");
+
+  it("says so after the name, in words true to this platform, and other rows say nothing", () => {
+    mount([row("report", { ext: "odt", cloud: true }), row("local", { ext: "txt" }), row("shortcut", { link: true, cloud: true })]);
+    // The pane sorts by name.
+    const [local, cloud, both] = rows().map(r => r.querySelector(".name")!);
+    const mark = cloud.querySelector(".cloud")!;
+    expect(mark.getAttribute("role")).toBe("img");
+    // Linux knows the mount, not the file: no "not downloaded" here.
+    expect(mark.getAttribute("aria-label")).toBe("on a cloud mount; may need downloading");
+    expect(mark.getAttribute("title")).toBe("on a cloud mount; may need downloading");
+    expect(spoken(cloud)).toBe("report.odt on a cloud mount; may need downloading");
+    expect(local.querySelector(".cloud")).toBeNull();
+    expect(spoken(local)).toBe("local.txt");
+    expect(spoken(both)).toBe("shortcut symbolic link on a cloud mount; may need downloading");
+  });
+
+  it("says so in a card mode too, where the row is one option", () => {
+    cardMode();
+    mount([row("report", { ext: "odt", cloud: true })]);
+    const [option] = rows();
+    expect(option.getAttribute("role")).toBe("option");
+    expect(spoken(option.querySelector(".name")!)).toBe("report.odt on a cloud mount; may need downloading");
+  });
+});
+
 describe("the card modes: a listbox", () => {
   it("is a listbox of options, with no grid parts", () => {
     cardMode();

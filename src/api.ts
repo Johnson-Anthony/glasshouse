@@ -112,6 +112,9 @@ export interface SkippedFile {
 export interface ReplacePlan {
   files: PlannedFile[];
   skipped: SkippedFile[];
+  /** Cloud files that weren't read (`FileEntry.cloud`), so whether they
+   *  match isn't known. A replace never downloads a file to change it. */
+  cloud_skipped?: number;
   /** The search stopped at `cap` files with matches, and there are more. */
   capped: boolean;
   cap: number;
@@ -497,18 +500,33 @@ export function gitCommitInfo(cwd: string): Promise<CommitInfo> {
   return mustInvoke<CommitInfo>("git_commit_info", { cwd });
 }
 
+/** What Find in Files found, and what it left unread. */
+export interface FindResult {
+  matches: FindMatch[];
+  /** Cloud files it didn't read (`FileEntry.cloud`): a search would
+   *  download each one. Zero when `includeCloud` was set. */
+  cloudSkipped: number;
+}
+
+/** A backend that answers with the matches alone (the demo's) skipped none. */
+const findResult = (r: FindMatch[] | { matches: FindMatch[]; cloud_skipped?: number } | null): FindResult =>
+  Array.isArray(r) ? { matches: r, cloudSkipped: 0 } : { matches: r?.matches ?? [], cloudSkipped: r?.cloud_skipped ?? 0 };
+
 /** Without `opId`, any failure is no matches. With one the search rejects
- *  instead, so a cancel can be told apart from an empty result. */
-export function findInFiles(
+ *  instead, so a cancel can be told apart from an empty result. Cloud
+ *  files are read only with `includeCloud`. */
+export async function findInFiles(
   root: string,
   query: string,
   caseInsensitive: boolean,
   maxResults: number,
   opId?: string,
-): Promise<FindMatch[]> {
-  const args = { root, query, caseInsensitive, maxResults, opId };
-  if (opId) return mustInvoke<FindMatch[]>("find_in_files", args);
-  return safe(() => invoke<FindMatch[]>("find_in_files", args), []);
+  includeCloud = false,
+): Promise<FindResult> {
+  type Raw = Parameters<typeof findResult>[0];
+  const args = { root, query, caseInsensitive, maxResults, opId, includeCloud };
+  if (opId) return findResult(await mustInvoke<Raw>("find_in_files", args));
+  return findResult(await safe(() => invoke<Raw>("find_in_files", args), []));
 }
 
 /** What a Find & Replace would change and leave alone. With `opId` it

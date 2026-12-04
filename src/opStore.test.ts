@@ -92,6 +92,7 @@ describe("an op's questions and notes", () => {
     const id = s.track(key);
     await expect(s.ask({ op_id: id, ask_id: 1, question: { kind: "link" } })).resolves.toBe("skip");
     expect(asked).toEqual([{ kind: "link" }]);
+    expect(s.snapshot()[0].asking).toBe(false);
     // No handler, an id nobody owns, a handler that throws, an op that ended: no answer.
     const plain = s.track(s.begin("hashing"));
     await expect(s.ask({ op_id: plain, ask_id: 1, question: {} })).resolves.toBe("");
@@ -100,6 +101,20 @@ describe("an op's questions and notes", () => {
     await expect(s.ask({ op_id: bad, ask_id: 1, question: {} })).resolves.toBe("");
     s.end(key);
     await expect(s.ask({ op_id: id, ask_id: 2, question: {} })).resolves.toBe("");
+  });
+
+  it("says it's waiting while a question is out", async () => {
+    const { s } = store();
+    let answer!: (a: string) => void;
+    const id = s.track(s.begin("copying dir", "bytes", () => new Promise<string>(r => { answer = r; })));
+    s.progress({ op_id: id, done: 512, total: 1024, note: "skipped 1" });
+    const asked = s.ask({ op_id: id, ask_id: 1, question: {} });
+    expect(s.snapshot()[0].asking).toBe(true);
+    expect(progressText(s.snapshot()[0])).toBe("waiting for your answer · skipped 1");
+    answer("skip");
+    await expect(asked).resolves.toBe("skip");
+    expect(s.snapshot()[0].asking).toBe(false);
+    expect(progressText(s.snapshot()[0])).toBe("50% · 512 B of 1.0 KB · skipped 1");
   });
 
   it("keeps the latest note, which the tray shows after the progress", () => {

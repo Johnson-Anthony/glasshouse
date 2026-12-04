@@ -22,6 +22,9 @@ export interface FileRow {
   ext: string;
   /** The entry is a symbolic link (kind/size describe its target). */
   link: boolean;
+  /** Its contents may have to be fetched before they can be read
+   *  (`FileEntry.cloud`): the row shows the cloud mark. */
+  cloud?: boolean;
 }
 
 /** Runtime payload attached to dynamically-generated items so the menu

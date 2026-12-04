@@ -56,6 +56,9 @@ export interface RunningOp {
   detail: string | null;
   /** The latest note any of its backend ids sent. */
   note: string | null;
+  /** It has asked a question and is waiting for the answer (the dialog may
+   *  be waiting its turn behind another). */
+  asking: boolean;
   cancelled: boolean;
 }
 
@@ -66,6 +69,8 @@ interface Entry {
   ids: Map<string, { done: number; total: number | null }>;
   detail: string | null;
   note: string | null;
+  /** Questions out and not yet answered. */
+  asking: number;
   cancelled: boolean;
   onAsk?: AskHandler;
 }
@@ -97,7 +102,7 @@ export class OpStore {
   /** `onAsk` answers the questions the op's backend ids ask. */
   begin(label: string, unit: OpUnit = "bytes", onAsk?: AskHandler): number {
     const key = this.nextKey++;
-    this.ops.set(key, { label, unit, startedAt: this.now(), ids: new Map(), detail: null, note: null, cancelled: false, onAsk });
+    this.ops.set(key, { label, unit, startedAt: this.now(), ids: new Map(), detail: null, note: null, asking: 0, cancelled: false, onAsk });
     this.changed();
     return key;
   }
@@ -107,12 +112,18 @@ export class OpStore {
    *  handler, or its handler fails: the backend then stops asking. */
   async ask(a: OpAsk): Promise<string> {
     const key = this.owner.get(a.op_id);
-    const handler = key === undefined ? undefined : this.ops.get(key)?.onAsk;
-    if (!handler) return "";
+    const e = key === undefined ? undefined : this.ops.get(key);
+    const handler = e?.onAsk;
+    if (!e || !handler) return "";
+    e.asking++;
+    this.changed();
     try {
       return await handler(a.question);
     } catch {
       return "";
+    } finally {
+      e.asking--;
+      this.changed();
     }
   }
 
@@ -180,6 +191,7 @@ export class OpStore {
         total: known ? parts.reduce((n, p) => n + (p.total ?? 0), 0) : null,
         detail: e.detail,
         note: e.note,
+        asking: e.asking > 0,
         cancelled: e.cancelled,
       };
     });

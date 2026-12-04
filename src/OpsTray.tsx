@@ -16,9 +16,12 @@ function formatBytes(n: number): string {
 
 /** "41% · 1.2 GB of 2.9 GB", or a count when the size isn't known, or what
  *  the op says it's doing (git's latest line). An op's note goes after it
- *  (a copy's "skipped 3"). */
-export function progressText(op: Pick<RunningOp, "done" | "total" | "unit" | "detail"> & { note?: string | null }): string {
-  const text = progressOnly(op);
+ *  (a copy's "skipped 3"). An op that has asked something says it's
+ *  waiting, since its question may be in line behind another dialog. */
+export function progressText(
+  op: Pick<RunningOp, "done" | "total" | "unit" | "detail"> & { note?: string | null; asking?: boolean },
+): string {
+  const text = op.asking ? "waiting for your answer" : progressOnly(op);
   return op.note ? `${text} · ${op.note}` : text;
 }
 

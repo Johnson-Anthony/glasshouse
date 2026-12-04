@@ -11,6 +11,7 @@ import { DropHighlight, dragCopies, dropPaths, dropTargetOf, keepSelection, left
 import { splitBreadcrumb } from "./paths";
 import { kbKeys, searchPalette } from "./palette";
 import { IS_WINDOWS } from "./platform";
+import { cloudWords } from "./cloud";
 import type { SortDir, SortKey } from "./state";
 import { TAG_COLOR_MAP, type TagSet } from "./Sidebar";
 import { isModalOpen } from "./dialogs/modal";
@@ -426,6 +427,15 @@ export function LinkMark() {
   return <span className="link" role="img" title="symbolic link" aria-label="symbolic link">↪</span>;
 }
 
+/** Marks a file whose contents may have to be fetched before they can be
+ *  read. Like the link mark it's a named image in the name cell, so a
+ *  screen reader says it after the name; the words are what's known on this
+ *  platform (cloud.ts). */
+export function CloudMark() {
+  const words = cloudWords(IS_WINDOWS);
+  return <span className="cloud" role="img" title={words} aria-label={words}>☁</span>;
+}
+
 /** What a git status letter means, for a screen reader. */
 const GIT_WORDS: Record<string, string> = { M: "modified", A: "added", D: "deleted", U: "conflicted", "?": "untracked" };
 
@@ -480,6 +490,7 @@ const PaneRow = React.memo(function PaneRow({
         <span className={f.hidden ? "hid" : undefined}>{f.name}</span>
         {showExtensions && f.ext && !f.hidden && f.kind !== "folder" && <span className="ext">.{f.ext}</span>}
         {f.link && <LinkMark />}
+        {f.cloud && <CloudMark />}
         {card && f.kind === "folder" && <span className="sr-only">, folder</span>}
       </span>
       <span className="tag c-tag" role={cell}>
