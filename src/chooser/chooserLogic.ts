@@ -55,6 +55,15 @@ export function acceptLabel(req: Pick<ChooserRequest, "acceptLabel" | "kind" | "
   return "Save";
 }
 
+/** The window's title, which is also the page's: the app's, else what the
+ *  dialog does. The same words as `Chooser::title` in chooser.rs, which
+ *  titles the native window. */
+export function windowTitle(req: Pick<ChooserRequest, "title" | "kind" | "directory">): string {
+  if (req.title.trim()) return req.title;
+  if (req.kind === "open") return req.directory ? "Select Folder" : "Open File";
+  return req.kind === "save" ? "Save File" : "Save Files";
+}
+
 /** The folder the dialog opens in: the file being saved again's, the
  *  app's folder, the last one this app picked from, home. */
 export function startFolder(req: ChooserRequest, last: string | null, home: string | null, ops: Pick<PathOps, "parentPath">): string {

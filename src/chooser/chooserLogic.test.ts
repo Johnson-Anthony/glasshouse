@@ -56,6 +56,14 @@ describe("labels and starting state", () => {
     expect(L.acceptLabel(req({ kind: "save", acceptLabel: "_" }))).toBe("Save");
   });
 
+  it("titles the window as chooser.rs does: the app's title, else what it does", () => {
+    expect(L.windowTitle(req({ title: "Attach a File" }))).toBe("Attach a File");
+    expect(L.windowTitle(req({ title: "  " }))).toBe("Open File");
+    expect(L.windowTitle(req({ directory: true }))).toBe("Select Folder");
+    expect(L.windowTitle(req({ kind: "save", directory: true }))).toBe("Save File");
+    expect(L.windowTitle(req({ kind: "saveFiles" }))).toBe("Save Files");
+  });
+
   it("starts where the app asked, else where it last picked, else home", () => {
     expect(L.startFolder(req({ currentFile: "/d/x.txt", currentFolder: "/e" }), "/last", "/home/u", ops)).toBe("/d");
     expect(L.startFolder(req({ currentFolder: "/e" }), "/last", "/home/u", ops)).toBe("/e");
