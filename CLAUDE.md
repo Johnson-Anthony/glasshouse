@@ -31,6 +31,7 @@ Task sessions are run by a lead Claude session, which acts for the user. Its ses
 # Gotchas
 - A new Rust command must also be listed in `src-tauri/permissions/app.toml`, in the group that matches what it can do; `build.rs` fails the build otherwise.
 - A new git menu item that runs through `git_run` needs its subcommand and flags in `GIT_RUN_ALLOWED` in `commands/git.rs`, or the backend refuses it.
+- Start every process through `src-tauri/src/child_env.rs` (`command`, `app_command` for a program that opens a window, `own_command` for glasshouse itself, `pty_command`), and change this process's environment only with `child_env::set_for_self`. A test fails on any other `Command::new`, `CommandBuilder::new` or `env::set_var` outside test code.
 - A function called only from Linux-only code is dead code on Windows, and Windows clippy (`-D warnings`) fails on it: add `#[cfg_attr(not(target_os = "linux"), allow(dead_code))]`. This broke Windows CI three times on 2026-11-20 and again on 11-21 (a const in `tab_drag.rs`); an item only Linux code uses can also be `#[cfg(target_os = "linux")]` itself.
 - `cfg(windows)` Rust code can't be fully built on this Linux machine; the windows-latest CI job is its first real compile. Pure-Rust Windows helpers can be type-checked here through a scratch crate (recipe in `~/.claude/environment.md`). Say in your report what wasn't built.
 - `.claude/launch.json` is tracked (the `site` preview). To preview something else, add a configuration to it; don't replace the file, and don't commit temporary entries.

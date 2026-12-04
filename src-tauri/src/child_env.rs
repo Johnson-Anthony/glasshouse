@@ -311,11 +311,22 @@ mod linux {
         /// unmarked one does. The child lists its own descriptors.
         #[test]
         fn marked_descriptors_stay_with_this_process() {
+            // High numbers, so the listing's own descriptor in the child
+            // (the lowest free one) can't be taken for one of these.
             let open_pipe = || {
                 let mut fds = [0; 2];
-                // SAFETY: pipe writes two descriptors into the array.
-                assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
-                fds
+                // SAFETY: pipe writes two descriptors into the array;
+                // F_DUPFD copies one (without close-on-exec) to the lowest
+                // free number from 900, and the original is closed.
+                unsafe {
+                    assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+                    fds.map(|fd| {
+                        let high = libc::fcntl(fd, libc::F_DUPFD, 900);
+                        assert!(high >= 900);
+                        libc::close(fd);
+                        high
+                    })
+                }
             };
             let (marked, kept) = (open_pipe(), open_pipe());
             close_on_exec(&marked);
