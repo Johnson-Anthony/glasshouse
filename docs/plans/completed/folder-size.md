@@ -28,6 +28,7 @@ Spec (survey-2 §25): Properties shows "—" for a folder's size, and nothing ca
 - [x] decision, ARCHITECTURE, hand checks L24 and W24
 - [x] found on the way: Alt+Enter with the file list focused opened the focused row instead of Properties (FilePane took every Enter); fixed, with a vitest and e2e flow 12 using it
 - [x] final checks (after merging main at afd4f77): pnpm build, pnpm test 1610 passed / 2 skipped, check:wiring 0 findings, notices up to date, site:build, site:capture check 25 PASS, clippy -D warnings clean, cargo test 635 passed / 6 ignored, debug build, pnpm e2e 21 of 21
+- [x] after merging main again at 23ea3ac (Rust only): clippy clean, debug build, pnpm e2e 21 of 21, cargo test 635 passed in most runs. main's `archive_view::tests::going_between_folders_reads_the_archive_once_until_it_changes` still fails now and then ("the index was read again"): 1 of 40 runs with this branch's tests skipped, 2 of 40 with them, so it isn't this branch's
 - [x] handoff: done
 
 Not built: the Windows branches compile only on CI; they were type-checked through a scratch crate (`--target x86_64-pc-windows-msvc`). Left for later (in the decision): a "Folder Size" menu command for several selected folders, parallel walkers.
