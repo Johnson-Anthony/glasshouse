@@ -60,6 +60,8 @@ For the report: how tasks 51 (thumbnails) and 25 (folder size) should use the cl
 
 - 2026-12-04, later: `main` merged again at 28f3642 (the list-gap fix in `paneWindow.ts`, task 55 in the backlog); no conflict, no Rust change. The frontend, e2e and site checks were run again on that tree and the demo rebuilt.
 
+- 2026-12-04, after the merge into `main` (4ecd930), on the lead's word: the closing message of a copy or move that skipped something stays until it's dismissed (it went after 15 seconds), and "show skipped" works for as long as it's there. Frontend only: `sticky` toasts in `DialogHost.tsx`, `reportTransfer`, `transferUi.dom.test.tsx`. Checks: `pnpm build`, vitest, `site:build`, `site:capture check`; no Rust build and no e2e run, since nothing under `src-tauri` changed and the lead asked for none.
+
 **The lead's conditions:** 1 (count per kind, the list from the toast, "still where they were", the tray's "skipped N"): `transfer.ts` `summarize`/`leftDetails`, `transferUi.ts` `reportTransfer`, `OpsTray.tsx`. 2 (GVfs by backend): `cloud.rs` `GVFS_CLOUD`, with the list and the reasons in the cloud-flag decision. 3 (wording per platform): `src/cloud.ts`, in the row's name through `CloudMark`. 4 (the queue keeps the focus rules): `dialogs/queue.dom.test.tsx`.
 
 **Checks**, on the tree merged with `main` at 28f3642 (Rust on the tree merged at c2dd4c7; nothing in `src-tauri` changed between them): clippy with `-D warnings` clean; cargo test 556 passed, 6 ignored; `pnpm build` ok; vitest 102 files, 1485 passed, 2 skipped; `check:wiring` 0 problems; `notices --check` up to date; debug build ok; e2e 15 of 15; `site:build` ok; `site:capture check` 25 pass; `site:capture a11y` 26 pass.
@@ -70,4 +72,4 @@ For the report: how tasks 51 (thumbnails) and 25 (folder size) should use the cl
 - Task 25 (folder size) and task 51 (thumbnails): how to use the cloud flag is in the cloud-flag decision's "For other tasks".
 - Task 39 (names in dialog text): the question and the skipped list show names through `shownName`, and every dialog through `defused`. The backend's sentence in a question (`message`) gets `defused` only.
 - Task 55 (archives open inside glasshouse): what an extraction needs from `copy_items.rs` and `runTransfer` to reuse the questions, the closing count and undo is in the item-questions decision's "For task 55".
-- Known limits are listed at the end of each decision file. The two most likely to be met: Undo refuses a move in which a followed folder link's target had skips, and the skipped list is only reachable from the toast (15 s).
+- Known limits are listed at the end of each decision file. The two most likely to be met: Undo refuses a move in which a followed folder link's target had skips, and a toast's buttons can't be reached with Tab.

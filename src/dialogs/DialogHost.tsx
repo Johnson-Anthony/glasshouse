@@ -81,7 +81,11 @@ interface ToastOptions {
   message: string;
   variant?: DialogVariant;
   timeout?: number;
-  /** A button on the toast, which closes it. */
+  /** Stays until its "dismiss" button is pressed, whatever `timeout` says:
+   *  for a message that's the only way to something (what a copy skipped). */
+  sticky?: boolean;
+  /** A button on the toast, which closes it. On a sticky toast it doesn't:
+   *  it can be used for as long as the toast is there. */
   action?: { label: string; run: () => void };
 }
 
@@ -138,6 +142,7 @@ interface ToastState {
   id: number;
   message: string;
   variant: DialogVariant;
+  sticky: boolean;
   action?: ToastOptions["action"];
 }
 
@@ -203,6 +208,12 @@ function variantColor(v: DialogVariant | undefined): string {
     default: return "var(--accent)";
   }
 }
+
+/** A button on a toast, outlined in `edge`. */
+const toastBtn = (edge: string): React.CSSProperties => ({
+  marginLeft: 10, background: "transparent", border: `1px solid ${edge}`,
+  color: "var(--fg-0)", padding: "1px 8px", borderRadius: 2, cursor: "pointer", font: "inherit",
+});
 
 export function DialogHost() {
   const [state, setState] = useState<DialogState>(null);
@@ -282,9 +293,12 @@ export function DialogHost() {
           id,
           message: defused(opts.message),
           variant: opts.variant ?? "info",
+          sticky: opts.sticky ?? false,
           action: opts.action,
         };
         setToasts((prev) => [...prev, t]);
+        // A sticky one has no timer: only its "dismiss" button closes it.
+        if (t.sticky) return;
         const ms = opts.timeout ?? 2600;
         window.setTimeout(() => {
           setToasts((prev) => prev.filter((x) => x.id !== id));
@@ -635,7 +649,7 @@ export function DialogHost() {
               fontSize: 12,
               maxWidth: "60ch",
               boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
-              pointerEvents: t.action ? "auto" : undefined,
+              pointerEvents: t.action || t.sticky ? "auto" : undefined,
             }}>
               <span aria-hidden="true" style={{ color: variantColor(t.variant), marginRight: 6 }}>●</span>
               {t.message}
@@ -643,14 +657,18 @@ export function DialogHost() {
                 <button
                   type="button"
                   onClick={() => {
-                    setToasts(prev => prev.filter(x => x.id !== t.id));
+                    if (!t.sticky) setToasts(prev => prev.filter(x => x.id !== t.id));
                     t.action?.run();
                   }}
-                  style={{
-                    marginLeft: 10, background: "transparent", border: `1px solid ${variantColor(t.variant)}`,
-                    color: "var(--fg-0)", padding: "1px 8px", borderRadius: 2, cursor: "pointer", font: "inherit",
-                  }}
+                  style={toastBtn(variantColor(t.variant))}
                 >{t.action.label}</button>
+              )}
+              {t.sticky && (
+                <button
+                  type="button"
+                  onClick={() => setToasts(prev => prev.filter(x => x.id !== t.id))}
+                  style={toastBtn("var(--fg-3)")}
+                >dismiss</button>
               )}
             </div>
           ))}
