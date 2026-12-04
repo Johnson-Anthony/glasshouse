@@ -33,4 +33,17 @@ Decisions: `docs/decisions/2026-12-04-thumbnails-*.md`.
 - Hand checks L25 and W25.
 
 ## Status
-- [ ] plan
+Done 2026-12-04.
+- [x] plan (approved by the lead, with the `image` crate and our own cache)
+- [x] backend: `commands/thumbnail.rs` (queue, checks, decode, cache), `thumbnail_win.rs` (network drives on Windows), zip entries through `archive_view.rs`
+- [x] the lead's three points: a "decoding" marker per key (a leftover one at start becomes "no thumbnail" plus a log line), the cache folder 0700, a private tab reads the cache and writes nothing, "clear thumbnail cache" in Preferences, the folder named in the README's data and uninstall notes; card modes still render every row, and the page keeps at most 400 pictures
+- [x] frontend: `thumbs.ts`, `Thumb.tsx`, the card modes' CSS, the setting, the Inspector's large-image preview
+- [x] tests: 23 cargo (formats, hostile files, caps, links, FIFO, zip, cache, markers, queue), 16 vitest, e2e flow 13
+- [x] decisions (`2026-12-04-thumbnails-decoding.md`, `…-cache.md`), ARCHITECTURE.md, hand checks L25 and W25, demo mock handlers
+
+Benchmark (e2e harness under Xvfb, debug build, 3000 JPEGs of 3000×2000 px, 818 MB, cold cache, Grid):
+- listed in 842 ms; first screen of pictures in 12.3 s (a debug build decodes a 6-megapixel JPEG in about 1 s on each of the two workers; release is optimized and much faster, not measured here)
+- scrolling the whole folder at 60 px a frame: 1547 frames, p50 17 ms, p95 27 ms, p99 30 ms, max 73 ms, 1 frame over 50 ms
+- memory (app / web view, RSS): 227 / 905 MB before, 267 / 1058 MB after the scroll, 268 / 1067 MB with the last screen filled. The web view's growth comes mostly from 3000 cards being rendered (existing behaviour); pictures are capped at 400 in memory and dropped off screen.
+
+Not built or run here: the Windows paths compile first in CI (only `thumbnail_win.rs` was type-checked through a scratch crate), and flow 13 hasn't run on Windows. Left out: tiff, avif, heic/heif, psd, xcf, camera raw.
