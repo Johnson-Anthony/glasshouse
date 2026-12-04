@@ -36,7 +36,7 @@ import { StatusBar } from "./StatusBar";
 import { STATUS_DEFAULTS, loadStatusItems } from "./statusItems";
 import { firstRunPins, mergePins } from "./places";
 import { Menubar, ContextMenu, setDynamicGitCwd, type MenuToggleState } from "./menus";
-import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, OTHER_PANE_LABELS, type MenuItemDef, type DynamicPayload } from "./data";
+import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_DEVICE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, OTHER_PANE_LABELS, type MenuItemDef, type DynamicPayload } from "./data";
 import {
   undoLast,
   redoLast,
@@ -45,6 +45,7 @@ import {
 } from "./state";
 import { COMMAND_CHAIN, type HandlerCtx } from "./handlers";
 import type { PaneCommands } from "./handlers/types";
+import { deviceActions } from "./devices";
 import { cmdState } from "./commandState";
 import { clipboardPaths, copyText, useCutPaths } from "./clipboard";
 import { sshProfileFor } from "./remotes";
@@ -93,6 +94,7 @@ import {
   type FindMatch,
   type ShellProfile,
   type UpdateAvailable,
+  type Drive,
 } from "./api";
 import { runTransfer, planTransfer, type TransferOp } from "./transfer";
 import { loadTags, movePath, reloadTags, renamePath, setTags, trashPath, useTags } from "./tags";
@@ -954,8 +956,8 @@ export function App() {
     openCtxMenu(e, CONTEXT_EMPTY);
   };
 
-  const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind) => {
-    cmdState.contextTarget = { kind: "sidebar", path, rowKind };
+  const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind, device?: Drive) => {
+    cmdState.contextTarget = { kind: "sidebar", path, rowKind, device };
     let menu: MenuItemDef[];
     switch (rowKind) {
       case "pinned":
@@ -985,9 +987,16 @@ export function App() {
       case "tree-folder":
         menu = CONTEXT_SIDEBAR_FOLDER;
         break;
-      case "drive":
-        menu = CONTEXT_SIDEBAR_DRIVE;
+      case "drive": {
+        // Mount, Unmount and Eject as the device allows; a volume that
+        // isn't mounted has no folder to open or copy the path of.
+        const can = device ? deviceActions(device) : [];
+        const actions = CONTEXT_SIDEBAR_DEVICE.filter(it => it.kind === "item" && (can as string[]).includes(it.label));
+        const body = device && !device.mounted ? [] : CONTEXT_SIDEBAR_DRIVE;
+        menu = actions.length > 0 && body.length > 0 ? [...body, { kind: "sep" }, ...actions] : [...body, ...actions];
+        if (menu.length === 0) return;
         break;
+      }
       case "remote":
         menu = CONTEXT_SIDEBAR_REMOTE;
         break;

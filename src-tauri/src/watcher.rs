@@ -118,6 +118,44 @@ impl WatcherState {
     pub fn unwatch_window(&self, label: &str) -> usize {
         unwatch_window(self, label)
     }
+
+    /// Lets go of the OS watch on every folder at or under `dir`, keeping
+    /// who watches them: a watch holds its volume open on Windows, and a
+    /// drive can't be ejected while it does (`devices.rs`). Returns the
+    /// folders, for `resume` if the drive stays after all. A folder left
+    /// paused is watched again by the next `watch_dir` for it.
+    #[cfg(any(windows, test))]
+    pub fn pause_under(&self, dir: &Path) -> Vec<PathBuf> {
+        let mut watched = crate::lock(&self.watched);
+        let mut paused = Vec::new();
+        for (pb, reg) in watched.iter_mut().filter(|(pb, reg)| reg.active && under(pb, dir)) {
+            reg.active = false;
+            paused.push(pb.clone());
+        }
+        for pb in &paused {
+            let _ = drop_os_watch(self, pb);
+        }
+        paused
+    }
+
+    /// Watches again the folders `pause_under` returned that windows still want.
+    #[cfg(any(windows, test))]
+    pub fn resume(&self, paused: &[PathBuf]) {
+        let mut watched = crate::lock(&self.watched);
+        let mut guard = crate::lock(&self.debouncer);
+        let Some(deb) = guard.as_mut() else { return };
+        for pb in paused {
+            if let Some(reg) = watched.get_mut(pb).filter(|r| !r.active) {
+                reg.active = deb.watch(pb, RecursiveMode::NonRecursive).is_ok();
+            }
+        }
+    }
+}
+
+/// Whether `path` is `dir` or inside it, compared as `same_dir` does.
+#[cfg(any(windows, test))]
+fn under(path: &Path, dir: &Path) -> bool {
+    path.ancestors().any(|a| same_dir(a, dir))
 }
 
 /// Whether two folder paths name the same folder as the frontend compares

@@ -17,6 +17,7 @@ import { copyText } from "../clipboard";
 import { sshProfileFor } from "../remotes";
 import { showError } from "../errorDialog";
 import { cdCommand } from "../shellCd";
+import { mountDevice, removeDevice } from "../deviceActions";
 
 // Commands from a context menu opened on a tab, a saved remote, or a
 // sidebar/breadcrumb row. Runs first; the menu's target is in
@@ -48,6 +49,23 @@ export const targetHandler: Handler = (label, ctx) => {
   // click with the same label doesn't misfire.
   const ctxT = cmdState.contextTarget;
   if (ctxT) {
+    if (ctxT.kind === "sidebar" && ctxT.rowKind === "drive" && ctxT.device) {
+      // A DEVICES row's own commands; its other items (Open, Copy Path…)
+      // are the sidebar rows' below. The list follows on its own
+      // (`devices-changed`), and tabs on a device that went go home.
+      const device = ctxT.device;
+      switch (label) {
+        case "Mount":
+          cmdState.contextTarget = null;
+          void mountDevice(device).then(point => { if (point) activeHandle?.actions.goTo(point); });
+          return true;
+        case "Unmount":
+        case "Eject":
+          cmdState.contextTarget = null;
+          void removeDevice(device, label);
+          return true;
+      }
+    }
     if (ctxT.kind === "tab" && typeof ctxT.tabIndex === "number") {
       switch (label) {
         case "Close Tab":

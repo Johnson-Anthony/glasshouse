@@ -102,6 +102,15 @@ windows = { version = "0.58", features = [
     "Win32_System_Ole",
     "Win32_System_Com_StructuredStorage",
     "Win32_Graphics_Gdi",
+    # The sidebar's devices (devices/win32.rs, commands/drive_letters.rs):
+    # which bus a disk is on, the hidden window that hears drives come and
+    # go (its window class needs Win32_Graphics_Gdi, above), and Eject
+    # (cfgmgr32's device eject, or the media's).
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell_Common",
 ] }
 
 # Dragging files out on Windows: OLE DoDragDrop with CF_HDROP

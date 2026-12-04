@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // useTabState against a fake backend: re-reads that find nothing new render
 // nothing, re-lists keep the selection on its files, navigating drops the
-// old folder's rows at once, bursts of reports are spaced out, and a tab in
-// the background waits until it's shown.
+// old folder's rows at once, bursts of reports are spaced out, a tab in
+// the background waits until it's shown, and a tab on a device that went
+// goes home.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ const fake = vi.hoisted(() => ({
   dirs: {} as Record<string, FileEntry[]>,
   git: null as GitInfo | null,
   onFsChanged: [] as Array<(e: { payload: string }) => void>,
+  onDeviceGone: [] as Array<(e: { payload: unknown }) => void>,
   copy: <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T,
 }));
 vi.mock("./api", () => ({
@@ -23,15 +25,20 @@ vi.mock("./api", () => ({
   watchDir: vi.fn(async () => {}),
   unwatchDir: vi.fn(async () => {}),
   appendRecent: vi.fn(async () => {}),
+  homeDir: vi.fn(async () => "/home/ann"),
 }));
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (_name: string, cb: (e: { payload: string }) => void) => {
+  listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
+    if (name === "device-gone") {
+      fake.onDeviceGone.push(cb);
+      return () => { fake.onDeviceGone = fake.onDeviceGone.filter(f => f !== cb); };
+    }
     fake.onFsChanged.push(cb);
     return () => { fake.onFsChanged = fake.onFsChanged.filter(f => f !== cb); };
   }),
 }));
 
-import { gitStatus, readDir } from "./api";
+import { gitStatus, homeDir, readDir } from "./api";
 import { REFRESH_GAP_MS } from "./refreshGate";
 import { useTabState, type TabSeed, type UseTabResult } from "./state";
 import type { TabSort } from "./session";
@@ -70,6 +77,7 @@ beforeEach(async () => {
   fake.dirs = { "/w": ["a", "b", "c"].map(n => entry("/w", n)), "/x": [entry("/x", "z")] };
   fake.git = { repo_root: "/w", branch: "main", ahead: 0, behind: 0, dirty: 1 };
   fake.onFsChanged = [];
+  fake.onDeviceGone = [];
   renders = 0;
   shown = true;
   host = document.createElement("div");
@@ -81,6 +89,7 @@ afterEach(() => {
   act(() => root.unmount());
   vi.mocked(readDir).mockClear();
   vi.mocked(gitStatus).mockClear();
+  vi.mocked(homeDir).mockClear();
 });
 
 describe("useTabState re-reads", () => {
@@ -228,6 +237,64 @@ describe("useTabState navigation", () => {
     expect(tab.state.loading).toBe(false);
     // A navigation takes a dirty count up to one poll old.
     expect(vi.mocked(gitStatus).mock.calls.at(-1)).toEqual(["/x", 30000]);
+  });
+});
+
+describe("useTabState when a device goes", () => {
+  // The backend names the mount points that went, to every window.
+  const gone = async (payload: unknown) => {
+    act(() => { for (const cb of fake.onDeviceGone) cb({ payload }); });
+    await settle();
+  };
+  const open = async (path: string) => {
+    act(() => tab.actions.goTo(path));
+    await settle();
+  };
+
+  it("goes home from a folder on it", async () => {
+    await open("/run/media/ann/STICK/photos");
+    await gone(["/run/media/ann/STICK"]);
+    expect(tab.state.path).toBe("/home/ann");
+    // Back still leads where it was: the stick may be plugged in again.
+    expect(tab.state.historyBack.at(-1)).toBe("/run/media/ann/STICK/photos");
+  });
+
+  it("goes home from the mount point itself", async () => {
+    await open("/run/media/ann/STICK");
+    await gone(["/mnt/other", "/run/media/ann/STICK"]);
+    expect(tab.state.path).toBe("/home/ann");
+  });
+
+  it("stays where it is when another device goes", async () => {
+    await gone(["/run/media/ann/STICK"]);
+    expect(tab.state.path).toBe("/w");
+    await open("/run/media/ann/STICK2/x");
+    await gone(["/run/media/ann/STICK"]);
+    expect(tab.state.path).toBe("/run/media/ann/STICK2/x");
+    expect(vi.mocked(homeDir)).not.toHaveBeenCalled();
+  });
+
+  it("goes home in a background tab too", async () => {
+    await open("/run/media/ann/STICK");
+    shown = false;
+    act(() => root.render(<Host />));
+    await gone(["/run/media/ann/STICK"]);
+    expect(tab.state.path).toBe("/home/ann");
+  });
+
+  it("takes a report that isn't a list of paths as nothing", async () => {
+    await open("/run/media/ann/STICK");
+    await gone("/run/media/ann/STICK");
+    await gone([7, null, { path: "/run/media/ann/STICK" }, "", "/"]);
+    await gone(null);
+    expect(tab.state.path).toBe("/run/media/ann/STICK");
+  });
+
+  it("stops listening when the tab closes", () => {
+    expect(fake.onDeviceGone).toHaveLength(1);
+    act(() => root.unmount());
+    expect(fake.onDeviceGone).toHaveLength(0);
+    root = createRoot(host);
   });
 });
 

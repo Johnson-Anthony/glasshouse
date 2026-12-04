@@ -5,12 +5,13 @@
 // process. Flow 4: a tab moved to a new window. Flow 5: Copy, Cut and Paste
 // through the OS clipboard, with another app on the other side (xclip on
 // Linux, PowerShell on Windows). Flow 6 (Linux): a folder reached through a
-// symlink. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
+// symlink. Flow 7 (Linux, where FUSE can be used): a mount that comes and
+// goes while the app runs. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -701,6 +702,106 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
   await waitFor("the paste to find the item already there", () => session.execute(() => document.body.innerText.includes("already there")));
   assert.equal(await session.execute(() => document.body.innerText.includes("already exists")), false, "no question about a taken name");
   assert.deepEqual(readdirSync(real).filter(n => n.startsWith("note")), ["note.txt"]);
+});
+
+// Flow 7. The mounts are FUSE ones in the scratch home, which need no root:
+// fuse-overlayfs (it comes with podman) or rclone, whichever is installed.
+test("a mount that comes and goes", { timeout: 180_000, skip: IS_WINDOWS && "drives coming and going are hand checks there (docs/testing/windows.md)" }, async t => {
+  const have = name => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0;
+  const unmounter = ["fusermount3", "fusermount"].find(have);
+  const tool = ["fuse-overlayfs", "rclone"].find(have);
+  if (!tool || !unmounter || !existsSync("/dev/fuse")) {
+    assert.ok(!process.env.E2E_NEED_FUSE, "E2E_NEED_FUSE is set, and there's no FUSE tool to mount with");
+    notes.push("no FUSE here (fuse-overlayfs or rclone, fusermount, /dev/fuse): the devices flow didn't run");
+    t.skip("no FUSE tool to make a mount with");
+    return;
+  }
+  // Not in a folder the app lists: a stopped server's mount point holds up
+  // whoever looks at it, and this flow is about the devices list alone.
+  const base = join(home, "e2e mounts");
+  const servers = [];
+  /** Mounts a folder of `files` at `<base>/<name>`; null if it can't be. */
+  const mount = async (name, files) => {
+    const point = join(base, name);
+    const [lower, upper, work] = ["lower", "upper", "work"].map(d => join(scratch, "fuse", name, d));
+    for (const d of [point, lower, upper, work]) mkdirSync(d, { recursive: true });
+    for (const f of files) writeFileSync(join(lower, f), `${f}\n`);
+    const args = tool === "fuse-overlayfs"
+      ? ["-f", "-o", `lowerdir=${lower},upperdir=${upper},workdir=${work}`, point]
+      : ["mount", lower, point, "--config", "/dev/null"];
+    const server = spawn(tool, args, { stdio: "ignore" });
+    servers.push({ server, point });
+    const mounted = () => readFileSync("/proc/self/mountinfo", "utf8").split("\n").some(l => l.split(" ")[4] === point.replace(/ /g, "\\040"));
+    try {
+      await waitFor(`${tool} to mount ${point}`, () => mounted() || (server.exitCode !== null ? Promise.reject(new Error(`${tool} exited ${server.exitCode}`)) : null), { timeoutMs: 20_000 });
+      return point;
+    } catch (e) {
+      notes.push(`${tool} couldn't mount here (${e.message}): the devices flow didn't run`);
+      return null;
+    }
+  };
+  const unmount = point => spawnSync(unmounter, ["-u", "-z", point]);
+  t.after(() => {
+    for (const { server, point } of servers) {
+      try { server.kill("SIGCONT"); } catch { /* gone */ }
+      unmount(point);
+      try { server.kill(); } catch { /* gone */ }
+    }
+  });
+  /** The DEVICES rows: where each is and its small line. */
+  const devices = () => session.execute(() => {
+    const group = document.querySelector('[data-sb-group-title="DEVICES"]')?.closest(".sb-group");
+    return group ? [...group.querySelectorAll(".sb-device")].map(r => ({ title: r.getAttribute("title"), detail: r.querySelector(".sb-device-detail")?.textContent ?? "" })) : [];
+  });
+  const deviceAt = (point, what = `a device at ${point}`) => waitFor(what, async () => (await devices()).find(d => d.title === point) ?? null, { timeoutMs: 20_000 });
+  const crumb = () => session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+
+  // It shows up by itself: nothing reloads the page or touches the window.
+  const first = await mount("first", ["on-the-first.txt"]);
+  if (!first) {
+    assert.ok(!process.env.E2E_NEED_FUSE, "E2E_NEED_FUSE is set, and the mount failed");
+    t.skip("FUSE mounts can't be made here");
+    return;
+  }
+  const row = await deviceAt(first, "the new mount among the devices");
+  assert.match(row.detail, / \/ /, `the mount says how full it is: ${row.detail}`);
+
+  // A click opens it.
+  await session.click(await session.execute(point => {
+    const group = document.querySelector('[data-sb-group-title="DEVICES"]').closest(".sb-group");
+    return [...group.querySelectorAll(".sb-device")].find(r => r.getAttribute("title") === point);
+  }, first));
+  await waitFor("the mount's folder in the pane", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row .name")].some(n => n.textContent.trim() === "on-the-first.txt")));
+  assert.equal(await crumb(), "first");
+
+  // Its server stops answering (a share whose machine went away). The list
+  // still follows the next change, within a few seconds, and the dead mount
+  // stays in it without its numbers.
+  servers[0].server.kill("SIGSTOP");
+  const began = Date.now();
+  const second = await mount("second", []);
+  assert.ok(second, "the second mount");
+  await deviceAt(second, "the second mount among the devices, with the first one's server stopped");
+  const waited = Date.now() - began;
+  assert.ok(waited < 15_000, `the list took ${waited} ms with a dead mount in it`);
+  const dead = await waitFor("the dead mount without numbers", async () => {
+    const d = (await devices()).find(d => d.title === first);
+    return d && !/ \/ /.test(d.detail) ? d : null;
+  });
+  assert.ok(dead.detail.length > 0, "its small line still says what it is");
+  servers[0].server.kill("SIGCONT");
+
+  // Unmounted from outside the app: the row goes, and the tab that was on
+  // it goes home.
+  assert.equal(unmount(first).status, 0, "unmounting the first mount");
+  await waitFor("the first mount to leave the devices", async () => !(await devices()).some(d => d.title === first));
+  await waitFor("the tab to go home", async () => (await crumb()) === basename(home));
+  assert.ok((await devices()).some(d => d.title === second), "the other mount is still listed");
+  assert.equal(unmount(second).status, 0, "unmounting the second mount");
+  await waitFor("the second mount to leave the devices", async () => !(await devices()).some(d => d.title === second));
+  const dialog = await session.execute(() => [...document.querySelectorAll("button")].some(b => /^(ok|cancel)$/.test(b.textContent.trim()) && b.offsetParent !== null));
+  assert.equal(dialog, false, "no dialog about any of it");
 });
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {

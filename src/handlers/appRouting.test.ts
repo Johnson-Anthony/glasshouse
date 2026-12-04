@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileEntry } from "../api";
+import type { Drive, FileEntry } from "../api";
 import * as api from "../api";
 import { cmdState, type ContextTarget } from "../commandState";
 import {
   CONTEXT_BREADCRUMB, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_FOLDER,
   CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, type MenuItemDef,
 } from "../data";
+import { BackendError } from "../errors";
 import { undoStack, type UseTabResult } from "../state";
 import { COMMAND_CHAIN, HANDLERS, type AppCommands, type Handler, type HandlerCtx } from "./index";
 import { appHandler } from "./app";
@@ -28,6 +29,13 @@ vi.mock("../dialogs/DialogHost", () => ({ dialogs }));
 function entry(name: string, extra: Partial<FileEntry> = {}): FileEntry {
   return { name, path: `/w/${name}`, kind: "text", size: 1, modified_ms: 0, hidden: false, ext: "", is_symlink: false, lossy: false, git: null, ...extra } as FileEntry;
 }
+
+const device = (over: Partial<Drive>): Drive => ({
+  letter: "/run/media/ann/STICK", label: "STICK", total: 16e9, free: 4e9, fs: "vfat", id: "/org/freedesktop/UDisks2/block_devices/sdb1",
+  kind: "removable", mounted: true, can_mount: false, can_unmount: true, can_eject: true, ...over,
+});
+const STICK = device({});
+const UNMOUNTED = device({ letter: "", label: "DATA", id: "/org/freedesktop/UDisks2/block_devices/sdc1", mounted: false, can_mount: true, can_unmount: false });
 
 /** ctx.app with plain values for its state and a vi.fn for every function. */
 function appCommands(over: Record<string, unknown> = {}): AppCommands {
@@ -297,6 +305,8 @@ describe("context-menu targets", () => {
     ["pinned folder", { kind: "sidebar", rowKind: "pinned", path: "/w" }, [...pinExtras, ...labels(CONTEXT_SIDEBAR_FOLDER)]],
     ["pinned file", { kind: "sidebar", rowKind: "pinned-file", path: "/w/t.txt" }, [...pinExtras, ...labels(CONTEXT_SIDEBAR_FILE)]],
     ["drive", { kind: "sidebar", rowKind: "drive", path: "/" }, labels(CONTEXT_SIDEBAR_DRIVE)],
+    ["removable drive", { kind: "sidebar", rowKind: "drive", path: STICK.letter, device: STICK }, [...labels(CONTEXT_SIDEBAR_DRIVE), "Unmount", "Eject"]],
+    ["unmounted drive", { kind: "sidebar", rowKind: "drive", path: "", device: UNMOUNTED }, ["Mount", "Eject"]],
     ["wsl", { kind: "sidebar", rowKind: "wsl", path: "/wsl" }, labels(CONTEXT_SIDEBAR)],
     ["remote", { kind: "sidebar", rowKind: "remote", path: "example.com" }, labels(CONTEXT_SIDEBAR_REMOTE)],
     ["breadcrumb", { kind: "breadcrumb", path: "/w" }, labels(CONTEXT_BREADCRUMB)],
@@ -310,6 +320,64 @@ describe("context-menu targets", () => {
       expect(await owner(label, makeCtx([entry("a.txt")], [0])), label).toBe(targetHandler);
       expect(dialogs.showToast, label).not.toHaveBeenCalledWith(expect.objectContaining({ variant: "warning" }));
     }
+  });
+
+  it("mounts the right-clicked device by its id and opens it", async () => {
+    const ctx = makeCtx([entry("a.txt")], [0]);
+    const goTo = vi.fn();
+    Object.assign(ctx.activeHandle!, { actions: { goTo, refresh: vi.fn() } });
+    vi.mocked(api.deviceMount).mockResolvedValueOnce("/run/media/ann/DATA");
+    cmdState.contextTarget = { kind: "sidebar", rowKind: "drive", path: "", device: UNMOUNTED };
+    expect(await owner("Mount", ctx)).toBe(targetHandler);
+    expect(cmdState.contextTarget).toBeNull();
+    expect(api.deviceMount).toHaveBeenCalledWith(UNMOUNTED.id);
+    await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith("/run/media/ann/DATA"));
+  });
+
+  it("says quietly that a device wasn't mounted when the approval was declined", async () => {
+    const ctx = makeCtx([entry("a.txt")], [0]);
+    const goTo = vi.fn();
+    Object.assign(ctx.activeHandle!, { actions: { goTo, refresh: vi.fn() } });
+    // A closed password prompt, or no agent to show one (devices.rs).
+    const declined = new BackendError({ kind: "cancelled", path: null, message: "“DATA” wasn't mounted: it needs an administrator's approval.", detail: "org.freedesktop.UDisks2.Error.NotAuthorizedDismissed" });
+    vi.mocked(api.deviceMount).mockRejectedValueOnce(declined);
+    cmdState.contextTarget = { kind: "sidebar", rowKind: "drive", path: "", device: UNMOUNTED };
+    expect(await owner("Mount", ctx)).toBe(targetHandler);
+    await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith({ message: declined.message, variant: "info" }));
+    expect(dialogs.showAlert).not.toHaveBeenCalled();
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it("ejects and unmounts the right-clicked device, and says when it's safe to remove", async () => {
+    const ctx = makeCtx([entry("a.txt")], [0]);
+    cmdState.contextTarget = { kind: "sidebar", rowKind: "drive", path: STICK.letter, device: STICK };
+    expect(await owner("Eject", ctx)).toBe(targetHandler);
+    expect(cmdState.contextTarget).toBeNull();
+    expect(api.deviceEject).toHaveBeenCalledWith(STICK.id);
+    expect(api.deviceUnmount).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith({ message: "STICK can be removed safely", variant: "success" }));
+
+    cmdState.contextTarget = { kind: "sidebar", rowKind: "drive", path: STICK.letter, device: STICK };
+    expect(await owner("Unmount", ctx)).toBe(targetHandler);
+    expect(api.deviceUnmount).toHaveBeenCalledWith(STICK.id);
+    await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith({ message: "STICK is unmounted", variant: "success" }));
+    expect(dialogs.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("says why a device couldn't be ejected", async () => {
+    const busy = new BackendError({ kind: "inUse", path: null, message: "Couldn't eject “STICK” because vlc is using it. Close it and try again.", detail: "org.freedesktop.UDisks2.Error.DeviceBusy: target is busy" });
+    vi.mocked(api.deviceEject).mockRejectedValueOnce(busy);
+    cmdState.contextTarget = { kind: "sidebar", rowKind: "drive", path: STICK.letter, device: STICK };
+    expect(await owner("Eject", makeCtx([entry("a.txt")], [0]))).toBe(targetHandler);
+    await vi.waitFor(() => expect(dialogs.showAlert).toHaveBeenCalledWith({ title: "eject failed", variant: "error", message: busy.message, detail: busy.detail }));
+    expect(dialogs.showToast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: "success" }));
+  });
+
+  it("refuses Eject for a row that came with no device", async () => {
+    cmdState.contextTarget = { kind: "sidebar", rowKind: "drive", path: "/" };
+    expect(await owner("Eject", makeCtx([entry("a.txt")], [0]))).toBe(targetHandler);
+    expect(api.deviceEject).not.toHaveBeenCalled();
+    expect(dialogs.showToast).toHaveBeenCalledWith(expect.objectContaining({ variant: "warning" }));
   });
 
   it("opens a sidebar file with the default app instead of navigating into it", async () => {
