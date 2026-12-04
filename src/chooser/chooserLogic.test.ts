@@ -56,11 +56,7 @@ describe("labels and starting state", () => {
     expect(L.acceptLabel(req({ kind: "save", acceptLabel: "_" }))).toBe("Save");
   });
 
-  it("starts where the app asked, else where it last picked, else home", () => {
-    expect(L.startFolder(req({ currentFile: "/d/x.txt", currentFolder: "/e" }), "/last", "/home/u", ops)).toBe("/d");
-    expect(L.startFolder(req({ currentFolder: "/e" }), "/last", "/home/u", ops)).toBe("/e");
-    expect(L.startFolder(req(), "/last", "/home/u", ops)).toBe("/last");
-    expect(L.startFolder(req(), null, null, ops)).toBe("/");
+  it("starts with the app's name for the file", () => {
     expect(L.startName(req({ kind: "save", currentFile: "/d/x.txt" }), ops)).toBe("x.txt");
     expect(L.startName(req({ kind: "save", currentName: "new.txt", currentFile: "/d/x.txt" }), ops)).toBe("new.txt");
     expect(L.startName(req({ currentName: "ignored" }), ops)).toBe("");
@@ -132,5 +128,15 @@ describe("the last folder", () => {
     L.rememberFolder("app10", "/again");
     for (let i = 60; i < 98; i++) L.rememberFolder(`app${i}`, `/f${i}`);
     expect(L.lastFolder("app10")).toBe("/again");
+  });
+
+  it("hands the backend only folders, whatever storage holds", () => {
+    localStorage.setItem("glasshouse.chooser.lastFolder.v1", JSON.stringify({ a: "/a", b: 3, c: "", d: null }));
+    expect(L.lastFolders()).toEqual({ a: "/a" });
+    localStorage.setItem("glasshouse.chooser.lastFolder.v1", "[\"/x\"]");
+    expect(L.lastFolders()).toEqual({});
+    localStorage.setItem("glasshouse.chooser.lastFolder.v1", "{not json");
+    expect(L.lastFolders()).toEqual({});
+    expect(L.lastFolder("toString")).toBeNull();
   });
 });

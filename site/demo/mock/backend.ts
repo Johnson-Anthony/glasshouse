@@ -745,7 +745,7 @@ export function createBackend(hooks: BackendHooks) {
     // The one window's tabs, which the backend would keep for the session.
     session_report: () => null,
     // Nor is it another app's open or save dialog.
-    chooser_request: () => null,
+    chooser_start: () => null,
     // Preferences → Integration, as on a desktop where it's off; the
     // switches explain instead of changing anything.
     integration_status: () => DEMO_INTEGRATION,

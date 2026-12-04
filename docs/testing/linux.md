@@ -84,6 +84,7 @@ On a release with portal 1.17 or newer. See [docs/INTEGRATION.md](../INTEGRATION
 - [ ] **L7.9** glasshouse's own pickers (L6) after the re-login → glasshouse's dialog, which works.
 - [ ] **L7.10** Turn it off → the apps from L7.3 get the desktop's dialog at once, the rest after the next login. `~/.config/environment.d/60-glasshouse-dialogs.conf` and `~/.local/share/xdg-desktop-portal/portals/glasshouse.portal` are gone.
 - [ ] **L7.11** Note the time from the app's request to glasshouse's dialog appearing.
+- [ ] **L7.12** **Opening speed, on a real GPU session (Wayland, and X11 if you can).** Open the dialog ten times from a browser's Upload, a few seconds apart → each time it appears with the folder already listed, with no empty or half-drawn window first, and no pause before it. The log (Help → Open Log Folder) has one `glasshouse --chooser: first paint N ms after the call` line per open. Note the ten times. Each line should say "the rows were in the first frame" and "drawn without the GPU", and none should be a warning (the line says "over 1 s"). Times bunched about a second apart mean the GPU is still in the dialog's path: then, with a dialog open, run `pg=$(ps -o pgid= -p "$(pgrep -nf 'glasshouse --chooser')" | tr -d ' '); for p in $(pgrep -g "$pg"); do ls -l /proc/$p/fd 2>/dev/null; done | grep -c renderD` and note the count (0 expected).
 
 ## L8. Opening folders and "Show in folder"
 
