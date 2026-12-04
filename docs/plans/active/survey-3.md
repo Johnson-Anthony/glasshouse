@@ -26,7 +26,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 47 | themes-and-cosmetics | frontend | L | merged 11-20 (`claude/elegant-euler-fb95a5`; plan in `docs/plans/completed/themes-and-cosmetics.md`) |
 | 48 | updater | both + CI | M | merged 11-20 (`claude/eloquent-chebyshev-4e12bf`; plan in `docs/plans/completed/updater.md`; releases wait for the two signing secrets) |
 | **Wave 7c: devices, transfers, docs** |||||
-| 41 | devices | both | M–L | running (11-23, release push) |
+| 41 | devices | both | M–L | merged 12-04 (`claude/devices`; plan in `docs/plans/completed/devices.md`) |
 | 42 | transfers-and-cloud | both | M | running (11-23, release push; tell task 25 folder-size about the cloud flag) |
 | 43 | docs-and-community | docs + repo files | S–M | merged 11-20 (`claude/elegant-jemison-47aa69`; plan in `docs/plans/completed/docs-and-community.md`) |
 | **Wave 7d: more testing** |||||
@@ -269,6 +269,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 ## 52. small-fixes (both, S; 2026-11-23)
 - A long path makes the page wider than a narrow window, pushing the Inspector, search box and window buttons off screen: the path bar should shrink or scroll, never widen the page.
 - A file or tab drag from a window whose edge touches the screen's edge (a maximized window's top) may never hand off to the OS, because the pointer can't cross the edge (seen under Xvfb). Check on a virtual display with a maximized window, and hand off at the edge when the pointer is pinned there and still moving outward, if that can be told apart from resting at the edge.
+- *(from devices)* A folder listing that contains a dead mount point (a network share that stopped answering) still waits on it; only the Devices list is guarded. The listing must not hold the window: give up on that entry's details after a short wait and show the row without them.
 
 ## 53. a11y-rest (frontend, M; 2026-11-23, what task 38 left)
 - **Sidebar:** rows are plain `div`s. Make it a tree (roles, levels, expanded state, the active row) that arrow keys walk. Group headers are read as glyphs ("▾ PINNED +") and hold their + and ⋯ actions inside the header button: name them in words and make the actions buttons of their own. The ⋯ menu's rows are `div`s.
@@ -278,6 +279,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - **Terminal:** xterm's screen-reader mode is off. Turn it on when it costs nothing, or add a setting.
 - **WebKitGTK differences:** a cell's text includes the placeholder dash, and a card-mode item's name lacks ", folder".
 - **Colored text** (error red, git letters) is held to 3:1 only, and the danger item's red on hover is unchecked: hold text to 4.5:1 in every theme.
+- **Device rows** (task 41): the eject button and the row's menu can't be reached from the keyboard, and the rows have no role, like the other sidebar rows.
 - **`chooser/`** (glasshouse as the open and save dialog) inherits the file list's and toolbar's roles; review its own controls.
 - After the release: a WebKitGTK tree check as a repo script and CI step (needs `gir1.2-webkit2-4.1`, `gir1.2-atspi-2.0`, `at-spi2-core`); the recipe is in `docs/decisions/2026-11-23-a11y-roles-and-focus.md`.
 
@@ -339,3 +341,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - *(from a11y)* Not run: any real screen reader (NVDA, Narrator, Orca: hand checks W17 and L16), and anything in WebView2 itself; CI reads Chromium's tree for the demo, and WebKitGTK's tree was read by a scratch script once.
 - *(from a11y, for the release prep)* `docs/media` images and clips show the old muted colors: re-record them.
 - *(from a11y, for 53)* Everything in section 53 above.
+- *(from devices)* Not run: every Win32 call (the watcher window, Eject, drive kinds: type-checked only, hand checks W13.12–W13.23); on Linux, eject and power-off of real hardware, the polkit prompt and cancelling it, optical drives, GVfs shares and phones, NFS and SMB (hand checks L17). The Windows half was unsure of: old-style shell notifications with `SHCNRF_ShellLevel`, checking only the direct parent for "removable", which lock errors mean "in use", and RDP sessions.
+- *(from devices, for 26)* e2e flow 6 ("a folder reached through a link") failed once in three runs, waiting for a folder to open after Enter. `commands::launch::tests::run_capped_kills_the_whole_tree_at_the_timeout` failed once in three `cargo test` runs on the locale-and-names branch ("background child outlived the timeout"), with other builds running. Make both hold under load.
+- *(from devices, for 53)* The eject button and the row menu from the keyboard (in section 53).
+- *(from devices, after the release)* Unmount for network, FUSE and GVfs mounts; unlocking an encrypted volume; Eject on Windows for Thunderbolt and other hot-plug enclosures that report a fixed disk; device rows as drop targets.

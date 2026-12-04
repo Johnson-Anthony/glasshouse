@@ -6,6 +6,10 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **The sidebar's Devices list keeps itself up to date:** a drive that is plugged in, mounted, ejected or removed shows up or goes away by itself, in every window.
+- **Eject for removable drives,** from a button on the drive's row or its right-click menu. glasshouse says when the drive can be removed safely, and names the program that is using it when it can't be ejected.
+- On Linux, drives that aren't mounted are listed too: click one to mount and open it. Mounted drives have Unmount.
+- On Linux, network shares (NFS, SMB, sshfs), shares and phones connected through GNOME Files, and discs appear under Devices.
 - **Screen readers can read glasshouse.** The file list is announced row by row with each file's kind, name, size and date; tabs, dialogs, the command palette and notifications are announced too. Checked against the accessibility tree the web view builds; NVDA, Narrator and Orca themselves are hand checks still to run.
 - **Column headers can be reached from the keyboard:** press Up from the first row, move with Left and Right, and press Enter to sort.
 - **Tabs can be switched with Left, Right, Home and End** when a tab has the focus.
@@ -73,6 +77,9 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- On Linux, Devices shows a drive's label or folder name, with the full path in the tooltip.
+- On Linux, system partitions such as `/boot/efi` are no longer listed under Devices.
+- When a drive is ejected or removed, tabs showing its folders go to the home folder.
 - **Secondary and muted text is easier to read in every theme,** meeting the WCAG AA contrast of 4.5:1. The original eight themes look slightly different for it: their dimmer text is lighter, and Solarized Dark's accent is a shade lighter. Custom themes you saved still load.
 - The theme editor's contrast report now checks muted text as well.
 - The file list has the keyboard focus as soon as a window opens.
@@ -117,6 +124,8 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- On Linux, Docker and snap mounts, bind mounts and the AppImage's own mount no longer appear as drives.
+- A network share that has stopped responding no longer holds up the Devices list.
 - After closing the command palette or splitting the view, the arrow keys work in the file list at once, without a click.
 - Tab no longer leaves an open dialog for the window behind it.
 - Ctrl+\\ (split view) now works on keyboard layouts that type \\ with AltGr, such as German and Nordic ones: use the key that has \\ on a US keyboard.
