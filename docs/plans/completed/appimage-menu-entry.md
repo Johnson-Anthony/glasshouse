@@ -29,6 +29,7 @@ Branch `claude/appimage-menu-entry`, from local `main` at a401efc. Scope: "## 49
 
 ## Status
 - 2026-12-04: started. Code and docs written (commits ebbb9e1, then the enum rename); main merged at 23ea3ac. The session restarted mid-task and lost the scratchpad; the scripts are now kept in `src-tauri/target/t49-run/scripts/` (outside git, on disk).
+- 2026-12-04: **done.** Checks in the worktree: `pnpm build`, `pnpm test` (110 files, 1601 passed, 2 skipped), `pnpm check:wiring`, `pnpm notices --check`, `actionlint`, `pnpm site:build` (demo committed), `pnpm site:capture check` (25 pass), `RUSTFLAGS="-D warnings" cargo clippy --all-targets` (clean), `cargo test` (632 passed, 6 ignored), the debug build and `pnpm e2e` (20 passed), and the real AppImage run below.
 
 ### Baseline (main at a401efc, debug AppImage, before this branch's changes)
 Run under Xvfb on a private bus with a scratch home (`env -i`), the AppImage at `~/Apps/glasshouse.AppImage`:
@@ -36,3 +37,25 @@ Run under Xvfb on a private bus with a scratch home (`env -i`), the AppImage at 
 - The AppImage moved to `~/Moved/gh.AppImage` while the resident ran: `ShowFolders` failed with `starting a window: No such file or directory (os error 2)`, and no window opened.
 - Starting the moved AppImage by hand opened a window, but changed nothing: both files still named the old place, and the resident's next `ShowFolders` failed the same way. Only turning the settings off (and on) fixed it.
 - The AppImage runtime that serves a mount isn't a child of the app: it runs outside the app's session (the resident's parent was the user's service manager), so the image's current path can't be read from a child process; hence the `O_PATH` descriptor.
+
+### What was built
+- Everything in "Design" above, plus the lead's two points: the updater's in-place replacement is in the real run, and a first run from an AppImage shows one toast pointing at Preferences → Integration (`src/menuHint.ts`, hooked in `App.tsx` next to the first-run pins); nothing is written until the switch is turned on.
+- Found by the real run and fixed: the image's launcher puts `$APPDIR/usr/share` first in `XDG_DATA_DIRS`, so the image's own `glasshouse.desktop` looked installed and turning the menu on was refused. The integration now leaves the running image's folders out of `Places` (`child_env::inside_image`). Our own folders entry was taken for another tool's entry; entries with our mark are skipped.
+- Tests: `integration_menu_tests.rs` (the entry against the .deb's template and tauri.conf.json, Exec quoting, on/off with icons someone else owns, refusing a foreign or installed entry, other tools' entries, repointing all four settings including the dialogs' service file, settings that are off), `startup.rs` (`Held`: rename, in-place replacement, deletion), `Preferences.dom.test.tsx` (the row, flipping it, no row without it), `menuHint.test.ts`.
+- No e2e step: the row and the following only exist when running from an AppImage, and e2e runs the plain debug binary. The real run below covers them.
+- Docs: decision `docs/decisions/2026-12-04-appimage-menu-entry-follow.md` (with the timings and the run), ARCHITECTURE (`startup.rs`, `commands/`), INTEGRATION.md (AppImage section, the command line, the .deb entry sentence), README (Linux), hand checks L26 and L2.3/L2.5 in `docs/testing/linux.md`. Nothing for `windows.md`: on Windows `menu` is always `None`, and no Windows behaviour changed.
+
+### Real AppImage run (this branch)
+Scripts in `src-tauri/target/t49-run/scripts/` (`outer.sh` sets up `env -i`, a scratch home on disk, a short runtime dir, `xvfb-run` and `dbus-run-session` with the scratch home's service folder only; `inner-new.sh` is the scenario). Results, in short (full detail in the decision file):
+- On: entry valid, GLib sees it with the icon and `StartupWMClass`; three icons and `menu.json`.
+- Mount cost: a window from the resident takes about 390 ms from the AppImage against about 120 ms from the extracted image; a quick-exit process 235 ms against 50–60 ms. Not changed (reasons in the decision).
+- Moved while the resident ran: the next window started from the new place, and all three files followed. Updated in place: the restarted window and the resident's next window ran the new file; the resident itself stays the old version until it ends. Deleted: a clear error, GLib drops the entry. A new name started once: all files followed, and the old resident started the new copy. Off: everything removed, no mount left.
+- Baseline on main for comparison: above.
+
+### For review
+- The shared entry name `glasshouse.desktop`, and refusing to turn it on while a package's entry exists (decision file).
+- `self_exe` now returns an error for an AppImage whose file is gone, instead of the binary in the mount; `fatal::show` then shows nothing (the mount goes with the crashing process anyway).
+- `follow` writes files during `integration_status` (only from an AppImage, only for settings whose program is gone).
+- A resident keeps its own version after an update until it ends.
+- `cargo test`: `archive_view::tests::going_between_folders_reads_the_archive_once_until_it_changes` (from main's archive-open) failed once in a full run and passed when rerun; not touched here.
+

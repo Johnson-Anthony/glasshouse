@@ -28,7 +28,22 @@ An AppImage isn't installed: it has no menu entry or icon. The integration setti
 Not done (the lead said neither is wanted for this release): a self-removing FileManager1 service file; a "use this copy" button for the warning about another copy.
 
 ## The cost of a mount per start
-TIMINGS
+Every glasshouse process started from an AppImage goes through the AppImage runtime, which mounts the image (squashfs over FUSE), then `AppRun` and the GTK hook. Measured on the debug AppImage of this branch (aarch64, 181 MiB, the Surface Laptop 7 with other builds running), under Xvfb:
+- A process that exits at once (`--dbus` with no service), 10 runs each: from the AppImage 232–285 ms (most about 235); from the extracted image's `AppRun` 59–72 ms; the extracted binary itself 48–58 ms. So the mount costs about 170 ms, and `AppRun` with the hook about 10 ms.
+- A window started by the resident (`ShowFolders` until a window is mapped, polled every 20 ms), 5 runs each: resident from the AppImage 377, 389, 391, 423, 568 ms; resident from the extracted image 118, 120, 123, 145, 175 ms. About 270 ms more, a quarter of a second, against the .deb.
+
+That's only for a window started with no glasshouse running: with one running, the resident hands the request to it and nothing starts. A quarter of a second is a short wait, not a slow window, so nothing was changed. The way round it, starting windows from the resident's own mount, was rejected: such a window dies with the resident's mount when the resident stops (turning "show files for other apps" off), and it would keep running the old version after an update. A release AppImage is smaller, but the mount's cost is mostly the runtime's start, not the image's size.
 
 ## Checked against a real AppImage
-RESULTS
+The scripted run (`docs/plans/completed/appimage-menu-entry.md`): a debug AppImage of this branch, `env -i` with a scratch home, Xvfb, a private bus whose only service folder is the scratch home's.
+- `--integration-on menu folders file-manager`: the entry (passes `desktop-file-validate`), the three icons, `menu.json` naming all three, the folders entry and the FileManager1 service file, each naming the AppImage. GLib's `Gio.DesktopAppInfo` reads the entry as `glasshouse`, icon `glasshouse`, `StartupWMClass` `glasshouse`, shown.
+- Moved to `~/Moved/gh-moved.AppImage` while the resident ran: GLib drops the entry at once (`TryExec`). The next `ShowFolders` opened a window from the new place in 690 ms, and the entry, the folders entry and the service file all named the new place; GLib shows the entry again.
+- Updated in place with a window and the resident running. tauri-plugin-updater (2.14) moves the old file into a temporary folder on the same drive, writes the new one at the same path, and deletes the old one; the run put a new file there with a rename over the old one, which ends the same way (a new file at the path, the old one gone). Then: the running window and the resident keep running from the old file (its inode, now deleted). The restarted window, and the next window the resident started, ran the new file. The files didn't change (same path). The resident itself stays the old version until it ends (logout, or the setting turned off and on).
+- Deleted while the resident ran: `ShowFolders` failed with "…isn't there any more, and no other glasshouse is set up: start glasshouse from where it is now, and the settings in Preferences → Integration follow it"; GLib drops the entry; the files stay.
+- A copy under a new name (`~/New/glasshouse_0.3.0_aarch64.AppImage`) started once: within 3 s, all three files named it (the log has a line for each). The old resident, whose image was deleted, then started its next window from the new copy.
+- `--integration-off` from the new copy removed the entry, the icons, `menu.json`, the folders entry and the service file, and the resident ended. No mount of ours was left.
+- Found by the run and fixed: the image's launcher puts `$APPDIR/usr/share` first in `XDG_DATA_DIRS`, so the image's own `glasshouse.desktop` looked like an installed one, and turning the menu on was refused. The integration now leaves folders inside the running image out of its view (`child_env::inside_image`). Our own folders entry was also taken for another tool's entry for the AppImage; entries with our mark are left out.
+
+On main, before this task, the same move made `ShowFolders` fail ("No such file or directory"), and starting the moved AppImage by hand left every file naming the old place.
+
+Not run: a real desktop (menus, docks, icon themes: L26), the dialogs' service file in a real move (`repoint` is unit-tested against `chooser_service`'s own output), the updater's own download and install (the in-place replacement was done by hand, ending as the updater's does), an x86_64 AppImage.
