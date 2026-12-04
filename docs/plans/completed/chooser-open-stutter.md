@@ -14,18 +14,26 @@ Both one-second waits are the GPU on this laptop, not hidden-page throttling and
 ## Steps
 1. [x] Reproduce and measure.
 2. [x] Find what each wait waits for.
-3. [ ] Fix (designed, **no code written yet**: see "Next steps").
+3. [x] Fix: built as designed (see "Next steps", all done), in `chooser.rs`, `lib.rs`, `state.ts`, `src/chooser/`.
 4. [x] Main window, new window, moved tab: measured (below). No change in this task (the lead's ruling).
-5. [ ] Keep it from coming back (log line, warning, tests, hand check).
+5. [x] Keep it from coming back: the first-paint line and its warning, cargo and vitest tests, `e2e/chooser.test.mjs`, hand check L7.12.
 6. [x] Investigation marks removed from the tree (the commit "the investigation's marks come out").
-7. [ ] Decision file `docs/decisions/2026-12-04-chooser-open-stutter-cause.md` (**not written**; everything it needs is in this file).
+7. [x] Decision file `docs/decisions/2026-12-04-chooser-open-stutter-cause.md`.
 
-## Status (2026-12-04, handed off mid-task: the owner moved task agents to another model)
-**Done:** steps 1, 2, 4, 6; the mechanism is chosen by measurement; software scrolling is confirmed smooth; the fix is designed.
-**Half-done:** nothing in the source tree. The tree is `main` (79fb5d1) plus this plan and the harness folder. All investigation code is out (it's in history: bc09bf5 has the timeline marks; the frame recorder and the app-window marks were never committed, and are described under "How to measure").
-**Not started:** the fix's code, the decision file, tests, `docs/testing/linux.md`, `docs/ARCHITECTURE.md`, the checks.
+## Status (2026-12-04): done
+Built as designed, with one change found while measuring: the page also waits for its load event before asking to be shown (WebKit draws nothing before it). All checks pass in the worktree (see the final report to the lead). The harness folder is deleted; `/run/user/1000/gh54` is removed.
 
-Also done outside the worktree, at the lead's request: `~/sl7-gpu-suspend-stall/`; `~/.claude/environment.md` (nested niri goes inside Xvfb, the lockup, the private-bus rule, `strace`). The stray resident of my first run changed nothing in the owner's folders (checked by modification times; told to the lead).
+What's where:
+- `src-tauri/src/chooser.rs`: `gpu_env` (the variable set at the top of `run()` and removed in `on_ready`; the one function that changes the environment is `gpu_env::set_dmabuf_renderer_off`), `chooser_start`, `chooser_first_listing`, `start_folder`, `chooser_ready` (shown when settled, else at `SHOW_WAIT`), the draw-signal hook in `show_dialog`, `chooser_painted`, `first_paint_line`, and the cargo tests.
+- `src-tauri/src/lib.rs`: the handler list, and `chooser::on_ready` at `RunEvent::Ready`.
+- `src/state.ts`: `TabSeed.listed` (`SeedListing`); `src/useTabState.test.tsx` has its tests.
+- `src/chooser/main.tsx`, `Chooser.tsx`, `chooserLogic.ts` (`lastFolders`; `startFolder` moved to Rust).
+- `e2e/xdg-chooser.test.mjs` (named to sort after `smoke.test.mjs`, which empties the artifacts folder; node's runner sorts files).
+- Docs: the decision file, `docs/ARCHITECTURE.md` (chooser rows, e2e), `docs/testing/linux.md` L7.12, a superseded note in the 11-20 decision.
+
+After the fix (debug build, test bed below, before and after alternating run by run; ms from the call to the rows on screen; full table in the decision file): niri small 466 / 482 / 523 (min / median / max), niri 10,000 files 554 / 594 / 633, X11 small 470 / 485 / 547, X11 10,000 files 561 / 594 / 625; rows in the first frame in 42 of 42. Before in the same batch: 568 / 596 / 682, 729 / 762 / 774, 564 / 580 / 620, 724 / 750 / 774. No "before" run hit the 1 s wait on this day's later batches (84 runs); strace shows no render-node open after the fix (3 of 3). A 150,000-file folder: shown at the 250 ms cap with the folder loading, rows after 3–4 s, logged as a warning.
+
+Follow-up for the lead (not this task, the lead's ruling): the main window's start has the same wait 1 (numbers below and in the decision file). The hardware-acceleration setting doesn't avoid it.
 
 ## Measurements (debug build, ms after the portal call unless said)
 Test bed: niri inside Xvfb (so niri is software-rendered; WebKit still uses the real GPU through the render node), and plain Xvfb for X11. Request folder: 40 files.
@@ -63,6 +71,8 @@ The app's own windows (GPU on, as shipped; niri in Xvfb; ms from start, or from 
 - Follow-up for the lead (not this task): the main window loses a second on half its starts on this machine. Rendering it without the GPU fixes that here, but it's a long-lived window with previews, so it needs its own look.
 
 ## Learned, not written elsewhere
+- WebKit draws nothing before the page's load event, and a hidden page doesn't paint at all. Once the window is shown, the page is told it's visible and makes its first frame 80–90 ms later (software rendering, debug build; its first rAF comes with the visibility change). That's the blank time left; showing at load instead of at commit cut it from about 140 ms without changing the time to the rows.
+- node's test runner runs the files it's given in name order, not the order given.
 - `WEBKIT_DISABLE_DMABUF_RENDERER` is read by the UI process (once, when the first web process is set up), so it can be set at the top of `chooser::run()` (single-threaded there) and removed at `RunEvent::Ready` (Tauri makes config windows inside the Ready event, before the app's callback), so nothing the chooser starts later inherits it. Check with strace that removing it at Ready still gives no render-node open. Leave a value the user set alone (it's then also the way to turn the GPU back on: `=0`).
 - Showing the window at commit (a layout effect) would leave it blank about 120 ms: passive effects run about 100 ms after commit and the page can't paint before. Keep `chooser_ready` in the mount effect.
 - A page-side timer must not cap anything while the window is hidden (WebKit may throttle timers of hidden pages); put the cap in Rust.
@@ -82,7 +92,7 @@ The app's own windows (GPU on, as shipped; niri in Xvfb; ms from start, or from 
 7. Delete `docs/plans/active/chooser-open-stutter-harness/` before the branch is merged (or move what's worth keeping into `e2e/`). Remove `/run/user/1000/gh54`. Run every check in the worker rules (`cargo test` as `heavy-job -m 5G cargo test -j 2`), then the handoff report with CHANGELOG lines.
 
 ## How to measure
-`docs/plans/active/chooser-open-stutter-harness/` holds the scripts (copied from the session scratchpad; they expect to sit in one scratch folder with a `home/` beside them, `home/pick` with 40 files, `home/big` made by `mk3.py`, and the bus configs made by `mkbus.sh`; paths to the binary inside them are this worktree's):
+The harness was deleted when the task finished; it's in git history at 76ca0c3 and ad3825a, in `docs/plans/active/chooser-open-stutter-harness/`. It holds the scripts (copied from the session scratchpad; they expect to sit in one scratch folder with a `home/` beside them, `home/pick` with 40 files, `home/big` made by `mk3.py`, and the bus configs made by `mkbus.sh`; paths to the binary inside them are this worktree's):
 - `measure.sh BIN niri|x11 N TAG [bare|full]` → `inner.sh`: `env -i`, scratch `HOME`/`XDG_*`, `XDG_RUNTIME_DIR=/run/user/1000/gh54` (socket paths are capped at 108 bytes), `dbus-run-session --config-file=` a config whose only `<servicedir>` is an empty scratch folder, `xvfb-run`, then niri inside it. Each run: a request on stdin with `requestedMs` = now, `setsid glasshouse --chooser`, the first-paint line from stderr, kill the process group. `CH_ENV`, `CH_STRACE`/`CH_TRACE`, `CH_FOLDER`, `CH_SCREEN`, `CH_NIRI_CFG`, `CH_NIRI_ENV`, `CH_DRIVE` are its switches. `summ.py` tabulates.
 - `batch3.sh` + `drive.sh`: the scroll and key-repeat runs (xdotool into the Xvfb). They need a page-side recorder that isn't in the tree: F8 starts collecting `requestAnimationFrame` times, F9 sends the interval statistics to a command that adds the GTK `draw` intervals and prints a `FRAMES` line on stderr.
 - `winmeasure.sh` + `wininner.sh` + `winsumm.py`: the app's windows. They need `TL-WIN <label> <event> <epoch ms>` lines on stderr: `load-start`/`load-finish` from `on_page_load` in `lib.rs`, and `locale-in`, `ui-frame` (`.pane-head` exists), `rows-frame` (`.rows .row` exists) from `src/main.tsx`.
