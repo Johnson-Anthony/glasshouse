@@ -4,7 +4,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ContextMenu, Menubar, resolveChecked, type MenuToggleState } from "./menus";
+import { ContextMenu, Menubar, itemName, resolveChecked, type MenuToggleState } from "./menus";
 import { CONTEXT_EMPTY, MENUS, hiddenCommands, type MenuItemDef } from "./data";
 import { holdModal } from "./dialogs/modal";
 import type { TweakState } from "./components";
@@ -229,7 +229,7 @@ describe("context menu", () => {
 // ─── menubar ────────────────────────────────────────────────────────────────
 
 const TITLES = Object.keys(MENUS);
-const bar = () => host.querySelector<HTMLElement>(".menubar")!;
+const bar = () => host.querySelector<HTMLElement>("[role=menubar]")!;
 const titleEl = (t: string) => [...host.querySelectorAll(".menubar-item")].find(el => el.textContent?.startsWith(t))!;
 const hotTitle = () => host.querySelector(".menubar-item.hot")?.textContent ?? null;
 const openTitle = () => host.querySelector(".menubar-item.open > span")?.textContent ?? null;
@@ -487,5 +487,188 @@ describe("the sort's ✓ in the context menu", () => {
     expect(resolveChecked({ kind: "item", label: "Size" }, { sortKey: "size" }, "Sort By")).toBe(true);
     // Only under Sort By: another menu's "Size" is not the sort.
     expect(resolveChecked({ kind: "item", label: "Size" }, { sortKey: "size" }, "Columns")).toBe(false);
+  });
+});
+
+// ─── for screen readers ─────────────────────────────────────────────────────
+
+/** What the focused container's aria-activedescendant names, or null. */
+const activeOf = (el: Element | null) => {
+  const id = el?.getAttribute("aria-activedescendant");
+  return id ? document.getElementById(id) : null;
+};
+const nameOf = (el: Element | null) => el?.getAttribute("aria-label") ?? null;
+/** Presses ↓ until `label` is highlighted in the innermost open list. */
+async function downTo(label: string) {
+  for (let i = 0; i < 40 && highlighted().at(-1) !== label; i++) await press("ArrowDown");
+  expect(highlighted().at(-1)).toBe(label);
+}
+
+describe("the menubar for a screen reader", () => {
+  it("is a named menubar of the titles only; the palette button and version sit beside it", async () => {
+    await mountBar();
+    const mb = bar();
+    expect(host.querySelectorAll("[role=menubar]").length).toBe(1);
+    expect(mb.getAttribute("aria-label")).toBe("Menu");
+    expect([...mb.children].map(c => c.getAttribute("role"))).toEqual(TITLES.map(() => "menuitem"));
+    expect([...mb.children].map(nameOf)).toEqual(TITLES);
+    expect(mb.querySelector("button")).toBeNull();
+    const palette = host.querySelector(".menubar-right button")!;
+    expect(palette.getAttribute("aria-label")).toBe("Command palette (Ctrl+P)");
+    expect(host.querySelector(".menubar")!.contains(palette)).toBe(true);
+    // The classes the e2e suite and the site's demo find.
+    expect(host.querySelectorAll(".menubar .menubar-item").length).toBe(TITLES.length);
+  });
+
+  it("gives each title its Alt letter as a key shortcut, and says it opens a menu", async () => {
+    await mountBar();
+    const keys = Object.fromEntries(TITLES.map(t => [t, titleEl(t).getAttribute("aria-keyshortcuts")]));
+    expect(keys).toMatchObject({ File: "Alt+F", Edit: "Alt+E", View: "Alt+V", Go: "Alt+G", Git: "Alt+I", Terminal: "Alt+R" });
+    for (const t of TITLES) {
+      expect(titleEl(t).getAttribute("aria-haspopup")).toBe("menu");
+      expect(titleEl(t).getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
+  it("names the highlighted title, then the item, as the keys move; Esc goes back to the title", async () => {
+    await mountBar();
+    expect(bar().hasAttribute("aria-activedescendant")).toBe(false);
+    await press("F10");
+    expect(activeOf(bar())).toBe(titleEl(TITLES[0]));
+    await press("ArrowRight");
+    expect(activeOf(bar())).toBe(titleEl(TITLES[1]));
+    await press("ArrowDown");
+    expect(titleEl(TITLES[1]).getAttribute("aria-expanded")).toBe("true");
+    expect(activeOf(bar())).toBe(mi(firstLabel(TITLES[1])));
+    expect(activeOf(bar())?.classList.contains("hover")).toBe(true);
+    await press("ArrowDown");
+    expect(activeOf(bar())).toBe(host.querySelector(".mi.hover"));
+    // Esc closes the menu and names the title; a second Esc leaves.
+    await press("Escape");
+    expect(activeOf(bar())).toBe(host.querySelector(".menubar-item.hot"));
+    expect(activeOf(bar())).toBe(titleEl(TITLES[1]));
+    await press("Escape");
+    expect(bar().hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("goes into a submenu and back out with the item named at each step", async () => {
+    await mountBar();
+    await altLetter("v");
+    await downTo("Sort By");
+    expect(nameOf(activeOf(bar()))).toBe("Sort By");
+    expect(activeOf(bar())?.getAttribute("aria-expanded")).toBe("false");
+    await press("ArrowRight");
+    const inner = activeOf(bar());
+    expect(nameOf(inner)).toBe("Name");
+    expect(inner?.parentElement?.closest("[role=menu]")?.getAttribute("aria-label")).toBe("Sort By");
+    expect(mi("Sort By").getAttribute("aria-expanded")).toBe("true");
+    await press("ArrowDown");
+    expect(nameOf(activeOf(bar()))).toBe("Size");
+    await press("Escape");
+    expect(nameOf(activeOf(bar()))).toBe("Sort By");
+    await press("Escape");
+    expect(activeOf(bar())).toBe(titleEl("View"));
+  });
+
+  it("a menu opened by a click names its title until an item is highlighted; a submenu the pointer opened names its item", async () => {
+    await mountBar();
+    await click(titleEl("View"));
+    expect(activeOf(bar())).toBe(titleEl("View"));
+    await hover(mi("Sort By"));
+    expect(highlighted()).toEqual(["Sort By"]);
+    expect(nameOf(activeOf(bar()))).toBe("Sort By");
+    await hover(mi("Modified"));
+    expect(nameOf(activeOf(bar()))).toBe("Modified");
+    // Another title under the pointer: its menu opens, its title is named.
+    await hover(titleEl("Go"));
+    expect(activeOf(bar())).toBe(titleEl("Go"));
+  });
+
+  it("marks the settings as checkboxes and the one-of-a-set items as radios, with their state", async () => {
+    const tweaks = { hidden: true, showExtensions: false } as TweakState;
+    await act(async () => root.render(<Menubar onOpenPalette={() => {}} onCommand={onCommand} toggles={{ tweaks, sortKey: "size", sortDir: "desc", sidebarVisible: false }} />));
+    await click(titleEl("View"));
+    const state = (label: string) => [mi(label).getAttribute("role"), mi(label).getAttribute("aria-checked")];
+    expect(state("Show Hidden Files")).toEqual(["menuitemcheckbox", "true"]);
+    expect(state("Show File Extensions")).toEqual(["menuitemcheckbox", "false"]);
+    expect(state("Sidebar")).toEqual(["menuitemcheckbox", "false"]);
+    expect(state("Full Screen")).toEqual(["menuitemcheckbox", "false"]);
+    expect(state("Zoom In")).toEqual(["menuitem", null]);
+    expect(state("Sort By")).toEqual(["menuitem", null]);
+    await hover(mi("Sort By"));
+    expect(state("Name")).toEqual(["menuitemradio", "false"]);
+    expect(state("Size")).toEqual(["menuitemradio", "true"]);
+    expect(state("Descending")).toEqual(["menuitemcheckbox", "true"]);
+    await hover(mi("Display Mode"));
+    const modes = [...host.querySelectorAll(".mi .dropdown .mi")];
+    expect(new Set(modes.map(m => m.getAttribute("role")))).toEqual(new Set(["menuitemradio"]));
+    expect(modes.filter(m => m.getAttribute("aria-checked") === "true").length).toBe(1);
+  });
+
+  it("names items in words: the label and shortcut, no glyphs; the icon and arrow are hidden", async () => {
+    await mountBar();
+    await click(titleEl("View"));
+    expect(nameOf(mi("Sidebar"))).toBe("Sidebar, Ctrl+B");
+    expect(nameOf(mi("Sort By"))).toBe("Sort By");
+    for (const m of host.querySelectorAll(".mi")) {
+      expect(m.querySelector(":scope > .ic")!.getAttribute("aria-hidden")).toBe("true");
+      expect(m.querySelector(":scope > .chev")!.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(host.querySelector(".dropdown")!.getAttribute("aria-label")).toBe("View");
+    expect(itemName({ kind: "item", label: "Status", kb: "Ctrl+G S" })).toBe("Status, Ctrl+G then S");
+    expect(itemName({ kind: "item", label: "* main", action: "git-branch:main" })).toBe("main, current branch");
+    expect(itemName({ kind: "item", label: "  dev", action: "git-branch:dev" })).toBe("dev");
+  });
+});
+
+describe("a context menu for a screen reader", () => {
+  it("opened from the keyboard names its first item, and follows the keys into a submenu", async () => {
+    await act(async () => root.render(<CtxHost keyboard />));
+    const menu = ctxMenu()!;
+    expect(menu.getAttribute("role")).toBe("menu");
+    expect(nameOf(activeOf(menu))).toBe("Open");
+    await press("End");
+    expect(nameOf(activeOf(menu))).toBe("Rename");
+    await press("ArrowUp");
+    await press("ArrowRight");
+    expect(nameOf(activeOf(menu))).toBe("Desktop");
+    await press("ArrowLeft");
+    expect(nameOf(activeOf(menu))).toBe("Send to");
+  });
+
+  it("opened by the mouse names nothing until something is highlighted", async () => {
+    await act(async () => root.render(<CtxHost />));
+    expect(ctxMenu()!.hasAttribute("aria-activedescendant")).toBe(false);
+    await press("ArrowDown");
+    expect(nameOf(activeOf(ctxMenu()))).toBe("Open");
+  });
+
+  it("puts a group label's items in a named group, and shows `check` items as checkboxes", async () => {
+    const items: MenuItemDef[] = [
+      { kind: "item", label: "Show Files", check: false },
+      { kind: "item", label: "Pinned Only", check: true },
+      { kind: "sep" },
+      { kind: "grouplabel", label: "PINNED" },
+      item("Home"),
+      item("Projects"),
+      { kind: "sep" },
+      item("Manage"),
+    ];
+    await act(async () => root.render(<CtxHost keyboard items={items} />));
+    const menu = ctxMenu()!;
+    expect([...menu.children].map(c => c.getAttribute("role")))
+      .toEqual(["menuitemcheckbox", "menuitemcheckbox", "separator", "group", "separator", "menuitem"]);
+    const group = menu.querySelector("[role=group]")!;
+    expect(group.getAttribute("aria-label")).toBe("Pinned");
+    expect(group.querySelector(".group-label")!.getAttribute("aria-hidden")).toBe("true");
+    expect([...group.querySelectorAll("[role=menuitem]")].map(nameOf)).toEqual(["Home", "Projects"]);
+    expect([...menu.querySelectorAll("[role=menuitemcheckbox]")].map(m => m.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    // The keys walk through the group as before.
+    await press("ArrowDown");
+    await press("ArrowDown");
+    expect(nameOf(activeOf(menu))).toBe("Home");
+    await press("ArrowDown");
+    await press("ArrowDown");
+    expect(nameOf(activeOf(menu))).toBe("Manage");
   });
 });

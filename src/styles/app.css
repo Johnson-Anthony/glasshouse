@@ -363,9 +363,16 @@ html, body {
   color: var(--fg-1);
   user-select: none;
 }
-/* The menubar, a dropdown's items and a context menu take focus for their
-   keys; the highlighted title or item shows where it is. */
-.menubar:focus-visible, .ctx-menu:focus-visible { outline: none; }
+/* The titles, in the element with role="menubar"; the palette button and the
+   version sit beside it. */
+.menubar-menus {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* The menubar and a context menu take focus for their keys; the highlighted
+   title or item shows where it is. */
+.menubar-menus:focus-visible, .ctx-menu:focus-visible { outline: none; }
 .menubar-item {
   padding: 4px 10px;
   border-radius: calc(4px * var(--rk, 1));
@@ -424,7 +431,10 @@ html, body {
 .dropdown .mi .ic { color: var(--fg-4); font-size: calc(11px * var(--fs-k, 1)); }
 .dropdown .mi .kb { font-size: calc(10.5px * var(--fs-k, 1)); color: var(--fg-3); letter-spacing: 0.03em; }
 .dropdown .mi .chev { color: var(--fg-3); }
-.dropdown .mi.danger.hover { background: color-mix(in oklch, var(--red) 30%, var(--bg-sel)); color: var(--red); }
+/* A highlighted danger item keeps the menu's own background, where the red
+   is checked at 4.5:1 (themes.ts), and is ringed in red: red on a
+   red-tinted --bg-sel was under 3:1 in every theme. */
+.dropdown .mi.danger.hover { background: var(--bg-2); color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
 .dropdown .sep { height: 1px; background: var(--line); margin: 4px 2px; }
 .dropdown .group-label {
   padding: 6px 8px 3px;
@@ -561,10 +571,19 @@ html, body {
   color: var(--fg-3);
   display: flex; justify-content: space-between;
 }
-.sb-title:focus-visible {
+/* A group is the tree item its header names: the keyboard's focus ring
+   goes round the header, not the whole group. */
+.sb-group:focus { outline: none; }
+.sb-group:focus-visible > .sb-title {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+.sb-title-actions { display: flex; gap: 6px; align-items: center; }
+.sb-title-btn {
+  background: none; border: 0; padding: 0 2px; margin: 0;
+  color: var(--fg-3); font: inherit; cursor: pointer; line-height: 1;
+}
+.sb-title-btn:hover { color: var(--fg-0); }
 .sb-drop-indicator {
   height: 2px;
   background: var(--accent);
@@ -587,12 +606,18 @@ html, body {
   color: var(--accent);
   border-left-color: var(--accent);
 }
-.sb-item.sb-item-focused,
-.tree-row.sb-item-focused {
+/* The item the keyboard is on (a click focuses an item too, but draws no
+   ring: :focus-visible). */
+.sb-item:focus { outline: none; }
+.tree-row:focus { outline: none; }
+.sb-item:focus-visible,
+.tree-row:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
   background: color-mix(in oklch, var(--accent) 14%, transparent);
 }
+/* The current place's accent text is checked on --bg-2, not on the tint. */
+.sb-item.active:focus-visible { background: var(--bg-2); }
 .sb-item .badge {
   font-size: calc(10px * var(--fs-k, 1));
   background: var(--bg-3);
@@ -1409,6 +1434,7 @@ html.no-status .statusbar { display: none; }
 }
 .pal-row.active { background: var(--bg-sel); color: var(--fg-0); }
 .pal-row.danger { color: var(--red); }
+.pal-row.danger.active { background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--red); }
 .pal-row .ic { color: var(--accent); font-size: calc(12px * var(--fs-k, 1)); }
 .pal-row .name { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
 .pal-row .where { font-size: calc(11px * var(--fs-k, 1)); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; }
@@ -1461,7 +1487,7 @@ html.no-status .statusbar { display: none; }
 .ctx-menu .mi .ic { color: var(--fg-4); font-size: calc(11px * var(--fs-k, 1)); }
 .ctx-menu .mi .kb { font-size: calc(10.5px * var(--fs-k, 1)); color: var(--fg-3); letter-spacing: 0.03em; }
 .ctx-menu .mi .chev { color: var(--fg-3); }
-.ctx-menu .mi.danger.hover { background: color-mix(in oklch, var(--red) 30%, var(--bg-sel)); color: var(--red); }
+.ctx-menu .mi.danger.hover { background: var(--bg-2); color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
 .ctx-menu .sep { height: 1px; background: var(--line); margin: 4px 2px; }
 .ctx-menu .group-label {
   padding: 6px 8px 3px;
@@ -2568,7 +2594,7 @@ html[data-focused-pane="terminal"] .term-drawer {
     color: HighlightText;
   }
   .row.selected * { color: HighlightText !important; }
-  .row.focused, .sb-item.sb-item-focused, .tree-row.sb-item-focused { outline: 2px solid CanvasText; }
+  .row.focused, .sb-item:focus-visible, .tree-row:focus-visible, .sb-group:focus-visible > .sb-title { outline: 2px solid CanvasText; }
   :is(.git-dot, .tag .dot, .prefs-theme .dots i, .prefs-accent i) { forced-color-adjust: none; }
   :is([data-icons="color"], [data-icons="mono"]) .row .ic::before { forced-color-adjust: none; background: CanvasText; }
   :is([data-icons="color"], [data-icons="mono"]) .row.selected .ic::before { background: HighlightText; }
@@ -2580,6 +2606,7 @@ html[data-focused-pane="terminal"] .term-drawer {
   .tab .close { forced-color-adjust: none; background: ButtonText !important; opacity: 1; }
   .tab.active .close { background: HighlightText !important; }
   .row.focused.selected { outline-color: HighlightText; }
+  .dropdown .mi.danger.hover { background: Highlight; color: HighlightText; }
   .pane-head .col:focus-visible, .tab:has(.label:focus-visible) { outline: 2px solid CanvasText; }
   .scanlines, .app::after { display: none !important; }
   .app { border: 1px solid CanvasText; }
@@ -2722,6 +2749,16 @@ html.tab-dragging, html.tab-dragging * { cursor: grabbing !important; }
   white-space: nowrap;
 }
 
+/* An empty cell's placeholder dash, drawn here rather than written in the
+   page: WebKitGTK keeps aria-hidden text in a cell's text, so Orca would read
+   it. The "/ ''" gives it no text for assistive technology; an engine that
+   doesn't know that form keeps the plain one. */
+.dash::before {
+  content: "—";
+  content: "—" / "";
+  color: var(--fg-4);
+}
+
 /* The tablist wraps the tabs without a box of its own, so the tab bar's
    layout (and a dragged tab's hit test) is as it was. */
 .tab-list { display: contents; }
@@ -2751,9 +2788,16 @@ button.link-btn.quiet { color: var(--fg-3); }
 /* A dialog's panel takes the focus as it opens; the ring is for controls. */
 [role="dialog"]:focus, [role="alertdialog"]:focus { outline: none; }
 
-/* Highlighted rows sit on --bg-sel, where the muted colors aren't checked:
-   their hints and marks take the row's own text color. */
-.row.selected :is(.ext, .size, .date, .tag, .hid),
+/* Highlighted rows sit on --bg-sel, where the muted and status colors
+   aren't checked: their hints, marks and colored text take the row's own
+   text color. */
+.row.selected :is(.ext, .size, .date, .tag, .hid, .link, .cloud),
+.row.selected .bidi-ctl::before,
 :is(.dropdown, .ctx-menu) .mi.hover:not(.danger) :is(.kb, .ic, .chev),
 .pal-row.active :is(.where, .kb, .ic),
-.tree-row.active :is(.chev, .git) { color: inherit; }
+.tree-row.active :is(.chev, .git),
+.gitdlg-row.active .gitdlg-code,
+.tp-row.sel .tp-git { color: inherit; }
+/* A colored name (git tint, name colors) and the git letter, which is
+   colored inline. */
+.row.selected :is(.name, .c-git > span:not([aria-hidden])) { color: inherit !important; }

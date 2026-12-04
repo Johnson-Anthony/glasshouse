@@ -6,6 +6,9 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **F6 moves between the parts of the window:** tab bar, toolbar, sidebar, files, Inspector, terminal, status bar and notifications. Tab moves between the controls inside a part, and Escape goes back to the files.
+- **The sidebar reads as a tree to screen readers.** Shift+F10 opens a group's or a row's menu, and a device's menu has Eject.
+- A screen reader mode for the terminal, in Preferences, off by default.
 - **A .zip opens as a read-only folder inside glasshouse.** Browse it, preview and open its files, and copy, drag or extract them out. Commands that would change it say why they can't.
 - **Extract Here and Extract to Folder…** on a zip, or on files inside one, ask the copy's questions about names already taken. The progress tray shows them, and Undo takes them back.
 - **The Inspector shows what's inside a zip:** how many files and folders, the unpacked size and the first entries.
@@ -95,6 +98,9 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **Colored text is easier to read in 27 themes,** and a highlighted danger item gets a red ring.
+- Screen readers follow the menu bar and menus, including check marks and shortcuts. Miller Columns' side columns are named. The open and save dialog's title, first focus and messages are read.
+- A notification you move to with the keyboard stays until you leave it.
 - **The open and save dialog appears with the folder already listed.** A folder that takes long to list shows the dialog at once, with the folder loading.
 - The log records how long each open and save dialog took to show its files, step by step, and warns when one takes over a second.
 - **Double-clicking a zip opens it in glasshouse.** To go back to the old behaviour, set Preferences → files → open archives to "with the default app". Open With is unchanged.

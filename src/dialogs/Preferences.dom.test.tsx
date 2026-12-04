@@ -33,6 +33,7 @@ const START: TweakState = {
   foldersFirst: true,
   dateFormat: "system",
   termFollow: true,
+  termScreenReader: false,
   extTerminal: "",
   zoom: 1,
   showSidebar: true,
@@ -108,7 +109,7 @@ describe("PreferencesDialog", () => {
     });
     await mount();
     await category("terminal");
-    expect(labels()).toEqual(["follow folder", "external terminal"]);
+    expect(labels()).toEqual(["follow folder", "screen reader mode", "external terminal"]);
     expect([...group("external terminal").querySelectorAll("button")].map(b => b.textContent))
       .toEqual(["automatic: Ptyxis", "Ptyxis", "kitty"]);
     expect(pressed("external terminal")).toEqual(["automatic: Ptyxis"]);
@@ -345,6 +346,7 @@ describe("PreferencesDialog", () => {
     await click(button("folders first", "off"));
     await category("terminal");
     await click(button("follow folder", "off"));
+    await click(button("screen reader mode", "on"));
     expect(latest).toEqual({
       ...START,
       windowControls: "windows",
@@ -360,7 +362,25 @@ describe("PreferencesDialog", () => {
       hidden: true,
       foldersFirst: false,
       termFollow: false,
+      termScreenReader: true,
     });
+  });
+
+  it("terminal: screen reader mode is off until turned on, and found by filter", async () => {
+    // No external terminals to offer (Windows, or none found): no row for them.
+    vi.mocked(externalTerminals).mockResolvedValue(null);
+    await mount();
+    await category("terminal");
+    expect(labels()).toEqual(["follow folder", "screen reader mode"]);
+    expect(pressed("screen reader mode")).toEqual(["off"]);
+    expect(host.textContent).toContain("lets a screen reader read the output");
+    await click(button("screen reader mode", "on"));
+    expect(latest.termScreenReader).toBe(true);
+    expect(pressed("screen reader mode")).toEqual(["on"]);
+    await click(button("screen reader mode", "off"));
+    expect(latest.termScreenReader).toBe(false);
+    await type(host.querySelector<HTMLInputElement>(".prefs-filter")!, "nvda");
+    expect(labels()).toEqual(["screen reader mode"]);
   });
 
   it("shows and hides each status bar item, in the bar's order", async () => {

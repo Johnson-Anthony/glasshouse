@@ -4,7 +4,8 @@
    do). Each theme names its color-scheme (dark or light), which native
    controls follow and App passes on to the window. src/themes.ts lists them
    with their names and groups; themes.test.ts checks every one meets WCAG AA
-   (4.5:1) for all its text, --fg-3 included. --fg-4 is for what isn't read:
+   (4.5:1) for all its text, --fg-3 and the colored text (the accent and
+   status colors) included. --fg-4 is for what isn't read:
    separators, placeholders, default icons. Custom themes are added at run
    time (src/userThemes.ts). */
 
@@ -46,10 +47,10 @@
 }
 
 /* ---- The original eight. Their colors are as they shipped, except that
-   secondary and muted text (--fg-2, --fg-3) were lightened, hue and
-   saturation kept, as far as 4.5:1 on the list, panels and hover needs;
-   the old muted color is --fg-4. Solarized's accent moved a shade for its
-   focus ring. ---- */
+   secondary and muted text (--fg-2, --fg-3) and the colors drawn as text
+   (accent and status colors) were lightened, hue and saturation kept, as
+   far as 4.5:1 on the list, panels and hover needs; the old muted color is
+   --fg-4. ---- */
 
 [data-theme="tokyo-night"] {
   color-scheme: dark;
@@ -118,15 +119,15 @@
   --fg-4: #7c6f64;
   --border: #3c3836;
   --border-strong: #504945;
-  --accent: #d3869b;
+  --accent: #d58da1;
   --accent-2: #83a598;
-  --red: #fb4934;
+  --red: #fc7b6c;
   --orange: #fe8019;
   --yellow: #fabd2f;
   --green: #b8bb26;
   --cyan: #8ec07c;
   --blue: #83a598;
-  --magenta: #d3869b;
+  --magenta: #d58da1;
 }
 
 [data-theme="rose-pine"] {
@@ -149,9 +150,9 @@
   --red: #eb6f92;
   --orange: #f6c177;
   --yellow: #f6c177;
-  --green: #31748f;
+  --green: #3f96b8;
   --cyan: #9ccfd8;
-  --blue: #31748f;
+  --blue: #3f96b8;
   --magenta: #c4a7e7;
 }
 
@@ -170,15 +171,15 @@
   --fg-4: #6d7a77;
   --border: #3d484d;
   --border-strong: #475258;
-  --accent: #d699b6;
+  --accent: #dba4be;
   --accent-2: #7fbbb3;
-  --red: #e67e80;
-  --orange: #e69875;
+  --red: #eda0a1;
+  --orange: #e9a485;
   --yellow: #dbbc7f;
   --green: #a7c080;
   --cyan: #83c092;
   --blue: #7fbbb3;
-  --magenta: #d699b6;
+  --magenta: #dba4be;
 }
 
 [data-theme="solarized-dark"] {
@@ -196,16 +197,16 @@
   --fg-4: #586e75;
   --border: #0a4150;
   --border-strong: #11596b;
-  --accent: #d53e87;
-  --accent-2: #268bd2;
+  --accent: #e588b5;
+  --accent-2: #469fde;
   --on-accent: #000f13;
-  --red: #dc322f;
-  --orange: #cb4b16;
-  --yellow: #b58900;
-  --green: #859900;
-  --cyan: #2aa198;
-  --blue: #268bd2;
-  --magenta: #d33682;
+  --red: #eb8a88;
+  --orange: #ee8b62;
+  --yellow: #d09d00;
+  --green: #99af00;
+  --cyan: #2ca99f;
+  --blue: #469fde;
+  --magenta: #e174a9;
 }
 
 [data-theme="green-crt"] {
@@ -252,12 +253,12 @@
   --border-strong: #3d2a7a;
   --accent: #ff71ce;
   --accent-2: #01cdfe;
-  --red: #ff4365;
+  --red: #ff4c6c;
   --orange: #ff8b42;
   --yellow: #fffb96;
   --green: #05ffa1;
   --cyan: #01cdfe;
-  --blue: #6a5bff;
+  --blue: #8174ff;
   --magenta: #ff71ce;
   --glow: 0 0 6px rgba(255, 113, 206, 0.3);
 }
@@ -284,12 +285,12 @@
   --border: #e5e5e5;
   --border-strong: #c8c8c8;
   --accent: #005fb8;
-  --accent-2: #0e7a8a;
+  --accent-2: #0d7585;
   --on-accent: #ffffff;
-  --red: #c42b1c;
-  --orange: #b4520a;
-  --yellow: #8a6100;
-  --green: #0f7b0f;
+  --red: #bf2a1b;
+  --orange: #a34a09;
+  --yellow: #855d00;
+  --green: #0e740e;
   --cyan: #00727a;
   --blue: #005fb8;
   --magenta: #8b3fa8;
@@ -322,9 +323,9 @@
   --magenta: #d08cf0;
 }
 
-/* ---- Light. Where an editor palette's text or status colors fall under
-   the checks (4.5:1 for text, 3:1 for colors), they're darkened just
-   enough; the same for the dark ones, lightened. ---- */
+/* ---- Light. Where an editor palette's text, accent or status colors fall
+   under the checks (4.5:1, as all are drawn as text), they're darkened
+   just enough; the same for the dark ones, lightened. ---- */
 
 [data-theme="catppuccin-latte"] {
   color-scheme: light;
@@ -341,16 +342,16 @@
   --fg-4: #818497;
   --border: #ccd0da;
   --border-strong: #bcc0cc;
-  --accent: #8839ef;
-  --accent-2: #1e66f5;
+  --accent: #7113ec;
+  --accent-2: #0a55ea;
   --on-accent: #ffffff;
-  --red: #d20f39;
-  --orange: #e2590a;
-  --yellow: #b97618;
-  --green: #3c9628;
-  --cyan: #179299;
-  --blue: #1e66f5;
-  --magenta: #c262a8;
+  --red: #b30d31;
+  --orange: #993c07;
+  --yellow: #7d4f10;
+  --green: #29661b;
+  --cyan: #116e74;
+  --blue: #0a55ea;
+  --magenta: #a03e85;
 }
 
 [data-theme="github-light"] {
@@ -368,16 +369,16 @@
   --fg-4: #818b98;
   --border: #d1d9e0;
   --border-strong: #b7bfc8;
-  --accent: #0969da;
-  --accent-2: #8250df;
+  --accent: #0966d3;
+  --accent-2: #814fdf;
   --on-accent: #ffffff;
-  --red: #cf222e;
-  --orange: #bc4c00;
-  --yellow: #9a6700;
-  --green: #1a7f37;
-  --cyan: #1b7c83;
-  --blue: #0969da;
-  --magenta: #8250df;
+  --red: #cc222d;
+  --orange: #b34800;
+  --yellow: #906000;
+  --green: #197935;
+  --cyan: #1b7a81;
+  --blue: #0966d3;
+  --magenta: #814fdf;
 }
 
 [data-theme="one-light"] {
@@ -395,15 +396,15 @@
   --fg-4: #888990;
   --border: #e5e5e6;
   --border-strong: #d3d3d4;
-  --accent: #3c70e1;
+  --accent: #225ddd;
   --accent-2: #a626a4;
   --on-accent: #ffffff;
-  --red: #e45649;
-  --orange: #986801;
-  --yellow: #b97f01;
-  --green: #4c994b;
-  --cyan: #0184bc;
-  --blue: #4078f2;
+  --red: #c32b1d;
+  --orange: #8a5e01;
+  --yellow: #895e01;
+  --green: #397339;
+  --cyan: #0171a1;
+  --blue: #1a5def;
   --magenta: #a626a4;
 }
 
@@ -422,16 +423,16 @@
   --fg-4: #73888b;
   --border: #e6dfc8;
   --border-strong: #d3cbb2;
-  --accent: #217ab9;
-  --accent-2: #2aa198;
+  --accent: #1b6498;
+  --accent-2: #1d706a;
   --on-accent: #ffffff;
-  --red: #dc322f;
-  --orange: #cb4b16;
-  --yellow: #a77e00;
-  --green: #7a8d00;
-  --cyan: #26938a;
-  --blue: #268bd2;
-  --magenta: #d33682;
+  --red: #bb221f;
+  --orange: #a83e12;
+  --yellow: #7a5c00;
+  --green: #596700;
+  --cyan: #1d7069;
+  --blue: #1d699f;
+  --magenta: #b9286e;
 }
 
 [data-theme="gruvbox-light"] {
@@ -453,10 +454,10 @@
   --accent-2: #076678;
   --on-accent: #fbf1c7;
   --red: #9d0006;
-  --orange: #af3a03;
-  --yellow: #b57614;
-  --green: #79740e;
-  --cyan: #427b58;
+  --orange: #a43703;
+  --yellow: #7f530e;
+  --green: #625e0b;
+  --cyan: #3a6b4d;
   --blue: #076678;
   --magenta: #8f3f71;
 }
@@ -476,16 +477,16 @@
   --fg-4: #88839a;
   --border: #f2e9e1;
   --border-strong: #dfdad9;
-  --accent: #826e98;
+  --accent: #725f86;
   --accent-2: #286983;
   --on-accent: #ffffff;
-  --red: #b4637a;
-  --orange: #bd726f;
-  --yellow: #b47928;
+  --red: #9f4c64;
+  --orange: #a24d4a;
+  --yellow: #8b5d1f;
   --green: #286983;
-  --cyan: #538e99;
+  --cyan: #42717a;
   --blue: #286983;
-  --magenta: #907aa9;
+  --magenta: #785f94;
 }
 
 [data-theme="tokyo-night-day"] {
@@ -503,16 +504,16 @@
   --fg-4: #6476ad;
   --border: #c4c8da;
   --border-strong: #a8aecb;
-  --accent: #9451ea;
-  --accent-2: #2e7de9;
+  --accent: #6d1ad8;
+  --accent-2: #1359b9;
   --on-accent: #ffffff;
-  --red: #e1275d;
-  --orange: #b15c00;
-  --yellow: #8c6c3e;
-  --green: #587539;
-  --cyan: #007197;
-  --blue: #2b76db;
-  --magenta: #9552ec;
+  --red: #a51740;
+  --orange: #834400;
+  --yellow: #68502e;
+  --green: #455b2c;
+  --cyan: #006486;
+  --blue: #1e5baf;
+  --magenta: #7722e7;
 }
 
 [data-theme="everforest-light"] {
@@ -530,16 +531,16 @@
   --fg-4: #808c83;
   --border: #e6e2cc;
   --border-strong: #bdc3af;
-  --accent: #317da6;
-  --accent-2: #35a77c;
+  --accent: #2a6a8d;
+  --accent-2: #267759;
   --on-accent: #ffffff;
-  --red: #f15250;
-  --orange: #d56d21;
-  --yellow: #b28000;
-  --green: #7f9101;
-  --cyan: #319a72;
-  --blue: #3991c1;
-  --magenta: #cf62ad;
+  --red: #c91210;
+  --orange: #9c5018;
+  --yellow: #835e00;
+  --green: #5e6b01;
+  --cyan: #267758;
+  --blue: #2c7096;
+  --magenta: #b4378d;
 }
 
 [data-theme="ayu-light"] {
@@ -557,16 +558,16 @@
   --fg-4: #868d95;
   --border: #e7eaed;
   --border-strong: #d8dce0;
-  --accent: #af622b;
-  --accent-2: #399ee6;
+  --accent: #9d5827;
+  --accent-2: #1771b2;
   --on-accent: #ffffff;
-  --red: #dd6868;
-  --orange: #d07533;
-  --yellow: #b68337;
-  --green: #729800;
-  --cyan: #3e9b7c;
-  --blue: #3593d6;
-  --magenta: #a37acc;
+  --red: #c72d2d;
+  --orange: #9e5724;
+  --yellow: #896229;
+  --green: #567300;
+  --cyan: #317961;
+  --blue: #2372ab;
+  --magenta: #8954be;
 }
 
 [data-theme="nord-light"] {
@@ -584,16 +585,16 @@
   --fg-4: #6f7a8f;
   --border: #d8dee9;
   --border-strong: #c2cad7;
-  --accent: #5778a0;
-  --accent-2: #88c0d0;
+  --accent: #496486;
+  --accent-2: #326d7e;
   --on-accent: #ffffff;
-  --red: #bf616a;
-  --orange: #b57561;
-  --yellow: #968259;
-  --green: #778b66;
-  --cyan: #6a8b8a;
-  --blue: #5e81ac;
-  --magenta: #9b7a95;
+  --red: #a3424b;
+  --orange: #8c5342;
+  --yellow: #6f6042;
+  --green: #58664b;
+  --cyan: #516a6a;
+  --blue: #49678d;
+  --magenta: #7a5c75;
 }
 
 [data-theme="kanagawa-lotus"] {
@@ -612,15 +613,15 @@
   --border: #e5ddb0;
   --border-strong: #d5cea3;
   --accent: #624c83;
-  --accent-2: #4d699b;
+  --accent-2: #47608e;
   --on-accent: #ffffff;
-  --red: #c84053;
-  --orange: #bc6400;
-  --yellow: #77713f;
-  --green: #69824a;
-  --cyan: #597b75;
-  --blue: #4d699b;
-  --magenta: #b35b79;
+  --red: #a73041;
+  --orange: #8d4b00;
+  --yellow: #625d34;
+  --green: #506238;
+  --cyan: #496560;
+  --blue: #47608e;
+  --magenta: #964561;
 }
 
 /* ---- Dark ---- */
@@ -667,11 +668,11 @@
   --fg-4: #838ba7;
   --border: #414559;
   --border-strong: #51576d;
-  --accent: #ca9ee6;
+  --accent: #cda4e7;
   --accent-2: #8caaee;
   --on-accent: #303446;
-  --red: #e78284;
-  --orange: #ef9f76;
+  --red: #ed9fa0;
+  --orange: #efa178;
   --yellow: #e5c890;
   --green: #a6d189;
   --cyan: #81c8be;
@@ -724,12 +725,12 @@
   --accent: #c4a7e7;
   --accent-2: #9ccfd8;
   --on-accent: #232136;
-  --red: #eb6f92;
+  --red: #ed7f9e;
   --orange: #ea9a97;
   --yellow: #f6c177;
-  --green: #3e8fb0;
+  --green: #63abc8;
   --cyan: #9ccfd8;
-  --blue: #3e8fb0;
+  --blue: #63abc8;
   --magenta: #c4a7e7;
 }
 
@@ -751,7 +752,7 @@
   --accent: #bd93f9;
   --accent-2: #ff79c6;
   --on-accent: #282a36;
-  --red: #ff5555;
+  --red: #ff7575;
   --orange: #ffb86c;
   --yellow: #f1fa8c;
   --green: #50fa7b;
@@ -775,16 +776,16 @@
   --fg-4: #7b88a1;
   --border: #3b4252;
   --border-strong: #4c566a;
-  --accent: #88c0d0;
-  --accent-2: #81a1c1;
+  --accent: #8fc4d3;
+  --accent-2: #96b1cb;
   --on-accent: #2e3440;
-  --red: #bf616a;
-  --orange: #d08770;
+  --red: #dfb0b4;
+  --orange: #e0b1a2;
   --yellow: #ebcb8b;
-  --green: #a3be8c;
+  --green: #abc395;
   --cyan: #8fbcbb;
-  --blue: #81a1c1;
-  --magenta: #b48ead;
+  --blue: #96b1cb;
+  --magenta: #c3a5bd;
 }
 
 [data-theme="one-dark"] {
@@ -803,15 +804,15 @@
   --border: #333842;
   --border-strong: #3e4451;
   --accent: #61afef;
-  --accent-2: #c678dd;
+  --accent-2: #c77add;
   --on-accent: #282c34;
-  --red: #e06c75;
+  --red: #e5858c;
   --orange: #d19a66;
   --yellow: #e5c07b;
   --green: #98c379;
   --cyan: #56b6c2;
   --blue: #61afef;
-  --magenta: #c678dd;
+  --magenta: #c77add;
 }
 
 [data-theme="monokai"] {
@@ -832,7 +833,7 @@
   --accent: #a6e22e;
   --accent-2: #66d9ef;
   --on-accent: #272822;
-  --red: #f92672;
+  --red: #fb7eab;
   --orange: #fd971f;
   --yellow: #e6db74;
   --green: #a6e22e;
@@ -883,16 +884,16 @@
   --fg-4: #66717e;
   --border: #373e47;
   --border-strong: #545d68;
-  --accent: #539bf5;
-  --accent-2: #b083f0;
+  --accent: #6daaf7;
+  --accent-2: #b184f0;
   --on-accent: #22272e;
-  --red: #f47067;
+  --red: #f68880;
   --orange: #f69d50;
-  --yellow: #c69026;
-  --green: #57ab5a;
+  --yellow: #d79d2c;
+  --green: #70b873;
   --cyan: #56d4dd;
-  --blue: #539bf5;
-  --magenta: #b083f0;
+  --blue: #6daaf7;
+  --magenta: #b184f0;
 }
 
 [data-theme="kanagawa"] {
@@ -910,10 +911,10 @@
   --fg-4: #727169;
   --border: #2a2a37;
   --border-strong: #363646;
-  --accent: #957fb8;
+  --accent: #a998c6;
   --accent-2: #7e9cd8;
   --on-accent: #1f1f28;
-  --red: #e46876;
+  --red: #e9828d;
   --orange: #ffa066;
   --yellow: #e6c384;
   --green: #98bb6c;
@@ -994,7 +995,7 @@
   --accent: #82aaff;
   --accent-2: #c792ea;
   --on-accent: #011627;
-  --red: #ef5350;
+  --red: #f05e5b;
   --orange: #f78c6c;
   --yellow: #ecc48d;
   --green: #addb67;
@@ -1021,7 +1022,7 @@
   --accent: #c792ea;
   --accent-2: #82aaff;
   --on-accent: #292d3e;
-  --red: #f07178;
+  --red: #f1777d;
   --orange: #f78c6c;
   --yellow: #ffcb6b;
   --green: #c3e88d;
