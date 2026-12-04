@@ -626,6 +626,12 @@ fn place_kind_measure_and_the_name_search_go_by_the_index() {
     assert_eq!(place_kind(s(d.path()), false), Some("folder"));
     assert_eq!(place_kind(s(&d.join("nope")), false), None);
 
+    assert_eq!(entry_is_dir(&zip.join("docs")), Some(true));
+    assert_eq!(entry_is_dir(&zip.join("top.txt")), Some(false));
+    assert_eq!(entry_is_dir(&zip.join("nope")), None);
+    assert_eq!(entry_is_dir(&zip), None);
+    assert_eq!(entry_is_dir(d.path()), None);
+
     let all = archive_measure(vec![s(&zip)]).unwrap();
     assert_eq!(all, Measure { files: 3, folders: 2, bytes: 9 });
     let some = archive_measure(vec![s(&zip.join("docs/deep")), s(&zip.join("top.txt")), s(&d.join("not-in-one.txt"))]).unwrap();

@@ -602,6 +602,15 @@ pub fn place_kind(path: String, explicit: bool) -> Option<&'static str> {
     ix.find(&at.inner).map(|id| if ix.node(id).dir { "folder" } else { "file" })
 }
 
+/// Whether the entry `path` names inside an archive is a folder; `None`
+/// when `path` isn't inside one, or names nothing there. For the
+/// clipboard, whose files are checked to be there.
+pub fn entry_is_dir(path: &Path) -> Option<bool> {
+    let at = locate_inside(path)?;
+    let ix = index_of(&at.archive, &Op::untracked()).ok()?;
+    ix.find(&at.inner).map(|id| ix.node(id).dir)
+}
+
 /// How many files and folders, and how many bytes, extracting `paths`
 /// would write: for the question before a very large extraction. Paths
 /// that aren't in an archive count as nothing.
