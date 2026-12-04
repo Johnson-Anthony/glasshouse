@@ -214,7 +214,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::config::append_recent,
             commands::config::clear_recent,
             session::session_owner,
-            chooser::chooser_request,
+            chooser::chooser_start,
+            chooser::chooser_first_listing,
             chooser::chooser_ready,
             chooser::chooser_painted,
             chooser::chooser_finish,
@@ -336,7 +337,9 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
 
 /// A file chooser for another app (`chooser.rs`): `chooser.html` in a
 /// dialog-sized window, made hidden and shown once the page has rendered.
-/// It never takes the session, and never hands off or serves.
+/// It never takes the session, and never hands off or serves. It draws
+/// without the GPU (`chooser::run` set that up; `chooser::on_ready` takes
+/// the variable out of the environment again).
 #[cfg(target_os = "linux")]
 fn run_chooser(state: chooser::Chooser) {
     let mut ctx = context();
@@ -360,6 +363,7 @@ fn run_chooser(state: chooser::Chooser) {
     app.manage(state);
     app.run(|handle, event| match event {
         tauri::RunEvent::Ready => {
+            chooser::on_ready(&handle.state::<chooser::Chooser>());
             diagnostics::started();
             window_fit::fit_main(handle, window_fit::Start::Fresh)
         }
