@@ -1372,8 +1372,8 @@ export function chooserReady(): Promise<void> {
 }
 
 /** Its first frame is on screen (logs the time it took). */
-export function chooserPainted(marks?: [string, number][]): Promise<void> {
-  return safe(() => invoke<void>("chooser_painted", { marks }), undefined);
+export function chooserPainted(): Promise<void> {
+  return safe(() => invoke<void>("chooser_painted"), undefined);
 }
 
 /** Answers the app and closes the dialog. */

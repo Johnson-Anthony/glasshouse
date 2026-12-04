@@ -97,9 +97,6 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 app_windows::on_page_load(webview.app_handle(), webview.label());
             }
-            if let Some(c) = webview.app_handle().try_state::<chooser::Chooser>() {
-                c.mark(if payload.event() == tauri::webview::PageLoadEvent::Started { "load-start" } else { "load-finish" });
-            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::listing::home_dir,
@@ -322,19 +319,16 @@ fn run_chooser(state: chooser::Chooser) {
         w.min_width = Some(560.0);
         w.min_height = Some(360.0);
         w.center = true;
-        w.visible = std::env::var_os("GH_T_VISIBLE").is_some();
+        w.visible = false;
         w.decorations = true;
         w.drag_drop_enabled = false;
     }
-    state.mark("build");
     let app = builder().build(ctx).unwrap_or_else(|e| diagnostics::start_failed(&e));
-    state.mark("built");
     diagnostics::log_start(&app.package_info().version.to_string(), &[]);
     app.manage(session::Session::new(session::SessionOwner::guest(), None));
     app.manage(state);
     app.run(|handle, event| match event {
         tauri::RunEvent::Ready => {
-            handle.state::<chooser::Chooser>().mark("ready-event");
             diagnostics::started();
             window_fit::fit_main(handle, window_fit::Start::Fresh)
         }

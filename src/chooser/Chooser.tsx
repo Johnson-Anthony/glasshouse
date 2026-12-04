@@ -7,7 +7,7 @@
 // the field goes there, and Enter in the filter box searches subfolders.
 // The decisions are in chooserLogic.ts.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shownName } from "../bidi";
 import { FilePane, Toolbar } from "../components";
 import { Sidebar } from "../Sidebar";
@@ -35,7 +35,6 @@ import { errText } from "../errors";
 import { isCancelled, newOpId } from "../ops";
 import { shortcutKey } from "../keymap";
 import * as L from "./chooserLogic";
-import { mark, marks } from "./timeline";
 
 const ops = pathOps(IS_WINDOWS);
 
@@ -341,15 +340,8 @@ export function Chooser({ view, home, settings }: Props) {
 
   // Shown once rendered; the time to the first frame with the folder listed
   // is logged by the backend.
-  const first = useRef(true);
-  if (first.current) { first.current = false; mark("render-start"); }
-  useLayoutEffect(() => { mark("commit"); }, []);
   useEffect(() => {
-    mark(`mount-${document.visibilityState}`);
-    void chooserReady().then(() => mark("ready-back"));
-    requestAnimationFrame(() => { mark("mraf1"); requestAnimationFrame(() => mark("mraf2")); });
-    setTimeout(() => mark("t0"), 0);
-    setTimeout(() => mark("t60"), 60);
+    void chooserReady();
     if (saving) {
       const el = nameRef.current;
       if (el) {
@@ -362,20 +354,10 @@ export function Chooser({ view, home, settings }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const painted = useRef(false);
-  const sawLoading = useRef(false);
   useEffect(() => {
-    if (ts.loading) {
-      if (!sawLoading.current) mark("loading");
-      sawLoading.current = true;
-      return;
-    }
-    if (painted.current || !sawLoading.current) return;
+    if (painted.current || ts.loading) return;
     painted.current = true;
-    mark("listed");
-    requestAnimationFrame(() => {
-      mark("raf1");
-      requestAnimationFrame(() => { mark("raf2"); void chooserPainted(marks); });
-    });
+    requestAnimationFrame(() => requestAnimationFrame(() => { void chooserPainted(); }));
   }, [ts.loading]);
 
   // ---------- the window ----------

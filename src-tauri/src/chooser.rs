@@ -145,23 +145,12 @@ pub struct Chooser {
     request: Option<ChooserRequest>,
     answer: Mutex<Option<File>>,
     started: Instant,
-    started_ms: u64,
     shown: Mutex<Option<Instant>>,
-    marks: Mutex<Vec<(String, i64)>>,
 }
 
 impl Chooser {
     pub fn none() -> Self {
-        Chooser { request: None, answer: Mutex::new(None), started: Instant::now(), started_ms: now_ms(), shown: Mutex::new(None), marks: Mutex::new(Vec::new()) }
-    }
-
-    /// TIMELINE (investigation): `what` happened now.
-    pub fn mark(&self, what: &str) {
-        if self.request.is_some() {
-            let at = self.started.elapsed().as_millis() as i64;
-            eprintln!("TL {what} {at}");
-            lock(&self.marks).push((what.to_string(), at));
-        }
+        Chooser { request: None, answer: Mutex::new(None), started: Instant::now(), shown: Mutex::new(None) }
     }
 
     /// The window's title: the app's, else what the dialog does.
@@ -202,7 +191,6 @@ fn now_ms() -> u64 {
 /// The dialog to show, or null in a normal window.
 #[tauri::command]
 pub fn chooser_request(state: State<'_, Chooser>) -> Option<ChooserView> {
-    state.mark("request");
     let request = state.request.clone()?;
     let globs = filter_globs(&request.filters);
     Some(ChooserView { request, globs })
@@ -212,7 +200,6 @@ pub fn chooser_request(state: State<'_, Chooser>) -> Option<ChooserView> {
 #[tauri::command]
 pub fn chooser_ready(window: tauri::WebviewWindow, state: State<'_, Chooser>) -> Result<(), String> {
     let req = state.request()?;
-    state.mark("ready");
     let parent = req.parent_window.clone();
     let modal = req.modal;
     let w = window.clone();
@@ -226,18 +213,8 @@ pub fn chooser_ready(window: tauri::WebviewWindow, state: State<'_, Chooser>) ->
 /// The first frame after showing is on screen: logs how long the dialog
 /// took, from the call reaching the resident and from this process's start.
 #[tauri::command]
-pub fn chooser_painted(state: State<'_, Chooser>, marks: Option<Vec<(String, f64)>>) -> Result<(), String> {
+pub fn chooser_painted(state: State<'_, Chooser>) -> Result<(), String> {
     let req = state.request()?;
-    state.mark("painted");
-    {
-        let mut all = lock(&state.marks).clone();
-        for (what, at) in marks.unwrap_or_default() {
-            all.push((format!("p:{what}"), at as i64 - state.started_ms as i64));
-        }
-        all.sort_by_key(|m| m.1);
-        let line = all.iter().map(|(w, t)| format!("{w} {t}")).collect::<Vec<_>>().join(", ");
-        log::info!("glasshouse --chooser: timeline {line}");
-    }
     let process = state.started.elapsed().as_millis();
     let call = (req.requested_ms > 0).then(|| now_ms().saturating_sub(req.requested_ms));
     let shown = lock(&state.shown).map(|t| t.elapsed().as_millis());
@@ -371,9 +348,7 @@ pub fn run() -> i32 {
         request: Some(request),
         answer: Mutex::new(Some(answer)),
         started: Instant::now(),
-        started_ms: now_ms(),
         shown: Mutex::new(None),
-        marks: Mutex::new(Vec::new()),
     };
     crate::run_chooser(state);
     0
@@ -433,26 +408,6 @@ fn show_dialog(window: &tauri::WebviewWindow, parent: &str, modal: bool) {
             let _ = why;
         }
         Err(why) => log::warn!("glasshouse --chooser: not parented to {parent}: {why}"),
-    }
-    {
-        use tauri::Manager;
-        let app = window.app_handle().clone();
-        let a = app.clone();
-        gtk_window.connect_map_event(move |_, _| {
-            a.state::<Chooser>().mark("map");
-            gtk::glib::Propagation::Proceed
-        });
-        let first = std::cell::Cell::new(0u32);
-        let a = app.clone();
-        gtk_window.connect_draw(move |_, _| {
-            let n = first.get();
-            if n < 4 {
-                first.set(n + 1);
-                a.state::<Chooser>().mark(&format!("draw{}", n + 1));
-            }
-            gtk::glib::Propagation::Proceed
-        });
-        app.state::<Chooser>().mark("show");
     }
     let _ = window.show();
 }
