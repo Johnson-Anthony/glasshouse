@@ -180,7 +180,7 @@ const REFUSED: Record<Refusal, readonly string[]> = {
     "Git: Stage", "Git: Unstage", "Git: Discard changes", "Git: Blame",
     "Select Modified (Git)", "Select Untracked",
   ],
-  tags: ["Add Tag…", "Remove Tag…", "Clear All Tags", "Select by Tag →"],
+  tags: ["Add Tag…", "Remove Tag…", "Clear All Tags", "Select by Tag…"],
   search: ["Find in Files"],
 };
 
@@ -198,15 +198,15 @@ export const ARCHIVE_OK: ReadonlySet<string> = new Set<string>([
   // Reading, and copying out (a copy from an archive extracts: copy_entry).
   "Open", "Default App", "Text Editor (.txt)", "Copy", "Copy Path", "Copy to Other Pane",
   "Extract Here", "Extract to Folder…", "Properties", "Checksum SHA256", "Checksum (SHA256)",
-  "Hash SHA256 of Selection", "Compare Files (diff)", "Diff with Clipboard", "Find File by Name (fuzzy)",
-  "Reveal in Explorer", "Clipboard Stack", "File Queue",
+  "Hash SHA256 of Selection", "Compare Files (diff)", "Diff with Clipboard", "Find File by Name…",
+  "Reveal in Explorer",
   // These go to the folder that holds the archive (realFolderOf).
-  "Open in Terminal", "Terminal", "New Terminal Tab", "Toggle Drawer", "Follow Folder", "Zoom Pane",
+  "Open in Terminal", "Terminal in New Window", "Terminal", "New Terminal Tab", "Toggle Drawer", "Follow Folder", "Zoom Pane",
   // Windows paths of the same text.
   "Copy Path (WSL)", "Copy as WSL Path", "Copy as UNC",
   // Selection.
-  "Select All", "Invert Selection", "Deselect", "Select by Pattern…", "Select by Regex…", "Select by Extension →",
-  "Expand Selection to Folder", "Extend to Line End (Visual)", "Add Next Match",
+  "Select All", "Invert Selection", "Deselect", "Select by Pattern…", "Select by Regex…", "Select by Extension…",
+  "Extend to Line End (Visual)", "Add Next Match",
   // Places: an archive and the folders inside it are places like any other.
   "Back", "Forward", "Up", "Open Parent", "Previous Location", "Next Location", "Home", "Root  /", "Desktop",
   "Documents", "Downloads", "Pictures", "Go to Path…", "Go to WSL Distro…", "Trash", "Open Recent →",
@@ -214,15 +214,15 @@ export const ARCHIVE_OK: ReadonlySet<string> = new Set<string>([
   "Move pin up", "Move pin down", "Manage Bookmarks…", "Open in New Tab", "Open in New Window",
   "Connect to Server…", "Manage Remotes…", "Connect", "Edit…", "Remove", "Mount", "Unmount", "Eject",
   // Tabs, windows and panes.
-  "New Tab", "New Window", "New Private Session", "Open…", "Close Tab", "Close Other Tabs", "Duplicate Tab",
+  "New Tab", "New Window", "New Private Tab", "Open…", "Close Tab", "Close Other Tabs", "Duplicate Tab",
   "Move Tab to Other Pane", "Move Tab to New Window", "Next Tab", "Prev Tab", "Quit",
   "Tree + Pane + Inspector", "Single Pane", "Split Side by Side", "Split Top and Bottom", "Focus Other Pane",
   "Swap Panes", "Close Split",
   // The view.
-  "Details (rows)", "Compact List", "Icons", "Tiles", "Grid (thumbs)", "Tree Flat", "Miller Columns (ranger)",
+  "Details (rows)", "Compact List", "Icons", "Tiles", "Grid", "Miller Columns (ranger)",
   "Name", "Size", "Modified", "Type", "Type / Extension", "Git Column", "Tag / Color", "Descending", "Folders First",
   "Show Hidden Files", "Toggle Hidden Files", "Show File Extensions", "Show Git Gutters", "Sidebar", "Inspector",
-  "Status Bar", "Zoom In", "Zoom Out", "Reset Zoom", "Full Screen", "Refresh", "Switch Theme →",
+  "Status Bar", "Zoom In", "Zoom Out", "Reset Zoom", "Full Screen", "Refresh", "Next Theme",
   // The app: undo and redo act on their own paths, which a write never has here.
   "Undo", "Redo", "Preferences…", "Command Palette", "Keybindings Cheatsheet", "Documentation", "Release Notes",
   "Report Bug…", "Open Log Folder", "Check for Updates", "About", "Third-party Notices",

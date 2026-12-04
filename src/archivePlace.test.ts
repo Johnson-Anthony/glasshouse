@@ -55,7 +55,7 @@ describe("which commands work inside an archive", () => {
     for (const l of ["Rename", "Move to Trash", "Delete Permanently", "Paste", "Cut", "Folder", "Duplicate", "Compress to ZIP…"]) {
       expect(ARCHIVE_REFUSED.get(l), l).toBe("readonly");
     }
-    for (const l of ["Open", "Copy", "Copy Path", "Copy to Other Pane", "Extract Here", "Extract to Folder…", "Properties", "Checksum SHA256", "Find File by Name (fuzzy)", "Open in Terminal", "Back", "Up"]) {
+    for (const l of ["Open", "Copy", "Copy Path", "Copy to Other Pane", "Extract Here", "Extract to Folder…", "Properties", "Checksum SHA256", "Find File by Name…", "Open in Terminal", "Back", "Up"]) {
       expect(ARCHIVE_OK.has(l), l).toBe(true);
     }
     expect(ARCHIVE_REFUSED.get("Find in Files")).toBe("search");
@@ -69,7 +69,7 @@ describe("which commands work inside an archive", () => {
       "“Rename” isn't available here: “photos.zip” is an archive, which is read-only. Copy or extract the files to change them.",
     );
     expect(refusalText("Find in Files", "search", "/a/b.zip")).toContain("doesn't look inside archives");
-    expect(refusalText("Select by Tag →", "tags", "/a/b.zip")).toContain("Tags aren't kept");
+    expect(refusalText("Select by Tag…", "tags", "/a/b.zip")).toContain("Tags aren't kept");
   });
 });
 

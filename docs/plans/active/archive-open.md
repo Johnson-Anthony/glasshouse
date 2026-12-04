@@ -100,7 +100,7 @@ Handed off unfinished on 2026-12-04 (the owner moved task agents to another mode
 ### Not started
 
 1. **The gate.** `src/handlers/archiveGate.ts`, first in `COMMAND_CHAIN` (`handlers/index.ts`). Subject: `cmdState.contextTarget.path` when set (refuse only if it's strictly inside an archive: a pinned zip itself is a real file); a tab target is never refused; otherwise the active tab (`ctx.activeHandle.state.archive` set, root included). A refused label toasts `refusalText` and returns true. Classification decided while reading the handlers, to put in the lists:
-   - add to `git`: "Select Modified (Git)", "Select Untracked"; add to `tags`: "Select by Tag →"; add to `extract`: "Open in VS Code" (Open With's "VS Code" dispatches it);
+   - add to `git`: "Select Modified (Git)", "Select Untracked"; add to `tags`: "Select by Tag…"; add to `extract`: "Open in VS Code" (Open With's "VS Code" dispatches it);
    - "Open in Terminal" (and Open With → "Terminal", which dispatches it) stays allowed and must open `realFolderOf(cwd)`: `handlers/fileOps.ts:346` and `handlers/target.ts:144`; the terminal drawer's `cwd` props (`App.tsx` ~1447) and Terminal → "Open in New Window" likewise;
    - "Properties" on a sidebar target lists the parent with `listDir` (`target.ts:238`): use `listPlace`; check what the Properties dialog reads for an entry inside an archive;
    - "Default App" and "Text Editor (.txt)" go through `openFile` and are fine once `openFile` is archive-aware; "Choose App…", "Custom Command…" refused (already listed);
