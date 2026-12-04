@@ -1,4 +1,5 @@
 // glasshouse file manager — components
+import type { OpenArchives } from "./archivePlace";
 import React, { useState, useEffect, useId, useLayoutEffect, useRef, useMemo } from "react";
 import { FileName } from "./FileName";
 import { createPortal } from "react-dom";
@@ -1404,4 +1405,8 @@ export interface TweakState extends LookState {
   /** Preferences → Updates: check once a day (updates.ts). Off unless the
    *  user turns it on. */
   autoUpdate: boolean;
+  /** Preferences → files: a .zip opens as a folder here, or with the
+   *  desktop's default app (archivePlace.ts). Saved settings without it
+   *  open archives here. */
+  openArchives: OpenArchives;
 }

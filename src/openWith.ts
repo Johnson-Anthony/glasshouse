@@ -4,23 +4,137 @@
 // way on. The backend is commands/open_with.rs.
 
 import {
+  archiveLocate, archiveReadEntry, listPlace, mayBeArchivePath,
   openWithApp, openWithApps, openWithDefaultStrict, openWithProgram, pickFile, type AppChoice,
 } from "./api";
+import { isOtherArchiveName, isZipName, opensArchivesHere } from "./archivePlace";
+import { extractItems, extractStaged, stripArchiveExt } from "./handlers/archive";
+import { isCancelled, runOp } from "./ops";
 import { shownName } from "./bidi";
 import type { MenuItemDef } from "./data";
 import { dialogs } from "./dialogs/DialogHost";
-import { errText } from "./errors";
+import { errKind, errText } from "./errors";
 import { showError } from "./errorDialog";
-import { basename } from "./paths";
+import { basename, parentPath } from "./paths";
 import { IS_WINDOWS } from "./platform";
 
 /** The most apps the Open With submenu lists; Choose App… has them all. */
 export const MENU_APPS_MAX = 12;
 
+export interface OpenOptions {
+  /** The plain-text app instead of the default one. */
+  asText?: boolean;
+  /** Set where opening is Enter or a double-click in a place that can go
+   *  somewhere (a pane, the sidebar): with "open archives" set to in
+   *  glasshouse, a .zip opens as a folder there, and a tar or 7z archive
+   *  offers Extract. Without it, archives open with their default app. */
+  goTo?: (path: string) => void;
+}
+
 /** Open `path` with its default app (`asText`: the plain-text app). When
  *  no app is set for its type, or the app won't start, say so and offer
- *  Choose App…. Never throws. */
-export async function openFile(path: string, opts: { asText?: boolean } = {}): Promise<void> {
+ *  Choose App…. A file inside a zip is opened as a read-only copy, and an
+ *  archive as `opts.goTo` says. Never throws. */
+export async function openFile(path: string, opts: OpenOptions = {}): Promise<void> {
+  if (mayBeArchivePath(path)) {
+    const at = await archiveLocate(path);
+    if (at && at.inner) return openArchiveEntry(path, at.file, opts);
+  }
+  if (opts.goTo && opensArchivesHere()) {
+    const name = basename(path);
+    if (isZipName(name) && await openZipHere(path, opts.goTo)) return;
+    if (isOtherArchiveName(name) && !(await openOtherArchive(path))) return;
+  }
+  await openWithDefault(path, opts);
+}
+
+/** Open the zip `path` as a folder through `goTo`, once it's been read.
+ *  False when it can't be, and the person chose its default app instead. */
+async function openZipHere(path: string, goTo: (path: string) => void): Promise<boolean> {
+  try {
+    // The index is kept, so the tab's own listing after this is quick.
+    await runOp(`reading ${basename(path)}`, track => listPlace(path, false, track()), "items");
+  } catch (e) {
+    if (isCancelled(e)) return true;
+    const name = shownName(basename(path));
+    const pick = await dialogs.showChoice({
+      title: "open archive",
+      message: `Couldn't show what's in “${name}”: ${errText(e)}`,
+      choices: [
+        { id: "extract", label: "Extract To…" },
+        { id: "default", label: "Open with Default App", primary: true },
+      ],
+    });
+    if (pick === "extract") {
+      await extractStaged(path, parentPath(path), true, () => {});
+      return true;
+    }
+    return pick !== "default";
+  }
+  goTo(path);
+  return true;
+}
+
+/** Enter on a tar or 7z archive, which glasshouse doesn't show inside:
+ *  extract it here or to a folder, or open it with its default app (true). */
+async function openOtherArchive(path: string): Promise<boolean> {
+  const name = shownName(basename(path));
+  const pick = await dialogs.showChoice({
+    title: "open archive",
+    message: `glasshouse shows what's inside .zip archives only. Extract “${name}” to see its files, or open it with its default app.`,
+    choices: [
+      { id: "default", label: "Open with Default App" },
+      { id: "to", label: "Extract To…" },
+      { id: "here", label: "Extract Here", primary: true },
+    ],
+  });
+  if (pick === "default") return true;
+  if (pick === "here" || pick === "to") await extractStaged(path, parentPath(path), pick === "to", () => {});
+  return false;
+}
+
+/** Open the entry `path` inside the zip `archive`: its copy in the cache,
+ *  with its default app. An archive inside an archive isn't opened in
+ *  place; it can be extracted. */
+async function openArchiveEntry(path: string, archive: string, opts: OpenOptions): Promise<void> {
+  const name = shownName(basename(path));
+  const outer = shownName(basename(archive));
+  const extractTo = async () => {
+    await extractItems(archive, [{ path, isDir: false }], parentPath(archive), stripArchiveExt(basename(archive)), () => {});
+  };
+  if (isZipName(basename(path)) || isOtherArchiveName(basename(path))) {
+    const pick = await dialogs.showChoice({
+      title: "open",
+      message: `“${name}” is an archive inside “${outer}”. Extract it to open it.`,
+      choices: [{ id: "extract", label: "Extract To…", primary: true }],
+    });
+    if (pick === "extract") await extractTo();
+    return;
+  }
+  let copy: string;
+  try {
+    copy = await runOp(`opening ${basename(path)}`, track => archiveReadEntry(path, track()), "bytes");
+  } catch (e) {
+    if (isCancelled(e)) return;
+    const message = `Couldn't open “${name}”: ${errText(e)}`;
+    if (errKind(e) === "tooLarge") {
+      const pick = await dialogs.showChoice({
+        title: "open", message, choices: [{ id: "extract", label: "Extract To…", primary: true }],
+      });
+      if (pick === "extract") await extractTo();
+    } else {
+      void showError({ title: "open", err: e, message });
+    }
+    return;
+  }
+  dialogs.showToast({
+    message: `Opened a read-only copy of “${name}”: changes to it aren't saved into “${outer}”.`,
+    variant: "info",
+  });
+  await openWithDefault(copy, opts);
+}
+
+async function openWithDefault(path: string, opts: OpenOptions): Promise<void> {
   const name = shownName(basename(path) || path);
   let message: string;
   try {

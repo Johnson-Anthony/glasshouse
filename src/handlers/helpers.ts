@@ -1,4 +1,5 @@
-import { gitBlame, gitDiscard, gitStage, gitUnstage, homeDir, openUrl, pathKind, revealInExplorer, winToWsl, type BlameLine, type FileEntry, type GitDiscardResult } from "../api";
+import { gitBlame, gitDiscard, gitStage, gitUnstage, homeDir, openUrl, placeKind, revealInExplorer, winToWsl, type BlameLine, type FileEntry, type GitDiscardResult } from "../api";
+import { isKnownInside, knownArchiveOf } from "../archivePlace";
 import { dialogs } from "../dialogs/DialogHost";
 import { isModalOpen } from "../dialogs/modal";
 import { errText } from "../errors";
@@ -68,6 +69,8 @@ export async function revealPath(handle: UseTabResult | undefined, path: string 
 /** Reveal in File Manager: the desktop's file manager, or this window
  *  when that's glasshouse (Preferences → Integration). */
 export async function revealInFileManager(handle: UseTabResult | undefined, path: string): Promise<void> {
+  // Another file manager can't look inside an archive: it shows the archive.
+  if (isKnownInside(path)) path = knownArchiveOf(path) ?? path;
   if ((await revealInExplorer(path)) === "inApp") await revealPath(handle, path);
 }
 
@@ -82,7 +85,8 @@ export async function openTyped(text: string, ctx: HandlerCtx): Promise<string |
     return null;
   }
   // "unknown": the stat itself failed, so let the listing say why.
-  const kind = await pathKind(typed.path);
+  // A zip, and a folder inside one, are places (archivePlace.ts).
+  const kind = await placeKind(typed.path, true);
   if (kind === null) return `no such file or folder: ${typed.path}`;
   if (kind === "file") void revealPath(ctx.activeHandle, typed.path);
   else ctx.activeHandle?.actions.goTo(typed.path);

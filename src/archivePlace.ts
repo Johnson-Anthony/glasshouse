@@ -12,6 +12,27 @@ import type { MenuItemDef } from "./data";
 import { formatSize } from "./locale";
 import { basename, normalizePath, parentPath } from "./paths";
 
+/** Preferences → files → "open archives": in glasshouse, or with the
+ *  desktop's default app. */
+export type OpenArchives = "here" | "default";
+
+export function validOpenArchives(v: unknown): OpenArchives {
+  return v === "default" ? "default" : "here";
+}
+
+// The setting as this window has it; App sets it on every render, as it
+// does the date style.
+let openArchives: OpenArchives = "here";
+
+export function setOpenArchives(v: OpenArchives): void {
+  openArchives = v;
+}
+
+/** Whether Enter and a double-click open archives in glasshouse. */
+export function opensArchivesHere(): boolean {
+  return openArchives === "here";
+}
+
 /** Whether a file of this name opens as a place. Only `.zip`: a `.docx`,
  *  `.jar` or `.epub` is a zip inside, but belongs to its own app. The
  *  backend's copy is `is_zip_name`. */
@@ -56,7 +77,9 @@ export async function archiveOf(path: string): Promise<string | null> {
   const hit = knownArchiveOf(path);
   if (hit) return hit;
   const at = await archiveLocate(path);
-  return at ? at.file : null;
+  if (!at) return null;
+  noteArchive(at.file);
+  return at.file;
 }
 
 /** Whether `path` is below an archive's root: an entry, not the archive
@@ -189,6 +212,11 @@ export function withoutRefused(items: readonly MenuItemDef[]): MenuItemDef[] {
 export function isKnownInside(path: string): boolean {
   const file = knownArchiveOf(path);
   return file !== null && normalizePath(file) !== normalizePath(path);
+}
+
+/** Why nothing can be dropped, pasted or moved into `archive`. */
+export function intoArchiveText(archive: string): string {
+  return `“${shownName(basename(archive))}” is an archive, which is read-only: nothing can be copied or moved into it.`;
 }
 
 /** The sentence for a refused command. `archive` is the archive file. */

@@ -11,6 +11,7 @@ import { markIrreversible, pushUndo, type TabState } from "../state";
 import { moveUndo, createUndo, madeUndo, trashUndo, type Created } from "../undoActions";
 import { noBinText } from "../trashView";
 import { openFile } from "../openWith";
+import { realFolderOf } from "../archivePlace";
 import { IS_WINDOWS } from "../platform";
 import { isCancelled, runOp } from "../ops";
 import { type TransferOp, runTransfer, type TransferItem, type TransferResult } from "../transfer";
@@ -23,6 +24,10 @@ import { errDetail, errKind, errText } from "../errors";
 import { showError } from "../errorDialog";
 import { logWarn } from "../log";
 import { deletePath, renamePath, trashPath } from "../tags";
+
+// Whether Copy has said, in this window, that files copied inside an archive
+// paste only in glasshouse.
+let saidArchiveCopy = false;
 
 function bulkRenameItems(st: TabState): BulkRenameItem[] {
   return st.selected
@@ -173,7 +178,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
     case "Open": {
       if (!firstEntry) return true;
       if (firstEntry.kind === "folder") activeHandle.actions.goTo(firstEntry.path);
-      else await openFile(firstEntry.path);
+      else await openFile(firstEntry.path, { goTo: activeHandle.actions.goTo });
       return true;
     }
     case "Add Bookmark": {
@@ -264,7 +269,16 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
     case "Copy": {
       if (selectedPaths.length === 0) return true;
       const offered = await copyFiles(selectedPaths, false);
-      if (offered) dialogs.showToast({ message: `copied ${plural(selectedPaths.length, "item")}`, variant: "info" });
+      if (!offered) return true;
+      // Other apps can't read a path inside an archive: said the first time.
+      if (st.archive && !saidArchiveCopy) {
+        saidArchiveCopy = true;
+        dialogs.showToast({
+          message: `copied ${plural(selectedPaths.length, "item")}. They paste in glasshouse only: other apps can't take files from inside an archive. Extract them to use them elsewhere.`,
+          variant: "info",
+          timeout: 10_000,
+        });
+      } else dialogs.showToast({ message: `copied ${plural(selectedPaths.length, "item")}`, variant: "info" });
       return true;
     }
     case "Cut": {
@@ -343,7 +357,8 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       return true;
     }
     case "Open in Terminal": {
-      await spawnTerminal(cwd);
+      // Inside an archive: the folder that holds it.
+      await spawnTerminal(realFolderOf(cwd));
       return true;
     }
     case "Open in VS Code": {

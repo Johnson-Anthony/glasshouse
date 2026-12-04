@@ -486,11 +486,6 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     commitNav(navForward(navRef.current));
   }, []);
 
-  const up = useCallback(() => {
-    const cur = navRef.current.path;
-    const parent = parentPath(cur);
-    if (parent && parent !== cur) goTo(parent);
-  }, [goTo]);
   leaveArchive.current = goTo;
 
   const refresh = useCallback(() => {
@@ -512,6 +507,17 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
       if (stay) refresh();
     });
   }, [goTo, refresh]);
+
+  const up = useCallback(() => {
+    const cur = navRef.current.path;
+    // Up from an archive's root: its folder, with the archive selected.
+    if (archive && normalizePath(archive.file) === normalizePath(cur)) {
+      void reveal(cur);
+      return;
+    }
+    const parent = parentPath(cur);
+    if (parent && parent !== cur) goTo(parent);
+  }, [goTo, reveal, archive]);
 
   const clearHistory = useCallback(() => {
     const next = navClear(navRef.current);

@@ -65,7 +65,7 @@ import { useTabLayout } from "./useTabLayout";
 import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
-import { isKnownInside, withoutRefused } from "./archivePlace";
+import { isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_DEFAULT, DISPLAY_MODE_KEY, LAYOUT_KEY, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
@@ -89,6 +89,8 @@ import {
   writeRemotes,
   findInFiles,
   cancelOp,
+  readable,
+  placeKind,
   clipboardCutPasted,
   windowStart,
   type FileEntry,
@@ -129,6 +131,7 @@ const TWEAK_DEFAULTS: TweakState = {
   statusItems: [...STATUS_DEFAULTS],
   tagSet: "standard",
   autoUpdate: false,
+  openArchives: "here",
 };
 
 /** The settings as saved under `glasshouse.tweaks`, with defaults for what
@@ -144,6 +147,7 @@ function readTweaks(raw: string | null): TweakState {
     showStatusBar: saved.showStatusBar !== false,
     statusItems: loadStatusItems(saved),
     tagSet: loadTagSet(saved),
+    openArchives: validOpenArchives(saved.openArchives),
   } : TWEAK_DEFAULTS;
 }
 
@@ -545,7 +549,9 @@ export function App() {
       const saved = opened.kind === "restore" ? sessionFrom(opened.session) : opened.kind === "legacy" ? loadSession() : null;
       const start: Session = plan?.tabs.length
         ? { tabs: plan.tabs.map(t => ({ path: t.path, sort: DEFAULT_SORT })), active: 0 }
-        : saved ? await restoreSession(saved, p) : { tabs: [{ path: p, sort: DEFAULT_SORT }], active: 0 };
+        // A tab inside a cloud archive is restored at the folder holding it,
+        // so nothing is downloaded unasked (placeKind).
+        : saved ? await restoreSession(saved, p, path => placeKind(path, false)) : { tabs: [{ path: p, sort: DEFAULT_SORT }], active: 0 };
       const records = start.tabs.map((t, i) => makeTab(t.path, { color: i === 0 ? "var(--blue)" : undefined, sort: t.sort }));
       if (plan) {
         plan.tabs.forEach((t, i) => { if (t.select.length > 0) launchPending.current.reveals.set(records[i].id, t.select); });
@@ -635,7 +641,17 @@ export function App() {
   const runKeyAction = (a: KeyAction) => {
     switch (a) {
       case "palette": setPalOpen(v => !v); return;
-      case "findInFiles": setShowFindModal(v => !v); return;
+      case "findInFiles": {
+        // As the gate refuses the menu's Find in Files (handlers/archiveGate.ts).
+        const inside = activeHandle?.state.archive?.file;
+        if (inside) {
+          setShowFindModal(false);
+          dialogs.showToast({ message: refusalText("Find in Files", "search", inside), variant: "warning" });
+          return;
+        }
+        setShowFindModal(v => !v);
+        return;
+      }
       case "terminal": setTermOpen(v => !v); return;
       case "cheatsheet": setCheatsheetOpen(v => !v); return;
       case "focusSearch":
@@ -894,7 +910,11 @@ export function App() {
       return;
     }
     if (payload.type === "open-with-app") {
-      void launchApp(payload.app, [payload.path]);
+      // A file inside an archive goes to the app as its read-only copy.
+      void readable(payload.path).then(
+        p => launchApp(payload.app, [p]),
+        err => showError({ title: `couldn't start ${payload.app.name}`, err }),
+      );
       return;
     }
   };
@@ -1051,6 +1071,7 @@ export function App() {
   // A row holds its date as text, so the rows are built again when the
   // date setting changes.
   setDateStyle(state.dateFormat);
+  setOpenArchives(state.openArchives);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
@@ -1091,7 +1112,7 @@ export function App() {
     void (async () => {
       const res = await runTransfer(asItems(srcPaths), dstDir, op, transferDeps);
       if (!res) return;
-      pushTransferUndo(res, op, `${op} ${count(res.done.length, "item")} to ${dstDir}`);
+      pushTransferUndo(res, op, `${res.op ?? op} ${count(res.done.length, "item")} to ${dstDir}`);
       reportTransfer(res, op, true);
       refresh();
     })();
@@ -1199,7 +1220,7 @@ export function App() {
           if (row.entry.kind === "folder") {
             handle?.actions.goTo(row.entry.path);
           } else {
-            void openFile(row.entry.path);
+            void openFile(row.entry.path, { goTo: handle?.actions.goTo });
           }
         }}
         onUp={() => handle?.actions.up()}
@@ -1371,7 +1392,7 @@ export function App() {
           onActivate={() => setFocusedPane("sidebar")}
           activePath={activeHandle?.state.path ?? ""}
           onGoTo={(p) => activeHandle?.actions.goTo(p)}
-          onOpenFile={(p) => { void openFile(p); }}
+          onOpenFile={(p) => { void openFile(p, { goTo: activeHandle?.actions.goTo }); }}
           onRowContext={onSidebarContext}
           pins={pins}
           onAddPin={() => {
@@ -1427,7 +1448,7 @@ export function App() {
                   void copyText(path);
                   return;
                 case "run":
-                  void openFile(path);
+                  void openFile(path, { goTo: activeHandle?.actions.goTo });
                   return;
                 case "open-in-code":
                   spawnVscodeStrict(path).catch((err: unknown) => {
@@ -1449,7 +1470,7 @@ export function App() {
         <Suspense fallback={null}>
           <TerminalDrawer
             open={termOpen}
-            cwd={activeHandle?.state.path ?? ""}
+            cwd={activeHandle ? realFolder(activeHandle.state) : ""}
             profile={termProfile}
             follow={state.termFollow}
             height={termHeight}

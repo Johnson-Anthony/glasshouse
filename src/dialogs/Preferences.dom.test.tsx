@@ -17,6 +17,7 @@ import { STATUS_DEFAULTS, STATUS_ITEMS, STATUS_LEGACY } from "../statusItems";
 
 const START: TweakState = {
   autoUpdate: false,
+  openArchives: "here",
   ...LOOK_CLASSIC,
   hidden: false,
   showExtensions: true,

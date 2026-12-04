@@ -1,3 +1,4 @@
+import type { OpenArchives } from "../archivePlace";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   TAURI_AVAILABLE, integrationSet, integrationStatus, pickFile, readText, updateInfo,
@@ -215,6 +216,7 @@ const OFF_ON: Array<[boolean, string]> = [[false, "off"], [true, "on"]];
 /** Dates as the system's region writes them, or always year-month-day. */
 const DATE_FORMATS: Array<[DateStyle, string]> = [["system", "system"], ["iso", "ISO"]];
 const SHOW_HIDE: Array<[boolean, string]> = [[false, "hide"], [true, "show"]];
+const OPEN_ARCHIVES: Array<[OpenArchives, string]> = [["here", "in glasshouse"], ["default", "with the default app"]];
 
 // ---- theme ----
 const GROUPS: ReadonlyArray<[ThemeGroup | "all" | "yours", string]> = [
@@ -768,6 +770,14 @@ function FilesSection({ state, set }: SectionProps) {
       {/* The hint is a date as the choice writes it. */}
       <Row label="dates" hint={dateExample(state.dateFormat)} keys="date time format modified locale region iso">
         <Choice label="dates" value={state.dateFormat} options={DATE_FORMATS} onPick={set("dateFormat")} />
+      </Row>
+      <Row label="open archives" hint=".zip files" keys="zip archive extract default app double-click enter">
+        <Choice label="open archives" value={state.openArchives} options={OPEN_ARCHIVES} onPick={set("openArchives")} />
+        <p className="prefs-note">
+          {state.openArchives === "here"
+            ? "A .zip opens as a read-only folder in glasshouse. Open With still lists the other apps for it."
+            : "A .zip opens with the app your desktop uses for it, as other files do."}
+        </p>
       </Row>
     </Section>
   );
