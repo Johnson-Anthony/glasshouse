@@ -19,7 +19,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 35 | release-identity | Rust + config + CI | M | merged 11-20 (`claude/stoic-hermann-165fd0`; Tauri rejects `_`, so the id is `io.github.johnson-anthony.glasshouse`, with `johnson_anthony` only in D-Bus interface names and paths; `docs/decisions/2026-11-20-release-identity-id-form.md`) |
 | **Wave 7b: works like other file managers** |||||
 | 36 | os-clipboard | both | M–L | merged 11-23 (`claude/os-clipboard`; plan in `docs/plans/completed/os-clipboard.md`) |
-| 37 | linux-launch-env | Rust + CI | M | queued (coordinate with task 30's activation token) |
+| 37 | linux-launch-env | Rust + CI | M | running (12-04, release push) |
 | 38 | a11y | frontend | M–L | merged 11-23 (`claude/a11y`; plan in `docs/plans/completed/a11y.md`; the rest is task 53) |
 | 39 | locale-and-names | frontend (+ a little Rust) | S–M | merged 12-04 (`claude/locale-and-names`; plan in `docs/plans/completed/locale-and-names.md`) |
 | 40 | first-run-defaults | frontend | S–M | merged 11-20 (`claude/nice-ishizaka-1d4fec`; plan in `docs/plans/completed/first-run-defaults.md`) |
@@ -27,7 +27,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 48 | updater | both + CI | M | merged 11-20 (`claude/eloquent-chebyshev-4e12bf`; plan in `docs/plans/completed/updater.md`; releases wait for the two signing secrets) |
 | **Wave 7c: devices, transfers, docs** |||||
 | 41 | devices | both | M–L | merged 12-04 (`claude/devices`; plan in `docs/plans/completed/devices.md`) |
-| 42 | transfers-and-cloud | both | M | running (11-23, release push; tell task 25 folder-size about the cloud flag) |
+| 42 | transfers-and-cloud | both | M | merged 12-04 (`claude/transfers-and-cloud`; plan in `docs/plans/completed/transfers-and-cloud.md`; notes for tasks 25, 51 and 55 in its decision files) |
 | 43 | docs-and-community | docs + repo files | S–M | merged 11-20 (`claude/elegant-jemison-47aa69`; plan in `docs/plans/completed/docs-and-community.md`) |
 | **Wave 7d: more testing** |||||
 | 44 | e2e-core-flows | test code | M | after 32 |
@@ -39,7 +39,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 52 | small-fixes | both | S | queued (11-23: the long-path overflow and the screen-edge drag handoff from Found by tasks) |
 | 53 | a11y-rest | frontend | M | queued (11-23: what task 38 left; after 16 and 39) |
 | 54 | chooser-open-stutter | both | S–M | running (12-04; the owner's report: the file picker stutters each time a browser opens it) |
-| 55 | archive-open | both | M–L | queued (12-04; the owner's report: double-clicking a zip opens another app; after 42) |
+| 55 | archive-open | both | M–L | running (12-04; the owner's report: double-clicking a zip opens another app; after 42) |
 
 Run at most two Rust tasks at once (RAM). Tasks 33, 34, 36 and 37 all touch `src-tauri/src/commands/`, so keep diffs narrow.
 
@@ -281,6 +281,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - **Terminal:** xterm's screen-reader mode is off. Turn it on when it costs nothing, or add a setting.
 - **WebKitGTK differences:** a cell's text includes the placeholder dash, and a card-mode item's name lacks ", folder".
 - **Colored text** (error red, git letters) is held to 3:1 only, and the danger item's red on hover is unchecked: hold text to 4.5:1 in every theme.
+- **Toasts** (12-04, from task 42's follow-up): a toast's buttons ("show skipped", "dismiss", the update toast's "what's new") can't be reached from the keyboard, and the skipped-items message now stays until dismissed. Give toasts a stop in the F6 cycle, as part of the tab-stops decision above.
 - **Device rows** (task 41): the eject button and the row's menu can't be reached from the keyboard, and the rows have no role, like the other sidebar rows.
 - **`chooser/`** (glasshouse as the open and save dialog) inherits the file list's and toolbar's roles; review its own controls.
 - After the release: a WebKitGTK tree check as a repo script and CI step (needs `gir1.2-webkit2-4.1`, `gir1.2-atspi-2.0`, `at-spi2-core`); the recipe is in `docs/decisions/2026-11-23-a11y-roles-and-focus.md`.
@@ -363,3 +364,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - *(from locale-and-names, for 52)* `shownName` is not at every message site, and the status bar's path and the window title are not isolated (the dialog host's net covers dialogs and toasts). Two hand-typed size labels don't go through the formatter: the hex preview's "first 4 KB" and the sample rows in Preferences → Appearance.
 - *(from locale-and-names, after the release)* Windows custom date patterns and the 12/24-hour override are not read (the ISO setting is the way out). Shred does not detect SSDs, and does not mention or refuse hard-linked files.
 - *(from the owner, 12-04; fixed by the lead in abe6142)* After Tools → Screenshot → Auto-sort, Pictures showed its last two entries under two rows of blank space. The windowed list's stored scroll position was left over from the longer list: the folder shrank while scrolled down and the keyboard focus was outside the file list, so nothing corrected it. `rowWindow` now clamps the scroll position to where the list can scroll (`paneWindow.ts`, with a test in `FilePane.dom.test.tsx` that fails on the old code with exactly the rows the screenshot shows).
+- *(from transfers-and-cloud)* Not run: Windows (only `cloud.rs`, `winpath.rs` and `remove_non_folder` were type-checked; the error 1314 link path, the name check on every destination and reading attributes from a real OneDrive folder first compile and run in CI or by hand: W19, W20), a real FAT/exFAT drive, SMB share, OneDrive folder or rclone/onedriver/Online Accounts mount (L19, L20), and a screen reader on the cloud mark.
+- *(from transfers-and-cloud, for 25)* Folder sizes come from metadata, so never open files; on a Linux cloud mount each `stat` is a network call, so walk with a cancel. *(for 51)* Never thumbnail an entry with `cloud` set unless the user asked for that file's preview; walks ask `CloudWalk::is_cloud`. *(for 55)* Extraction reuses the questions through a command shaped like `copy_entry` with its own walk over entries; the "For task 55" section of `docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md` has the entry points.
+- *(from transfers-and-cloud, for 52)* The skipped list was reachable only from a toast that stayed 15 seconds: fixed on 12-04, the message stays until dismissed (its keyboard reach is in §53). The tray's "skipped N" note is reformatted by regex in `OpsTray.tsx`.
+- *(from transfers-and-cloud, after the release)* Find & Replace has no "include cloud files"; git status and the inspector's git details aren't gated on cloud mounts; on Linux the flag is per mount, so cached files are flagged too, davfs2 and unlisted FUSE clients aren't detected, and a LAN WebDAV server shows as `dav:` and is flagged; on Windows a symlink to a cloud file isn't flagged. Undo refuses a move where a followed folder link's target had skips.

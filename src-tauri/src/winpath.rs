@@ -46,6 +46,38 @@ pub fn is_device_name(name: &str) -> bool {
     }
 }
 
+/// Windows, or a file system with its rules, takes `name` as it is written:
+/// none of `< > : " | ? * \` or a control character, no trailing dot or
+/// space (dropped silently, so the entry gets another name), and not a
+/// device name. The same rule as `windowsNameProblem` in `src/winNames.ts`,
+/// which words it for the user; a copy uses this one to find the entries a
+/// drive can't hold before it writes them.
+pub fn name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && !name.chars().any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\') || c < ' ')
+        && !name.ends_with(['.', ' '])
+        && !is_device_name(name)
+}
+
+/// A Linux file system type (`/proc/self/mounts`) that has Windows' name
+/// rules: FAT, exFAT and SMB shares. NTFS mounted on Linux takes any name.
+/// `hasWindowsNames` in `src/winNames.ts` is the same list.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn has_windows_names(fs_type: &str) -> bool {
+    matches!(
+        fs_type.trim().to_ascii_lowercase().as_str(),
+        "vfat" | "msdos" | "exfat" | "fuse.exfat" | "cifs" | "smb3" | "smbfs"
+    )
+}
+
+/// A Linux file system type that never holds a symbolic link: the FAT
+/// family. An SMB share may (it depends on the server and the mount), so a
+/// copy just tries there.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn never_holds_links(fs_type: &str) -> bool {
+    matches!(fs_type.trim().to_ascii_lowercase().as_str(), "vfat" | "msdos" | "exfat" | "fuse.exfat")
+}
+
 /// A path component that means the same in a plain path as in a verbatim
 /// one: Win32 would drop a trailing dot or space, resolve `.` and `..`, and
 /// open a device name as the device.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isCancelled, OpStore } from "./opStore";
+import { formatCount } from "./locale";
+import { progressText } from "./OpsTray";
 
 function store() {
   const cancelled: string[] = [];
@@ -80,6 +82,55 @@ describe("OpStore", () => {
     const { s } = store();
     const key = s.begin("op");
     expect(new Set([s.track(key), s.track(key), s.track(key)]).size).toBe(3);
+  });
+});
+
+describe("an op's questions and notes", () => {
+  it("gives a question to the handler of the op that owns the id", async () => {
+    const { s } = store();
+    const asked: unknown[] = [];
+    const key = s.begin("copying dir", "bytes", async q => { asked.push(q); return "skip"; });
+    const id = s.track(key);
+    await expect(s.ask({ op_id: id, ask_id: 1, question: { kind: "link" } })).resolves.toBe("skip");
+    expect(asked).toEqual([{ kind: "link" }]);
+    expect(s.snapshot()[0].asking).toBe(false);
+    // No handler, an id nobody owns, a handler that throws, an op that ended: no answer.
+    const plain = s.track(s.begin("hashing"));
+    await expect(s.ask({ op_id: plain, ask_id: 1, question: {} })).resolves.toBe("");
+    await expect(s.ask({ op_id: "op-unknown", ask_id: 1, question: {} })).resolves.toBe("");
+    const bad = s.track(s.begin("copying", "bytes", async () => { throw new Error("no dialog"); }));
+    await expect(s.ask({ op_id: bad, ask_id: 1, question: {} })).resolves.toBe("");
+    s.end(key);
+    await expect(s.ask({ op_id: id, ask_id: 2, question: {} })).resolves.toBe("");
+  });
+
+  it("says it's waiting while a question is out", async () => {
+    const { s } = store();
+    let answer!: (a: string) => void;
+    const id = s.track(s.begin("copying dir", "bytes", () => new Promise<string>(r => { answer = r; })));
+    s.progress({ op_id: id, done: 512, total: 1024, note: "skipped 1" });
+    const asked = s.ask({ op_id: id, ask_id: 1, question: {} });
+    expect(s.snapshot()[0].asking).toBe(true);
+    expect(progressText(s.snapshot()[0])).toBe("waiting for your answer · skipped 1");
+    answer("skip");
+    await expect(asked).resolves.toBe("skip");
+    expect(s.snapshot()[0].asking).toBe(false);
+    expect(progressText(s.snapshot()[0])).toBe("50% · 512 bytes of 1.0 kB · skipped 1");
+  });
+
+  it("keeps the latest note, which the tray shows after the progress", () => {
+    const { s } = store();
+    const id = s.track(s.begin("copying dir"));
+    s.progress({ op_id: id, done: 512, total: 1024 });
+    expect(s.snapshot()[0].note).toBeNull();
+    expect(progressText(s.snapshot()[0])).toBe("50% · 512 bytes of 1.0 kB");
+    s.progress({ op_id: id, done: 512, total: 1024, note: "skipped 3" });
+    s.progress({ op_id: id, done: 1024, total: 1024 });
+    expect(s.snapshot()[0].note).toBe("skipped 3");
+    expect(progressText(s.snapshot()[0])).toBe("100% · 1.0 kB of 1.0 kB · skipped 3");
+    // The note's number is written as every other count is.
+    s.progress({ op_id: id, done: 1024, total: 1024, note: "skipped 1204" });
+    expect(progressText(s.snapshot()[0])).toBe(`100% · 1.0 kB of 1.0 kB · skipped ${formatCount(1204)}`);
   });
 });
 

@@ -11,7 +11,7 @@ import { listenHere } from "./events";
 import { listDir, unwatchDir, watchDir, type FileEntry } from "./api";
 import { normalizePath, parentPath } from "./paths";
 import { RefreshGate } from "./refreshGate";
-import { LinkMark } from "./components";
+import { CloudMark, LinkMark } from "./components";
 import { formatDateLong, formatSize, inNameOrder } from "./locale";
 import { entryName, viewRows } from "./viewRows";
 import type { FileKind, FileRow, GitStatus } from "./data";
@@ -38,7 +38,7 @@ export interface MillerViewProps {
 function sortRow(e: FileEntry): FileRow & { entry: FileEntry } {
   return {
     ...entryName(e), kind: e.kind as FileKind, size: "", date: "", tag: null,
-    git: e.git as GitStatus | null, hidden: e.hidden, link: e.is_symlink, entry: e,
+    git: e.git as GitStatus | null, hidden: e.hidden, link: e.is_symlink, ...(e.cloud ? { cloud: true } : {}), entry: e,
   };
 }
 
@@ -136,6 +136,7 @@ export function MillerView({
       <span className="mic">{rowIcon(e)}</span>
       <span className="mname"><FileName name={e.name} /></span>
       {e.is_symlink && <LinkMark />}
+      {e.cloud && <CloudMark />}
     </div>
   );
 

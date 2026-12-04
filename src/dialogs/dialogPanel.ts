@@ -33,6 +33,18 @@ interface Held {
 // Open panels, the topmost last.
 const stack: Held[] = [];
 
+// Told whenever a panel opens or closes (DialogHost: a dialog that waits
+// for the others to close).
+const watchers = new Set<() => void>();
+const changed = () => { for (const fn of [...watchers]) fn(); };
+
+/** Calls `fn` after a panel opens or closes; returns the way to stop. It
+ *  runs while React is committing, so `fn` should only schedule work. */
+export function onDialogPanels(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => { watchers.delete(fn); };
+}
+
 /** Keeps a Tab press inside `panel`; true when it moved the focus itself. */
 export function trapTab(panel: HTMLElement, e: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "preventDefault">, active: Element | null = document.activeElement): boolean {
   if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return false;
@@ -80,6 +92,7 @@ function open(el: HTMLElement): Held {
   };
   stack.push(held);
   if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  changed();
   return held;
 }
 
@@ -97,6 +110,7 @@ function close(h: Held): void {
   // dialog on top).
   const at = document.activeElement;
   if (h.prev?.isConnected && (!at || at === document.body || h.el.contains(at))) h.prev.focus({ preventScroll: true });
+  changed();
 }
 
 export interface DialogPanelOptions {

@@ -1,5 +1,6 @@
 mod app_windows;
 mod chooser;
+mod cloud;
 mod commands;
 mod devices;
 mod diagnostics;
@@ -117,6 +118,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::fs_ops::rename_entry,
             commands::fs_ops::copy_entry,
             commands::fs_ops::move_entry,
+            commands::fs_ops::move_back,
             commands::fs_ops::delete_entry,
             commands::fs_ops::move_to_trash,
             commands::fs_ops::trash_dir,
@@ -206,6 +208,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::hash::hash_md5,
             commands::hash::hash_crc32,
             ops::cancel_op,
+            ops::answer_op,
             update::update_info,
             update::update_check,
             update::update_install,

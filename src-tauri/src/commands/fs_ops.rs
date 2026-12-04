@@ -4,6 +4,7 @@ use super::clamp_limit;
 use super::listing::home_dir_path;
 #[cfg(windows)]
 use super::launch::CREATE_NO_WINDOW;
+use super::copy_items::{stops_the_copy, Items, Kind as ItemKind, Policy, Report, Verdict};
 use crate::error::{Action, AppError, Kind};
 use crate::ops::{Op, OpRegistry};
 use tauri::State;
@@ -181,11 +182,15 @@ fn same_entry(a: &Path, b: &Path) -> bool {
     matches!((id(a), id(b)), (Some(x), Some(y)) if x == y)
 }
 
-/// Copy a file, folder or symlink. Symlinks are recreated as links, never
-/// followed, whether selected directly or found inside a folder. A target
-/// that already exists is refused, never overwritten or merged into: the
-/// paste planner frees a name (Replace trashes the old item) before copying.
-/// With `op_id` it reports bytes copied and can be cancelled (see ops.rs).
+/// Copy a file, folder or symlink. Symlinks are recreated as links, whether
+/// selected directly or found inside a folder; one is followed only when the
+/// user says so for a link the destination can't hold. A target that already
+/// exists is refused, never overwritten or merged into: the paste planner
+/// frees a name (Replace trashes the old item) before copying.
+/// With `op_id` it reports bytes copied, can be cancelled (see ops.rs), and
+/// asks about an entry it can't write there instead of failing
+/// (copy_items.rs); `policy` is what earlier answers settled. The report
+/// says what was left out.
 #[tauri::command(async)]
 pub fn copy_entry(
     window: tauri::WebviewWindow,
@@ -193,19 +198,24 @@ pub fn copy_entry(
     from: String,
     to: String,
     op_id: Option<String>,
-) -> Result<(), AppError> {
-    copy_path(&from, &to, &ops.start(op_id, &window))
+    policy: Option<Policy>,
+) -> Result<Report, AppError> {
+    copy_path(&from, &to, &ops.start(op_id, &window), policy.unwrap_or_default())
 }
 
 /// copy_entry's work. A copy that fails or is cancelled leaves nothing
 /// behind: the file being copied is removed, and so is a folder copy's whole
 /// new folder. Errors from inside a folder name the entry that failed.
-pub(crate) fn copy_path(from: &str, to: &str, op: &Op) -> Result<(), AppError> {
-    copy_as(Action::Copy, from, to, op)
+pub(crate) fn copy_path(from: &str, to: &str, op: &Op, policy: Policy) -> Result<Report, AppError> {
+    let mut items = Items::new(op, Action::Copy, Path::new(to), policy);
+    let done = copy_as(Action::Copy, from, to, &mut items)?;
+    Ok(items.report(done))
 }
 
-/// copy_path, worded for `action` (a move across disks copies too).
-fn copy_as(action: Action, from: &str, to: &str, op: &Op) -> Result<(), AppError> {
+/// copy_path, worded for `action` (a move across disks copies too). False
+/// when the item itself was skipped, so nothing was made.
+fn copy_as(action: Action, from: &str, to: &str, items: &mut Items) -> Result<bool, AppError> {
+    let op = items.op;
     let src = Path::new(from);
     let dst = Path::new(to);
     let fail = |e: std::io::Error| if op.cancelled() { AppError::cancelled() } else { transfer_err(action, from, to, &e) };
@@ -219,33 +229,130 @@ fn copy_as(action: Action, from: &str, to: &str, op: &Op) -> Result<(), AppError
     } else {
         0
     });
-    // Create the top entry here, so only a taken top-level name gets the
-    // standard "already exists" error; a failure deeper down keeps its own.
-    let created = if ty.is_symlink() {
-        copy_symlink(src, dst)
-    } else if ty.is_dir() {
-        std::fs::create_dir(dst)
-    } else {
-        copy_regular_file(src, dst, &ty, op)
-    };
-    created.map_err(fail)?;
-    if ty.is_dir() {
-        let filled = copy_dir_contents(src, dst, op)
-            .and_then(|()| keep_dir_attrs(&meta, dst).map_err(|e| copying(src, e)));
-        if let Err(e) = filled {
-            // Everything under dst is from this copy: create_dir above
-            // refused a name that was already taken. So the half-made folder
-            // goes whatever the error, and a retry doesn't find it in the way.
-            let removed = remove_created_tree(dst);
-            let mut err = fail(e);
-            if let (Err(re), false) = (removed, err.kind == Kind::Cancelled) {
-                err.message = format!("{} Part of the copy is still at {}.", err.message, to);
-                err.detail = format!("{} (the partial copy at {} couldn't be removed: {})", err.detail, to, re);
-            }
-            return Err(err);
+    // Only a taken top-level name gets the standard "already exists" error;
+    // a failure deeper down keeps its own, or is asked about.
+    let made = copy_item(src, dst, &ty, true, items).map_err(|e| {
+        let mut err = fail(e);
+        // A folder that fails removes what it made (`copy_dir`).
+        if let (Some(re), false) = (items.take_left_behind(), err.kind == Kind::Cancelled) {
+            err.message = format!("{} Part of the copy is still at {}.", err.message, to);
+            err.detail = format!("{} (the partial copy at {} couldn't be removed: {})", err.detail, to, re);
         }
+        err
+    })?;
+    Ok(made == Made::Yes)
+}
+
+/// What became of one entry of a copy.
+#[derive(Debug, PartialEq, Eq)]
+enum Made {
+    Yes,
+    /// Left out, and recorded in the copy's `Items`.
+    Skipped,
+}
+
+/// Copy the entry `src`, whose own type (links not followed) is `ty`, to
+/// `dst`, which must not exist. An entry that can't be written there is
+/// settled by `Items::decide`: skipped, or for a link, replaced by what it
+/// points to. `Err` stops the whole copy.
+///
+/// `top` is the item the user picked. Only its name and its being a link
+/// are asked about; any other failure is its own error, which the batch
+/// lists at the end as it always has.
+fn copy_item(src: &Path, dst: &Path, ty: &std::fs::FileType, top: bool, items: &mut Items) -> std::io::Result<Made> {
+    use std::io::ErrorKind;
+    // A name the drive doesn't take is settled before anything is written:
+    // FAT and Win32 change some of them without a word (`a.` becomes `a`).
+    if items.rules.win_names && !dst.file_name().and_then(|n| n.to_str()).is_some_and(crate::winpath::name_ok) {
+        let why = std::io::Error::new(ErrorKind::InvalidFilename, "the drive it's going to can't hold this name");
+        return settle(items, ItemKind::Name, src, dst, why);
     }
-    Ok(())
+    if ty.is_symlink() {
+        let tried = if items.rules.no_links {
+            Err(std::io::Error::new(ErrorKind::Unsupported, "the drive it's going to can't hold links"))
+        } else {
+            copy_symlink(src, dst)
+        };
+        let e = match tried {
+            Ok(()) => return Ok(Made::Yes),
+            Err(e) if items.op.cancelled() || stops_the_copy(&e) => return Err(e),
+            // The top item's name is taken. Inside a folder it's another
+            // entry's name that differs only by case.
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && top => return Err(e),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => return settle(items, ItemKind::Error, src, dst, e),
+            Err(e) => e,
+        };
+        let target = items.followable(src);
+        return match items.decide(ItemKind::Link, src, dst, e, target)? {
+            Verdict::Skip => Ok(Made::Skipped),
+            Verdict::Follow(target) => {
+                let before = items.skipped_count();
+                let made = copy_followed(&target, dst, top, items)?;
+                if items.skipped_count() > before {
+                    // Not all of what it points to went: a move keeps the link.
+                    items.keep_in_source(src);
+                }
+                Ok(made)
+            }
+        };
+    }
+    if ty.is_dir() {
+        return copy_dir(src, dst, top, items);
+    }
+    if let Err(e) = ensure_regular(ty) {
+        if top {
+            return Err(copying(src, e));
+        }
+        return settle(items, ItemKind::Special, src, dst, e);
+    }
+    match copy_file_no_clobber(src, dst, items.op) {
+        Ok(()) => Ok(Made::Yes),
+        Err(e) if top || items.op.cancelled() || stops_the_copy(&e) => Err(copying(src, e)),
+        // Two names that differ only by case, going to a drive that doesn't
+        // tell them apart, end up here too ("already exists").
+        Err(e) => settle(items, ItemKind::Error, src, dst, e),
+    }
+}
+
+/// Copy what a link points to (`target`, links resolved) in the link's
+/// place. Its size wasn't in the copy's total, which counted the link.
+fn copy_followed(target: &Path, dst: &Path, top: bool, items: &mut Items) -> std::io::Result<Made> {
+    let meta = std::fs::metadata(target).map_err(|e| copying(target, e))?;
+    let size = if meta.is_dir() { tree_size(target, items.op)? } else { meta.len() };
+    items.op.grow_total(size);
+    copy_item(target, dst, &meta.file_type(), top, items)
+}
+
+/// Copy the folder `src` to `dst`, which must not exist yet. A folder that
+/// can't be listed, or made, is one entry to settle, with nothing made for
+/// it. If the copy stops inside it, the half-made folder is removed:
+/// everything under `dst` is from this copy, because `create_dir` refuses a
+/// taken name, so a retry doesn't find it in the way.
+fn copy_dir(src: &Path, dst: &Path, top: bool, items: &mut Items) -> std::io::Result<Made> {
+    let opened = std::fs::symlink_metadata(src)
+        .and_then(|meta| Ok((meta, std::fs::read_dir(src)?)))
+        .map_err(|e| ("read", e))
+        .and_then(|opened| std::fs::create_dir(dst).map(|()| opened).map_err(|e| ("copy", e)));
+    let (meta, entries) = match opened {
+        Ok(opened) => opened,
+        Err((verb, e)) if top || items.op.cancelled() || stops_the_copy(&e) => return Err(within(verb, src, e)),
+        Err((_, e)) => return settle(items, ItemKind::Error, src, dst, e),
+    };
+    items.enter_dir(src);
+    let filled = copy_dir_entries(entries, src, dst, items);
+    items.leave_dir();
+    if let Err(e) = filled {
+        items.cleaned_up(remove_created_tree(dst));
+        return Err(e);
+    }
+    keep_dir_attrs(&meta, dst);
+    Ok(Made::Yes)
+}
+
+/// Settle the entry `src`, which can't be copied to `dst` because of `why`
+/// and can only be left out (`Items::decide`). An error names the entry.
+fn settle(items: &mut Items, kind: ItemKind, src: &Path, dst: &Path, why: std::io::Error) -> std::io::Result<Made> {
+    items.decide(kind, src, dst, why, None).map(|_| Made::Skipped).map_err(|e| copying(src, e))
 }
 
 /// An error on one entry inside a folder being copied, which names it. The
@@ -336,53 +443,46 @@ fn tree_size(dir: &Path, op: &Op) -> std::io::Result<u64> {
     Ok(total)
 }
 
-/// Copy the folder `src` to `dst`, which must not exist yet.
-fn copy_dir_recursive(src: &Path, dst: &Path, op: &Op) -> std::io::Result<()> {
-    let meta = std::fs::symlink_metadata(src).map_err(|e| copying(src, e))?;
-    std::fs::create_dir(dst).map_err(|e| copying(src, e))?;
-    copy_dir_contents(src, dst, op)?;
-    keep_dir_attrs(&meta, dst).map_err(|e| copying(src, e))
-}
-
-/// Copy what's inside `src` into the new, empty folder `dst`.
-fn copy_dir_contents(src: &Path, dst: &Path, op: &Op) -> std::io::Result<()> {
-    let reading = |e: std::io::Error| within("read", src, e);
-    for entry in std::fs::read_dir(src).map_err(reading)? {
-        let entry = entry.map_err(reading)?;
+/// Copy `entries`, what's inside `src`, into the new, empty folder `dst`.
+fn copy_dir_entries(entries: std::fs::ReadDir, src: &Path, dst: &Path, items: &mut Items) -> std::io::Result<()> {
+    for entry in entries {
+        items.op.check_io()?;
+        let entry = entry.map_err(|e| within("read", src, e))?;
         let path = entry.path();
-        // file_type() doesn't follow links, so a link is seen as a link here
-        let ty = entry.file_type().map_err(|e| copying(&path, e))?;
         let dst_child = dst.join(entry.file_name());
-        if ty.is_symlink() {
-            copy_symlink(&path, &dst_child)?; // its error names the link
-        } else if ty.is_dir() {
-            copy_dir_recursive(&path, &dst_child, op)?;
-        } else {
-            copy_regular_file(&path, &dst_child, &ty, op)?;
-        }
+        // file_type() doesn't follow links, so a link is seen as a link here
+        let ty = match entry.file_type() {
+            Ok(ty) => ty,
+            Err(e) if items.op.cancelled() || stops_the_copy(&e) => return Err(copying(&path, e)),
+            Err(e) => {
+                settle(items, ItemKind::Error, &path, &dst_child, e)?;
+                continue;
+            }
+        };
+        copy_item(&path, &dst_child, &ty, false, items)?;
     }
     Ok(())
 }
 
 /// Give the copied folder `dst` its source's mode and modification time,
 /// once its contents are in: a read-only mode would refuse them, and adding
-/// them would change the time. The time is best effort, as for files. The
-/// access time isn't kept: adding up the copy's size has read every folder
-/// by now. Not on Windows, where Explorer keeps neither for folders, and a
-/// folder's read-only attribute means something else (a customized folder).
+/// them would change the time. Both are best effort, as a file's are: a
+/// file system that can't store them (FAT, a network share) still gets the
+/// copy. The access time isn't kept: adding up the copy's size has read
+/// every folder by now. Not on Windows, where Explorer keeps neither for
+/// folders, and a folder's read-only attribute means something else (a
+/// customized folder).
 #[cfg(not(windows))]
-fn keep_dir_attrs(src_meta: &std::fs::Metadata, dst: &Path) -> std::io::Result<()> {
-    let dir = std::fs::File::open(dst)?;
+fn keep_dir_attrs(src_meta: &std::fs::Metadata, dst: &Path) {
+    let Ok(dir) = std::fs::File::open(dst) else { return };
     if let Ok(t) = src_meta.modified() {
         let _ = dir.set_times(std::fs::FileTimes::new().set_modified(t));
     }
-    dir.set_permissions(src_meta.permissions())
+    let _ = dir.set_permissions(src_meta.permissions());
 }
 
 #[cfg(windows)]
-fn keep_dir_attrs(_src_meta: &std::fs::Metadata, _dst: &Path) -> std::io::Result<()> {
-    Ok(())
-}
+fn keep_dir_attrs(_src_meta: &std::fs::Metadata, _dst: &Path) {}
 
 /// Give `f` the access and modification times in `meta`, as `cp -p` does.
 /// Best effort: a file system that can't store them still gets the copy.
@@ -396,19 +496,6 @@ fn keep_times(f: &std::fs::File, meta: &std::fs::Metadata) {
         times = times.set_modified(t);
     }
     let _ = f.set_times(times);
-}
-
-/// Copy a regular file to a `dst` that must not exist yet. A FIFO, socket
-/// or device is refused (`ensure_regular`). Errors name `src`.
-fn copy_regular_file(
-    src: &Path,
-    dst: &Path,
-    ty: &std::fs::FileType,
-    op: &Op,
-) -> std::io::Result<()> {
-    ensure_regular(ty)
-        .and_then(|()| copy_file_no_clobber(src, dst, op))
-        .map_err(|e| copying(src, e))
 }
 
 /// `fs::copy` that fails with AlreadyExists instead of overwriting `dst`.
@@ -435,18 +522,27 @@ fn copy_file_no_clobber(src: &Path, dst: &Path, op: &Op) -> std::io::Result<()> 
 }
 
 /// `fs::copy` that fails with AlreadyExists instead of overwriting `dst`,
-/// keeping the mode and, best effort, the access and modification times.
+/// keeping the mode and the access and modification times as far as the
+/// destination can: one that can't store them (FAT, a network share) still
+/// gets the copy. The file is made with the source's mode, less the umask,
+/// so it's never more open than the source while it's being written.
 #[cfg(not(windows))]
 fn copy_file_no_clobber(src: &Path, dst: &Path, op: &Op) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let mut from = open_regular(src)?;
     let meta = from.metadata()?;
-    let mut to = std::fs::File::create_new(dst)?;
-    let res = copy_slices(&mut from, &mut to, op).and_then(|()| to.set_permissions(meta.permissions()));
+    let mut to = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(meta.permissions().mode() & 0o7777)
+        .open(dst)?;
+    let res = copy_slices(&mut from, &mut to, op);
     if res.is_err() {
         // Don't leave a partial copy behind; this file is ours.
         drop(to);
         let _ = std::fs::remove_file(dst);
     } else {
+        let _ = to.set_permissions(meta.permissions());
         keep_times(&to, &meta);
     }
     res
@@ -556,14 +652,33 @@ fn is_cross_device(e: &std::io::Error) -> bool {
     e.raw_os_error() == Some(CODE)
 }
 
+/// Move a file, folder or symlink, never replacing what's at `to`. Across
+/// volumes it's a copy and a delete, which reports progress, can be
+/// cancelled and asks about entries the destination can't hold, as
+/// `copy_entry` does. An entry that's skipped stays where it was, with the
+/// folders above it: the report lists them, and `done` is false when the
+/// item itself stayed.
 #[tauri::command(async)]
-pub fn move_entry(from: String, to: String) -> Result<(), AppError> {
-    let src = Path::new(&from);
-    let dst = Path::new(&to);
-    let meta = std::fs::symlink_metadata(src).map_err(|e| AppError::io(Action::Move, &from, &e))?;
+pub fn move_entry(
+    window: tauri::WebviewWindow,
+    ops: State<'_, OpRegistry>,
+    from: String,
+    to: String,
+    op_id: Option<String>,
+    policy: Option<Policy>,
+) -> Result<Report, AppError> {
+    move_path(&from, &to, &ops.start(op_id, &window), policy.unwrap_or_default())
+}
+
+/// move_entry's work.
+pub(crate) fn move_path(from: &str, to: &str, op: &Op, policy: Policy) -> Result<Report, AppError> {
+    let src = Path::new(from);
+    let dst = Path::new(to);
+    let meta = std::fs::symlink_metadata(src).map_err(|e| AppError::io(Action::Move, from, &e))?;
     check_not_into_self(Action::Move, src, dst, &meta, true)?;
+    let whole = |policy| Report { done: true, policy, ..Report::default() };
     if src == dst {
-        return Ok(());
+        return Ok(whole(policy));
     }
     // Rename is the whole move on one volume, and never replaces an existing
     // target. Only a cross-volume move falls back to copy + delete: after any
@@ -572,14 +687,122 @@ pub fn move_entry(from: String, to: String) -> Result<(), AppError> {
     // copy refuses a taken target too, so the source is never deleted then.
     // The delete must be recursive or a directory's source is left behind.
     match rename_no_replace(src, dst) {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(whole(policy)),
         Err(e) if is_cross_device(&e) => {
             // A failed copy removes what it made, so the source is all there is.
-            copy_as(Action::Move, &from, &to, &Op::untracked())?;
-            delete_entry(from.clone(), true).map_err(|e| moved_but_not_deleted(&from, &to, &meta, e))
+            let mut items = Items::new(op, Action::Move, dst, policy);
+            if !copy_as(Action::Move, from, to, &mut items)? {
+                return Ok(items.report(false));
+            }
+            let stay = items.staying();
+            let removed = if stay.is_empty() {
+                delete_entry(from.to_string(), true)
+            } else {
+                // What was left out stays, and so do the folders above it.
+                remove_moved(src, &stay).map(|_| ()).map_err(|e| AppError::io(Action::Delete, src, &e))
+            };
+            removed.map_err(|e| moved_but_not_deleted(from, to, &meta, e))?;
+            Ok(items.report(true))
         }
-        Err(e) => Err(transfer_err(Action::Move, &from, &to, &e)),
+        Err(e) => Err(transfer_err(Action::Move, from, to, &e)),
     }
+}
+
+/// Remove the folder `dir`, whose contents were copied away by a move,
+/// except the entries in `stay` (left out of the move) and the folders
+/// above them. A link is removed as a link. True when `dir` itself went.
+fn remove_moved(dir: &Path, stay: &std::collections::HashSet<PathBuf>) -> std::io::Result<bool> {
+    let mut emptied = true;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if stay.contains(&path) {
+            emptied = false;
+        } else {
+            let ty = entry.file_type()?;
+            if ty.is_dir() {
+                emptied &= remove_moved(&path, stay)?;
+            } else {
+                remove_non_folder(&path, &ty)?;
+            }
+        }
+    }
+    if emptied {
+        std::fs::remove_dir(dir)?;
+    }
+    Ok(emptied)
+}
+
+/// Remove the entry at `path`, of type `ty`, which isn't a folder with
+/// contents of its own: a file, or a link (what it points to is left
+/// alone). On Windows a link to a folder, or a junction, goes the way a
+/// folder does; `remove_file` refuses it.
+fn remove_non_folder(path: &Path, ty: &std::fs::FileType) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        if ty.is_symlink_dir() {
+            return std::fs::remove_dir(path);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = ty;
+    std::fs::remove_file(path)
+}
+
+/// Undo of a move that left part of a folder behind: put every entry of
+/// `from` (what moved) back into `to` (the folder it came from, which still
+/// holds what stayed), then remove `from`'s emptied folders. Nothing is
+/// replaced: a folder that's on both sides is gone into, and if any other
+/// entry's place in `to` is taken, nothing moves. With `to` gone since, it's
+/// a plain move back.
+#[tauri::command(async)]
+pub fn move_back(from: String, to: String) -> Result<(), AppError> {
+    let (src, dst) = (Path::new(&from), Path::new(&to));
+    if std::fs::symlink_metadata(dst).is_err() {
+        return move_path(&from, &to, &Op::untracked(), Policy::default()).map(|_| ());
+    }
+    let fail = |at: &Path, e: std::io::Error| AppError::io(Action::Move, at, &e);
+    if let Some(taken) = taken_in(src, dst).map_err(|e| fail(src, e))? {
+        let detail = format!("{} can't go back to {}: {} is in the way", from, to, taken.display());
+        return Err(AppError { detail, ..AppError::io(Action::Move, &taken, &std::io::ErrorKind::AlreadyExists.into()) });
+    }
+    merge_into(src, dst)
+}
+
+/// The first entry under `from` whose place under `to` is taken by
+/// something that can't be gone into (anything but a folder on both sides).
+fn taken_in(from: &Path, to: &Path) -> std::io::Result<Option<PathBuf>> {
+    let is_real_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    if !(is_real_dir(from) && is_real_dir(to)) {
+        return Ok(Some(to.to_path_buf()));
+    }
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let place = to.join(entry.file_name());
+        if std::fs::symlink_metadata(&place).is_ok() {
+            if let Some(taken) = taken_in(&entry.path(), &place)? {
+                return Ok(Some(taken));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Move what's in the folder `from` into the folder `to`, entry by entry,
+/// then remove `from`. An entry whose place is free moves whole.
+fn merge_into(from: &Path, to: &Path) -> Result<(), AppError> {
+    let fail = |e: std::io::Error| AppError::io(Action::Move, from, &e);
+    for entry in std::fs::read_dir(from).map_err(fail)? {
+        let entry = entry.map_err(fail)?;
+        let (path, place) = (entry.path(), to.join(entry.file_name()));
+        if std::fs::symlink_metadata(&place).is_ok() {
+            merge_into(&path, &place)?;
+        } else {
+            move_path(&path.to_string_lossy(), &place.to_string_lossy(), &Op::untracked(), Policy::default())?;
+        }
+    }
+    std::fs::remove_dir(from).map_err(fail)
 }
 
 /// The error for a cross-volume move whose copy is done but whose source
@@ -1036,7 +1259,12 @@ mod tests {
 
     /// The copy_entry command without its Tauri arguments: untracked.
     pub(super) fn copy_entry(from: String, to: String) -> Result<(), AppError> {
-        copy_path(&from, &to, &Op::untracked())
+        copy_path(&from, &to, &Op::untracked(), Policy::default()).map(|_| ())
+    }
+
+    /// The move_entry command without its Tauri arguments: untracked.
+    pub(super) fn move_entry(from: String, to: String) -> Result<(), AppError> {
+        move_path(&from, &to, &Op::untracked(), Policy::default()).map(|_| ())
     }
 
     #[cfg_attr(windows, allow(dead_code))]
@@ -1052,7 +1280,7 @@ mod tests {
         std::fs::write(src.join("root.txt"), "r").unwrap();
         std::fs::write(src.join("a/b/leaf.txt"), "leaf").unwrap();
         let dst = dir.join("dst");
-        copy_dir_recursive(&src, &dst, &Op::untracked()).unwrap();
+        copy_entry(s(&src), s(&dst)).unwrap();
         assert_eq!(std::fs::read_to_string(dst.join("root.txt")).unwrap(), "r");
         assert_eq!(std::fs::read_to_string(dst.join("a/b/leaf.txt")).unwrap(), "leaf");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1462,3 +1690,7 @@ mod tests {
 #[cfg(test)]
 #[path = "fs_ops_tests.rs"]
 mod fs_ops_tests;
+
+#[cfg(all(test, unix))]
+#[path = "fs_ops_items_tests.rs"]
+mod fs_ops_items_tests;

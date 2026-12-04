@@ -29,6 +29,41 @@ fn device_names_are_told_from_ordinary_ones() {
     }
 }
 
+// The same cases as `windowsNameProblem` and `hasWindowsNames` in
+// src/winNames.test.ts.
+#[test]
+fn name_ok_takes_ordinary_names_only() {
+    for name in ["notes.txt", ".gitignore", "a b", "données (1).csv", "x.y.z", "...a", "con1", "ＣＯＮ"] {
+        assert!(name_ok(name), "{name}");
+    }
+    for name in ["a:b", "what?.txt", "a*b", "say \"hi\"", "a<b", "a>b", "a|b", "a\\b", "tab\there", "nul\0"] {
+        assert!(!name_ok(name), "{name}");
+    }
+    for name in ["trailing.", "trailing ", "a. ", ".", ".."] {
+        assert!(!name_ok(name), "{name}");
+    }
+    for name in ["CON", "nul.txt", "Com1 .log", "LPT¹", ""] {
+        assert!(!name_ok(name), "{name}");
+    }
+}
+
+#[test]
+fn fat_exfat_and_smb_have_windows_names_and_fat_holds_no_links() {
+    for fs in ["vfat", "msdos", "exfat", "fuse.exfat", "cifs", "smb3", "smbfs", "VFAT", " exfat "] {
+        assert!(has_windows_names(fs), "{fs}");
+    }
+    for fs in ["ext4", "btrfs", "xfs", "ntfs", "ntfs3", "fuseblk", "nfs4", "tmpfs", "overlay", "9p", ""] {
+        assert!(!has_windows_names(fs), "{fs}");
+        assert!(!never_holds_links(fs), "{fs}");
+    }
+    for fs in ["vfat", "msdos", "exfat", "fuse.exfat", "VFAT"] {
+        assert!(never_holds_links(fs), "{fs}");
+    }
+    for fs in ["cifs", "smb3", "smbfs"] {
+        assert!(!never_holds_links(fs), "{fs}");
+    }
+}
+
 #[test]
 fn plain_strips_the_verbatim_prefix_from_drive_paths() {
     assert_eq!(plain(r"\\?\C:\Users\me").as_deref(), Some(r"C:\Users\me"));

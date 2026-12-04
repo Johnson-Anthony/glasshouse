@@ -67,6 +67,11 @@ export interface FileEntry {
   /** Single-char git status: "M"|"A"|"D"|"U"|"?", or null when clean,
    *  ignored or outside a repo. */
   git: string | null;
+  /** Reading the file's contents may fetch them from somewhere else
+   *  (cloud.rs): on Windows a file that isn't on this PC (OneDrive's
+   *  online-only files), on Linux any file on a cloud mount. Nothing reads
+   *  such a file unless the user asks for that file. */
+  cloud?: boolean;
 }
 
 export interface BlameLine {
@@ -108,6 +113,9 @@ export interface SkippedFile {
 export interface ReplacePlan {
   files: PlannedFile[];
   skipped: SkippedFile[];
+  /** Cloud files that weren't read (`FileEntry.cloud`), so whether they
+   *  match isn't known. A replace never downloads a file to change it. */
+  cloud_skipped?: number;
   /** The search stopped at `cap` files with matches, and there are more. */
   capped: boolean;
   cap: number;
@@ -371,13 +379,65 @@ export function isAlreadyExists(err: unknown): boolean {
   return /^".*" already exists in /s.test(msg);
 }
 
-/** With `opId` the copy reports progress and can be cancelled (see ops.ts). */
-export function copyEntry(from: string, to: string, opId?: string): Promise<void> {
-  return mustInvoke<void>("copy_entry", { from, to, opId });
+/** Why an entry of a copy or move can't be written where it's going
+ *  (copy_items.rs): a link the drive can't hold, a name it can't hold, a
+ *  pipe, socket or device, or any other failure on that one entry. */
+export type ItemKind = "link" | "name" | "special" | "error";
+
+/** What the "…all" answers have settled, per kind. Passed from one item of
+ *  a batch to the next, and kept for Redo. */
+export interface TransferPolicy {
+  link?: "skip" | "follow";
+  name?: "skip";
+  special?: "skip";
+  error?: "skip";
+  /** Source paths to leave out without asking: what was skipped one entry
+   *  at a time the first time, so Redo repeats exactly that. */
+  paths?: string[];
 }
 
-export function moveEntry(from: string, to: string): Promise<void> {
-  return mustInvoke<void>("move_entry", { from, to });
+/** An entry that was left out, by its source path. */
+export interface SkippedItem {
+  path: string;
+  kind: ItemKind;
+}
+
+/** What a copy or move did. */
+export interface TransferReport {
+  /** False when the item itself was skipped: nothing was made, and a move
+   *  left it where it was. */
+  done: boolean;
+  /** Entries left out, in the order they were met. After a move they're
+   *  still in the source, with the folders above them. */
+  skipped: SkippedItem[];
+  /** Links whose target was copied in their place. */
+  followed: number;
+  policy: TransferPolicy;
+}
+
+/** A report for a backend that sends none: everything went. */
+const wholeReport = (r: TransferReport | null | undefined, policy?: TransferPolicy): TransferReport =>
+  r ?? { done: true, skipped: [], followed: 0, policy: policy ?? {} };
+
+/** With `opId` the copy reports progress, can be cancelled, and asks about
+ *  an entry it can't write there instead of failing (see ops.ts); `policy`
+ *  is what earlier answers settled. Without one, such an entry fails the
+ *  copy unless the policy covers it. */
+export async function copyEntry(from: string, to: string, opId?: string, policy?: TransferPolicy): Promise<TransferReport> {
+  return wholeReport(await mustInvoke<TransferReport | null>("copy_entry", { from, to, opId, policy }), policy);
+}
+
+/** As `copyEntry`: a move to another drive is a copy and a delete. What it
+ *  skips stays where it was. */
+export async function moveEntry(from: string, to: string, opId?: string, policy?: TransferPolicy): Promise<TransferReport> {
+  return wholeReport(await mustInvoke<TransferReport | null>("move_entry", { from, to, opId, policy }), policy);
+}
+
+/** Undo of a move that left part of a folder behind: everything in `from`
+ *  goes back into the folder `to`, which still holds what stayed. Nothing
+ *  is replaced; if a name is taken, nothing moves. */
+export function moveBack(from: string, to: string): Promise<void> {
+  return mustInvoke<void>("move_back", { from, to });
 }
 
 export function deleteEntry(path: string, recursive: boolean): Promise<void> {
@@ -480,18 +540,33 @@ export function gitCommitInfo(cwd: string): Promise<CommitInfo> {
   return mustInvoke<CommitInfo>("git_commit_info", { cwd });
 }
 
+/** What Find in Files found, and what it left unread. */
+export interface FindResult {
+  matches: FindMatch[];
+  /** Cloud files it didn't read (`FileEntry.cloud`): a search would
+   *  download each one. Zero when `includeCloud` was set. */
+  cloudSkipped: number;
+}
+
+/** A backend that answers with the matches alone (the demo's) skipped none. */
+const findResult = (r: FindMatch[] | { matches: FindMatch[]; cloud_skipped?: number } | null): FindResult =>
+  Array.isArray(r) ? { matches: r, cloudSkipped: 0 } : { matches: r?.matches ?? [], cloudSkipped: r?.cloud_skipped ?? 0 };
+
 /** Without `opId`, any failure is no matches. With one the search rejects
- *  instead, so a cancel can be told apart from an empty result. */
-export function findInFiles(
+ *  instead, so a cancel can be told apart from an empty result. Cloud
+ *  files are read only with `includeCloud`. */
+export async function findInFiles(
   root: string,
   query: string,
   caseInsensitive: boolean,
   maxResults: number,
   opId?: string,
-): Promise<FindMatch[]> {
-  const args = { root, query, caseInsensitive, maxResults, opId };
-  if (opId) return mustInvoke<FindMatch[]>("find_in_files", args);
-  return safe(() => invoke<FindMatch[]>("find_in_files", args), []);
+  includeCloud = false,
+): Promise<FindResult> {
+  type Raw = Parameters<typeof findResult>[0];
+  const args = { root, query, caseInsensitive, maxResults, opId, includeCloud };
+  if (opId) return findResult(await mustInvoke<Raw>("find_in_files", args));
+  return findResult(await safe(() => invoke<Raw>("find_in_files", args), []));
 }
 
 /** What a Find & Replace would change and leave alone. With `opId` it
@@ -890,6 +965,12 @@ export function findFileByName(
  *  "cancelled" (`isCancelled` in ops.ts). */
 export function cancelOp(opId: string): Promise<void> {
   return safe(() => invoke<void>("cancel_op", { opId }), undefined);
+}
+
+/** Answer question `askId` of the op `opId` (an `op-ask` event, ops.ts).
+ *  An answer the op doesn't know counts as no answer. */
+export function answerOp(opId: string, askId: number, answer: string): Promise<void> {
+  return safe(() => invoke<void>("answer_op", { opId, askId, answer }), undefined);
 }
 
 export function createSymlink(target: string, linkPath: string): Promise<void> {

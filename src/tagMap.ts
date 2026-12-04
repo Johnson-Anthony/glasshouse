@@ -28,16 +28,25 @@ function matcher(path: string, windows: boolean) {
 /** The tags after `src` was renamed or moved to `dst`: `src`'s entry and
  *  every entry under it now sit under `dst`. Entries at or under `dst` are
  *  dropped first: the backend refuses a taken destination, so whatever they
- *  were for is gone. Returns `map` itself when nothing changes. */
-export function moveTagKeys(map: TagMap, src: string, dst: string, windows: boolean): TagMap {
+ *  were for is gone. Returns `map` itself when nothing changes.
+ *
+ *  `staying`: paths that weren't moved, each with everything under it (a
+ *  move that left part of a folder where it was, or its undo, which puts
+ *  the rest back next to that part). Their entries aren't touched. */
+export function moveTagKeys(map: TagMap, src: string, dst: string, windows: boolean, staying: readonly string[] = []): TagMap {
   const fromSrc = matcher(src, windows);
   const atDst = matcher(dst, windows);
+  const stays = staying.map(p => matcher(p, windows));
   const { normalizePath } = pathOps(windows);
   const dstBase = dst.slice(0, normalizePath(dst).length);
   const moved: Array<[string, string[]]> = [];
   const next: TagMap = {};
   let changed = false;
   for (const [key, labels] of Object.entries(map)) {
+    if (stays.some(t => t(key))) {
+      next[key] = labels;
+      continue;
+    }
     const m = fromSrc(key);
     if (m) {
       moved.push([dstBase + m.tail, labels]);

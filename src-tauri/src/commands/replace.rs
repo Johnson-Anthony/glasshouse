@@ -56,6 +56,9 @@ pub struct ReplacePlan {
     pub files: Vec<PlannedFile>,
     /// Files with a match that won't be changed, and why.
     pub skipped: Vec<SkippedFile>,
+    /// Files that weren't read because their contents may have to be
+    /// fetched first (`cloud.rs`): whether they match isn't known.
+    pub cloud_skipped: u32,
     /// The walk stopped at `cap` files with matches, and there are more.
     pub capped: bool,
     pub cap: u32,
@@ -168,6 +171,12 @@ impl Sink for FirstMatch {
 }
 
 fn plan_replace(request: &ReplaceRequest, op: &Op) -> Result<ReplacePlan, String> {
+    plan_replace_with(request, op, None)
+}
+
+/// `cloud`: the check for cloud files, given by tests; the mounts as they
+/// are otherwise.
+fn plan_replace_with(request: &ReplaceRequest, op: &Op, cloud: Option<crate::cloud::CloudWalk>) -> Result<ReplacePlan, String> {
     let m = Matchers::new(&request.query, request.case_insensitive)?;
     let with = request.replacement.as_bytes();
     let mut plan = ReplacePlan {
@@ -183,6 +192,7 @@ fn plan_replace(request: &ReplaceRequest, op: &Op) -> Result<ReplacePlan, String
     let mut searcher = SearcherBuilder::new()
         .binary_detection(BinaryDetection::quit(b'\0'))
         .build();
+    let cloud = cloud.unwrap_or_else(|| crate::cloud::CloudWalk::new(Path::new(&request.root)));
     for entry in walker {
         op.check()?;
         let Ok(entry) = entry else { continue };
@@ -191,6 +201,12 @@ fn plan_replace(request: &ReplaceRequest, op: &Op) -> Result<ReplacePlan, String
         }
         op.advance(1);
         let path = entry.path();
+        // A cloud file would be downloaded to be searched, and again to be
+        // rewritten: it's counted and left alone.
+        if entry.metadata().is_ok_and(|meta| cloud.is_cloud(path, &meta)) {
+            plan.cloud_skipped += 1;
+            continue;
+        }
         // A file that can't be opened can't be searched, as in Find in Files.
         let Ok(mut opened) = open_candidate(path) else { continue };
         let mut found = FirstMatch::default();
@@ -632,6 +648,27 @@ mod tests {
         // when case counts.
         put(&d.join("a.txt"), "FOO");
         assert!(preview(d.path(), "foo", "x").files.is_empty());
+    }
+
+    /// Cloud files are neither searched nor rewritten: the plan counts them.
+    #[cfg(unix)]
+    #[test]
+    fn cloud_files_are_counted_and_left_alone() {
+        use crate::cloud::{CloudMounts, CloudWalk};
+        let d = Scratch::new("replace-cloud");
+        put(&d.join("local.txt"), "old text");
+        put(&d.join("drive/remote.txt"), "old text");
+        put(&d.join("drive/other.txt"), "nothing");
+        let real = std::fs::canonicalize(d.path()).unwrap();
+        let drive = real.join("drive").to_string_lossy().into_owned();
+        let cloud = CloudWalk::with_mounts(d.path(), CloudMounts::from_points([(drive.as_str(), "fuse.rclone")]));
+        let plan = plan_replace_with(&req(d.path(), "old", "new", false), &Op::untracked(), Some(cloud)).unwrap();
+        assert_eq!(names(d.path(), plan.files.iter().map(|f| f.path.clone())), ["local.txt"]);
+        assert_eq!(plan.cloud_skipped, 2);
+        assert!(plan.skipped.is_empty());
+        // With no cloud mount, both are found.
+        let plan = preview(d.path(), "old", "new");
+        assert_eq!((plan.files.len(), plan.cloud_skipped), (2, 0));
     }
 
     #[test]

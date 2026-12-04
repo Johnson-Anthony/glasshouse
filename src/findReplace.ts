@@ -3,6 +3,8 @@
 // previews a replace, the report after it, and its undo entry. The handler
 // is in handlers/tools.ts.
 // See docs/decisions/2026-11-12-find-replace-safety-design.md.
+import { cloudSkippedNote } from "./cloud";
+import { IS_WINDOWS } from "./platform";
 import type { ChangedFile, ReplaceOutcome, ReplacePlan, ReplaceRequest, SkippedFile } from "./api";
 import type { UndoEntry } from "./state";
 import { contentsUndo, type ContentChange } from "./undoActions";
@@ -31,6 +33,12 @@ function listed<T>(items: T[], line: (item: T) => string): string[] {
 const skippedLines = (root: string, skipped: SkippedFile[]) =>
   listed(skipped, f => `${shownPath(root, f.path)}: ${f.reason}`);
 
+/** The cloud files a search didn't read, as a sentence, or null. */
+const cloudNote = (plan: ReplacePlan) => {
+  const note = cloudSkippedNote(plan.cloud_skipped ?? 0, IS_WINDOWS);
+  return note ? `${note[0].toUpperCase()}${note.slice(1)}, and won't be changed.` : null;
+};
+
 const cappedNote = (plan: ReplacePlan) =>
   `The search stopped at ${plan.cap} files with matches, so files past them weren't searched or changed.`;
 
@@ -43,6 +51,8 @@ export function previewMessage(plan: ReplacePlan, req: ReplaceRequest): string {
     ...listed(plan.files, f => `${shownPath(req.root, f.path)} (${f.matches})`),
   ].join("\n")];
   if (plan.skipped.length > 0) parts.push([`Left alone (${plan.skipped.length}):`, ...skippedLines(req.root, plan.skipped)].join("\n"));
+  const cloud = cloudNote(plan);
+  if (cloud) parts.push(cloud);
   if (plan.capped) parts.push(cappedNote(plan));
   if (!plan.undoable) parts.push("This can't be undone: the files are too large to keep a copy of.");
   return parts.join("\n\n");
@@ -50,8 +60,10 @@ export function previewMessage(plan: ReplacePlan, req: ReplaceRequest): string {
 
 /** The alert when a search found nothing it can change. */
 export function nothingMessage(plan: ReplacePlan, req: ReplaceRequest): string {
-  if (plan.skipped.length === 0) return `no matches for "${req.query}"`;
+  const cloud = cloudNote(plan);
+  if (plan.skipped.length === 0) return cloud ? `No matches for "${req.query}" in the files that were searched.\n\n${cloud}` : `no matches for "${req.query}"`;
   const parts = [[`"${req.query}" is only in files that won't be changed:`, ...skippedLines(req.root, plan.skipped)].join("\n")];
+  if (cloud) parts.push(cloud);
   if (plan.capped) parts.push(cappedNote(plan));
   return parts.join("\n\n");
 }

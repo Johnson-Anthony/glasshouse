@@ -98,12 +98,13 @@ import {
   type Drive,
 } from "./api";
 import { runTransfer, planTransfer, type TransferOp } from "./transfer";
-import { loadTags, movePath, reloadTags, renamePath, setTags, trashPath, useTags } from "./tags";
-import { transferDeps, reportTransfer, pushTransferUndo, asItems, listNames } from "./transferUi";
+import { loadTags, reloadTags, renamePath, setTags, trashPath, useTags } from "./tags";
+import { dialogTransfer, transferDeps, reportTransfer, pushTransferUndo, asItems, listNames } from "./transferUi";
 import { errText } from "./errors";
 import { logWarn } from "./log";
 import { showError } from "./errorDialog";
 import { findStatusText } from "./findStatus";
+import { cloudSkippedNote } from "./cloud";
 import { dropPaths, dropTargetAt, swallowHandOffClicks } from "./dragDrop";
 import { OsDrop } from "./OsDrop";
 import { count, setDateStyle, validDateStyle } from "./locale";
@@ -171,6 +172,10 @@ function FindInFilesModal({ root, onClose, onPick }: FindInFilesModalProps) {
   const [query, setQuery] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [matches, setMatches] = useState<FindMatch[]>([]);
+  // Cloud files the search left unread, and whether to read them too: a
+  // choice for this panel only, since it downloads them.
+  const [cloudSkipped, setCloudSkipped] = useState(0);
+  const [includeCloud, setIncludeCloud] = useState(false);
   const [ran, setRan] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -188,6 +193,7 @@ function FindInFilesModal({ root, onClose, onPick }: FindInFilesModalProps) {
       // A search still running for the old query is cancelled by the
       // cleanup below, and a stale search never clears busy itself.
       setMatches([]);
+      setCloudSkipped(0);
       setRan(false);
       setBusy(false);
       return;
@@ -204,13 +210,15 @@ function FindInFilesModal({ root, onClose, onPick }: FindInFilesModalProps) {
       running = true;
       void (async () => {
         try {
-          const res = await findInFiles(root, q, !cs, 500, opId);
+          const res = await findInFiles(root, q, !cs, 500, opId, includeCloud);
           if (stale) return;
-          setMatches(res);
+          setMatches(res.matches);
+          setCloudSkipped(res.cloudSkipped);
           setRan(true);
         } catch (e) {
           if (stale || isCancelled(e)) return;
           setMatches([]);
+          setCloudSkipped(0);
           setRan(true);
         } finally {
           running = false;
@@ -223,7 +231,7 @@ function FindInFilesModal({ root, onClose, onPick }: FindInFilesModalProps) {
       window.clearTimeout(t);
       if (running) void cancelOp(opId);
     };
-  }, [query, caseSensitive, root]);
+  }, [query, caseSensitive, root, includeCloud]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, FindMatch[]>();
@@ -311,6 +319,12 @@ function FindInFilesModal({ root, onClose, onPick }: FindInFilesModalProps) {
           )}
           {ran && !busy && matches.length === 0 && (
             <div style={{ color: "var(--fg-3)" }}>No matches</div>
+          )}
+          {ran && !busy && cloudSkipped > 0 && (
+            <div className="find-cloud" role="status">
+              <span aria-hidden="true">☁ </span>{cloudSkippedNote(cloudSkipped, IS_WINDOWS)}.{" "}
+              <button type="button" className="link-btn" onClick={() => setIncludeCloud(true)}>search them too</button>
+            </div>
           )}
           {grouped.map(([file, entries]) => (
             <div key={file} style={{ marginBottom: 8 }}>
@@ -1482,8 +1496,8 @@ export function App() {
           items={pasteSpecial.items}
           dstDir={pasteSpecial.dstDir}
           clipboardMode={pasteSpecial.clipboardMode}
-          copyEntry={transferDeps.copy}
-          moveEntry={movePath}
+          copyEntry={dialogTransfer.copy}
+          moveEntry={dialogTransfer.move}
           trashEntry={async p => { await trashPath(p); }}
           planTransfer={(items, dstDir, op) => planTransfer(items, dstDir, op, transferDeps)}
           onClose={() => setPasteSpecial(null)}

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileEntry, Trashed, TrashKey, TrashResult } from "./api";
+import type { FileEntry, SkippedItem, TransferPolicy, Trashed, TrashKey, TrashResult } from "./api";
 import { pushUndo, redoLast, redoStack, undoLast, undoStack, type UndoEntry } from "./state";
 import { orderRenames, runRenameSteps, type RenameStep } from "./names";
 import {
   droppingTags, followingTags, getTags, resetTagStoreForTests, restoringTags, setTags, trashingTags,
 } from "./tags";
+import { moveTagKeys } from "./tagMap";
 import {
-  contentUndo, contentsUndo, copyUndo, createUndo, emptyFolderUndo, groupUndo, madeUndo, moveUndo, permissionsUndo, renameStepsUndo,
+  contentUndo, contentsUndo, copyUndo, createUndo, emptyFolderUndo, groupUndo, madeUndo, moveUndo, permissionsUndo, redoPolicy, renameStepsUndo,
   restoreUndo, trashUndo, type PermFs, type TrashFs, type UndoFs,
 } from "./undoActions";
 
@@ -60,10 +61,41 @@ class MemFs implements UndoFs {
     for (const [k] of moved) this.nodes.delete(k);
     for (const [k, n] of moved) this.nodes.set(to + k.slice(from.length), n);
   }
-  async move(from: string, to: string) { await this.rename(from, to); }
-  async copy(from: string, to: string) {
+  /** As the backend with a policy: the entries at `policy.paths` are left
+   *  out, with what's under them. */
+  private going(from: string, policy?: TransferPolicy) {
+    const out = policy?.paths ?? [];
+    return this.under(from).filter(k => !out.some(p => k === p || k.startsWith(p + "/")));
+  }
+  /** A move leaves what it skips where it was, under the folders above it. */
+  async move(from: string, to: string, policy?: TransferPolicy) {
+    const out = policy?.paths ?? [];
+    if (out.length === 0) return this.rename(from, to);
     this.need(from);
-    for (const k of this.under(from)) this.nodes.set(to + k.slice(from.length), { ...this.nodes.get(k)!, mtime: ++this.clock });
+    const above = new Set<string>();
+    for (const p of out) for (let cur = this.parentOf(p); cur.length >= from.length; cur = this.parentOf(cur)) above.add(cur);
+    for (const k of this.going(from, policy)) {
+      this.nodes.set(to + k.slice(from.length), this.nodes.get(k)!);
+      if (!above.has(k)) this.nodes.delete(k);
+    }
+  }
+  async copy(from: string, to: string, policy?: TransferPolicy) {
+    this.need(from);
+    for (const k of this.going(from, policy)) this.nodes.set(to + k.slice(from.length), { ...this.nodes.get(k)!, mtime: ++this.clock });
+  }
+  /** As the backend's move_back: into `to`, folders merging, nothing
+   *  replaced, and nothing moved if a name is taken. */
+  async moveBack(from: string, to: string) {
+    if (!this.nodes.has(to)) return this.rename(from, to);
+    const moving = this.under(from).filter(k => k !== from).map(k => [to + k.slice(from.length), this.nodes.get(k)!] as const);
+    for (const [k, n] of moving) {
+      const there = this.nodes.get(k);
+      if (there && !(there.kind === "dir" && n.kind === "dir")) {
+        throw new Error(`"${k.slice(k.lastIndexOf("/") + 1)}" already exists in ${this.parentOf(k)}`);
+      }
+    }
+    for (const [k, n] of moving) if (!this.nodes.has(k)) this.nodes.set(k, n);
+    for (const k of this.under(from)) this.nodes.delete(k);
   }
   async remove(p: string, recursive: boolean) {
     const n = this.need(p);
@@ -747,9 +779,17 @@ describe("restoreUndo (Restore in the Trash view)", () => {
 function tagged(fs: MemFs): UndoFs {
   return {
     rename: followingTags((a, b) => fs.rename(a, b)),
-    move: followingTags((a, b) => fs.move(a, b)),
+    // As undoActions' own: with a policy, the tags of what's left out stay.
+    move: async (a, b, policy) => {
+      await fs.move(a, b, policy);
+      setTags(prev => moveTagKeys(prev, a, b, false, policy?.paths ?? []));
+    },
+    moveBack: async (a, b, staying) => {
+      await fs.moveBack(a, b);
+      setTags(prev => moveTagKeys(prev, a, b, false, staying));
+    },
     remove: droppingTags((p: string, recursive: boolean) => fs.remove(p, recursive)),
-    copy: (a, b) => fs.copy(a, b),
+    copy: (a, b, policy) => fs.copy(a, b, policy),
     mkdir: p => fs.mkdir(p),
     write: (p, c) => fs.write(p, c),
     list: d => fs.list(d),
@@ -765,6 +805,82 @@ function taggedTrash(trash: MemTrash): TrashFs {
     list: d => trash.list(d),
   };
 }
+
+describe("a move or copy that left entries out", () => {
+  const left = (...paths: string[]): SkippedItem[] => paths.map(path => ({ path, kind: "link" }));
+  const tree = { "/src/dir/a.txt": "A", "/src/dir/sub/b.txt": "B", "/src/dir/sub/link": "L", "/src/dir/pipe": "P", "/dst": null };
+
+  it("undo puts what moved back next to what stayed, and redo leaves the same out", async () => {
+    const fs = new MemFs(tree);
+    const before = fs.tree();
+    const item = { src: "/src/dir", dst: "/dst/dir", left: left("/src/dir/sub/link", "/src/dir/pipe") };
+    await fs.move(item.src, item.dst, { paths: item.left.map(s => s.path) });
+    expect(fs.tree()).toEqual({
+      "/dst": null, "/dst/dir": null, "/dst/dir/a.txt": "A", "/dst/dir/sub": null, "/dst/dir/sub/b.txt": "B",
+      "/src": null, "/src/dir": null, "/src/dir/pipe": "P", "/src/dir/sub": null, "/src/dir/sub/link": "L",
+    });
+    await roundTrip(fs, moveUndo("move", [item], "move", fs), before);
+  });
+
+  it("undo moves nothing back when a name it needs has been taken", async () => {
+    const fs = new MemFs(tree);
+    const item = { src: "/src/dir", dst: "/dst/dir", left: left("/src/dir/pipe") };
+    await fs.move(item.src, item.dst, { paths: ["/src/dir/pipe"] });
+    fs.writeSync("/src/dir/a.txt", "newer");
+    const moved = fs.tree();
+    pushUndo(moveUndo("move", [item], "move", fs));
+    const res = await undoLast();
+    expect(res.status).toBe("failed");
+    expect(String(res.status === "failed" && res.error)).toContain('"a.txt" already exists in /src/dir');
+    expect(fs.tree()).toEqual(moved);
+  });
+
+  it("items that moved whole go back by their own names in the same step", async () => {
+    const fs = new MemFs({ ...tree, "/src/one.txt": "1" });
+    const before = fs.tree();
+    const items = [
+      { src: "/src/one.txt", dst: "/dst/one.txt" },
+      { src: "/src/dir", dst: "/dst/dir", left: left("/src/dir/pipe") },
+    ];
+    await fs.move(items[0].src, items[0].dst);
+    await fs.move(items[1].src, items[1].dst, { paths: ["/src/dir/pipe"] });
+    await roundTrip(fs, moveUndo("move", items, "move", fs), before);
+  });
+
+  it("the tags of what stayed stay, and the rest follow there and back", async () => {
+    const fs = new MemFs(tree);
+    const tfs = tagged(fs);
+    const start = { "/src/dir": ["blue"], "/src/dir/a.txt": ["red"], "/src/dir/pipe": ["green"], "/src/dir/sub/link": ["grey"] };
+    resetTagStoreForTests(start);
+    const item = { src: "/src/dir", dst: "/dst/dir", left: left("/src/dir/sub/link", "/src/dir/pipe") };
+    await tfs.move(item.src, item.dst, { paths: item.left.map(s => s.path) });
+    const moved = { "/dst/dir": ["blue"], "/dst/dir/a.txt": ["red"], "/src/dir/pipe": ["green"], "/src/dir/sub/link": ["grey"] };
+    expect(getTags()).toEqual(moved);
+    pushUndo(moveUndo("move", [item], "move", tfs));
+    expect((await undoLast()).status).toBe("done");
+    expect(getTags()).toEqual(start);
+    expect((await redoLast()).status).toBe("done");
+    expect(getTags()).toEqual(moved);
+  });
+
+  it("a copy is redone with the same entries left out, and links followed if any was", async () => {
+    const fs = new MemFs(tree);
+    const before = fs.tree();
+    const item = { src: "/src/dir", dst: "/dst/dir", left: left("/src/dir/pipe"), followed: 1 };
+    const copy = vi.spyOn(fs, "copy");
+    await fs.copy(item.src, item.dst, { paths: ["/src/dir/pipe"] });
+    await settle();
+    expect(fs.tree()["/dst/dir/pipe"]).toBeUndefined();
+    await roundTrip(fs, copyUndo("copy", [item], fs), before);
+    expect(copy).toHaveBeenLastCalledWith("/src/dir", "/dst/dir", { link: "follow", paths: ["/src/dir/pipe"] });
+  });
+
+  it("an item that went whole is redone with no policy", () => {
+    expect(redoPolicy({ src: "/a", dst: "/b" })).toBeUndefined();
+    expect(redoPolicy({ src: "/a", dst: "/b", followed: 2 })).toEqual({ link: "follow", paths: [] });
+    expect(redoPolicy({ src: "/a", dst: "/b", left: left("/a/x") })).toEqual({ paths: ["/a/x"] });
+  });
+});
 
 describe("tags through undo and redo", () => {
   it("a move's undo takes the tags back, and redo moves them again", async () => {
