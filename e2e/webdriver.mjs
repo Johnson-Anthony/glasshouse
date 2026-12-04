@@ -94,6 +94,13 @@ export class Session {
     return this.cmd("POST", "/execute/sync", { script: scriptOf(fn), args });
   }
 
+  /** Execute Async Script: `fn` gets `args`, then a callback to call with
+   *  its result, which may come frames later (the script timeout is the
+   *  driver's, 30 s unless the session sets another). */
+  executeAsync(fn, ...args) {
+    return this.cmd("POST", "/execute/async", { script: scriptOf(fn), args }, 120_000);
+  }
+
   /** The first element matching a CSS selector, or null. */
   async find(css) {
     try {

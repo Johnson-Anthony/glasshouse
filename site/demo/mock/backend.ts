@@ -360,6 +360,19 @@ export function createBackend(hooks: BackendHooks) {
       if (!n.asset) throw "this file has no preview in the demo";
       return hooks.fetchDataUrl(n.asset);
     },
+    // The demo's pictures are small: the picture itself stands in for its
+    // thumbnail, and anything else gets its icon, as a broken file would.
+    thumbnail: async a => {
+      try {
+        const n = must(str(a.path));
+        return n.asset ? await hooks.fetchDataUrl(n.asset) : null;
+      } catch {
+        return null;
+      }
+    },
+    thumbnail_cancel: () => null,
+    thumbnail_cache_info: () => ({ folder: "~/.cache/io.github.johnson-anthony.glasshouse/thumbnails", bytes: 0, files: 0 }),
+    thumbnail_cache_clear: () => ({ folder: "~/.cache/io.github.johnson-anthony.glasshouse/thumbnails", bytes: 0, files: 0 }),
     read_hex_dump: a => {
       const n = must(str(a.path));
       const len = Math.min(Number(a.length) || 512, 4096);

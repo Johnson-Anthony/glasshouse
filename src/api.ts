@@ -628,6 +628,38 @@ export async function readable(path: string): Promise<string> {
   return at && at.inner ? archiveReadEntry(path) : path;
 }
 
+/** A thumbnail of the picture at `path` (also inside a zip), as a `data:`
+ *  URL, or null for "show the icon": not a picture it makes one for,
+ *  broken, too big, a cloud file, a link out of its folder, or on a network
+ *  drive without `anyDrive`. `ticket` names the request for
+ *  `thumbnailCancel`; `save` false (a private tab) writes nothing to the
+ *  cache. See src-tauri/src/commands/thumbnail.rs. */
+export function thumbnail(path: string, ticket: string, anyDrive: boolean, save: boolean): Promise<string | null> {
+  return safe(() => invoke<string | null>("thumbnail", { path, ticket, anyDrive, save }), null);
+}
+
+/** Take back thumbnail requests whose cards left the screen; each answers null. */
+export function thumbnailCancel(tickets: string[]): Promise<void> {
+  return safe(() => invoke<void>("thumbnail_cancel", { tickets }), undefined);
+}
+
+/** The thumbnail cache: its folder, and what it holds. */
+export interface ThumbCacheInfo {
+  folder: string;
+  bytes: number;
+  files: number;
+}
+
+export function thumbnailCacheInfo(): Promise<ThumbCacheInfo | null> {
+  return safe(() => invoke<ThumbCacheInfo | null>("thumbnail_cache_info"), null);
+}
+
+/** Remove every thumbnail; resolves to what's left (nothing, or a decode
+ *  that was running). */
+export function thumbnailCacheClear(): Promise<ThumbCacheInfo | null> {
+  return mustInvoke<ThumbCacheInfo | null>("thumbnail_cache_clear");
+}
+
 /** The git line for the repo holding `path`. Its dirty count is reused from
  *  a scan that started at most `maxAgeMs` ago, if HEAD and the index haven't
  *  moved since; omitted, the repo is always scanned. */

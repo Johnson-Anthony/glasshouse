@@ -361,3 +361,19 @@ CI counts a small folder in Properties and in the Inspector (e2e flow 12). These
 - [ ] **L24.7** **The Inspector:** arrowing through folders starts no count (the tray stays empty); "count" counts the selected folder; moving to another folder while it counts stops that count.
 - [ ] **L24.8** A screen reader on the size row: "count" and "stop" are read as buttons, and the result as text.
 - [ ] **L24.9** Click a folder in the file list, then Alt+Enter → Properties opens for it (the folder doesn't open). Enter alone still opens it.
+
+## L25. Thumbnails
+
+CI checks Grid's pictures, the broken file, the link out of the folder, scrolling, the cache folder's mode and the setting turned off (e2e flow 13, under Xvfb). Do these on a real desktop, with a folder of your own photos (a few hundred, from a phone and a camera, some PNGs with transparency and an animated GIF).
+
+- [ ] **L25.1** View → Display Mode → Grid in that folder → each picture's card shows a small image within a second or two of the folder opening; folders and other files keep their icons. Phone photos taken upright show upright. A PNG with transparency shows its shape without a black or white box.
+- [ ] **L25.2** Icons (Ctrl+3) and Tiles (Ctrl+4) → the same pictures in those modes' icon boxes. The cards don't change size as the pictures arrive.
+- [ ] **L25.3** **Scrolling:** a folder of 3,000 or more photos in Grid → scroll quickly with the scrollbar to the end and back → scrolling doesn't stall, cards show their icon until their picture arrives, and pictures you pass quickly don't hold up the ones where you stop. Watch glasshouse's memory in a system monitor while doing it → it rises while the first pictures are made and then stays level; it doesn't keep climbing as you scroll back and forth.
+- [ ] **L25.4** Close glasshouse and open the same folder in Grid again → the pictures show at once (from the cache). Change a picture (rotate it in an image editor and save) → its card shows the new picture.
+- [ ] **L25.5** **Bad files:** copy a text file and rename it `broken.jpg`; cut a JPEG short (`head -c 20000 photo.jpg > half.jpg`) → each keeps its icon (or a partial picture for the cut one), nothing shows an error, and the rest of the folder still gets its pictures.
+- [ ] **L25.6** **The Inspector:** select a picture over 10 MB in Details → the preview shows its thumbnail above "large image" and "render anyway"; "render anyway" shows the full picture.
+- [ ] **L25.7** **Network drives:** a folder on an SMB share (mounted with `cifs`, or through the file manager's GVfs "Other Locations") in Grid → icons only. Preferences → files → thumbnails → "everywhere" → pictures appear there. "off" → no pictures anywhere; back to "on local drives" → they come back. Changing the setting doesn't scroll the list or move the selection.
+- [ ] **L25.8** **Cloud files:** a folder on an rclone or onedriver mount in Grid → icons only, and the mount's own log (or its network use) shows no reads.
+- [ ] **L25.9** **Private tab:** Preferences → files → clear thumbnail cache. File → New Private Tab, open the photo folder in Grid → pictures show; `ls ~/.cache/io.github.johnson-anthony.glasshouse/thumbnails` → empty. Open it in a normal tab → the cache fills. The Preferences row shows its size and the folder, and "clear thumbnail cache" empties it.
+- [ ] **L25.10** **Inside a zip:** a zip of photos opened in glasshouse, Grid → the entries show their pictures, and `~/.cache/io.github.johnson-anthony.glasshouse/archive-open/` gets no copies of them.
+- [ ] **L25.11** With Orca in Grid: moving through cards reads each file's name as before; nothing is read for the pictures.

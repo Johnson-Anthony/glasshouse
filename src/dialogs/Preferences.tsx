@@ -1,11 +1,13 @@
 import type { OpenArchives } from "../archivePlace";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  TAURI_AVAILABLE, externalTerminals, integrationSet, integrationStatus, pickFile, readText, updateInfo,
+  TAURI_AVAILABLE, externalTerminals, integrationSet, integrationStatus, pickFile, readText, thumbnailCacheClear,
+  thumbnailCacheInfo, updateInfo, type ThumbCacheInfo,
   type ExternalTerminals, type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
 } from "../api";
 import type { TweakState } from "../components";
-import { dateExample, type DateStyle } from "../locale";
+import { dateExample, formatSize, type DateStyle } from "../locale";
+import type { ThumbSetting } from "../thumbs";
 import { AA_TEXT, contrast, normalizeHex } from "../contrast";
 import { errText } from "../errors";
 import { KEYMAP, matches } from "../keymap";
@@ -225,6 +227,7 @@ const OFF_ON: Array<[boolean, string]> = [[false, "off"], [true, "on"]];
 const DATE_FORMATS: Array<[DateStyle, string]> = [["system", "system"], ["iso", "ISO"]];
 const SHOW_HIDE: Array<[boolean, string]> = [[false, "hide"], [true, "show"]];
 const OPEN_ARCHIVES: Array<[OpenArchives, string]> = [["here", "in glasshouse"], ["default", "with the default app"]];
+const THUMBNAILS: Array<[ThumbSetting, string]> = [["local", "on local drives"], ["on", "everywhere"], ["off", "off"]];
 
 // ---- theme ----
 const GROUPS: ReadonlyArray<[ThemeGroup | "all" | "yours", string]> = [
@@ -787,7 +790,46 @@ function FilesSection({ state, set }: SectionProps) {
             : "A .zip opens with the app your desktop uses for it, as other files do."}
         </p>
       </Row>
+      <Row label="thumbnails" hint="Grid, Icons, Tiles" keys="pictures images previews photos network cache">
+        <Choice label="thumbnails" value={state.thumbnails} options={THUMBNAILS} onPick={set("thumbnails")} />
+        <p className="prefs-note">
+          {state.thumbnails === "local"
+            ? "Pictures show as small images, except on network drives, where each one would be read over the network."
+            : state.thumbnails === "on"
+              ? "Pictures show as small images on every drive, network drives too."
+              : "Pictures show their file-type icon."}
+        </p>
+        <ThumbCache />
+      </Row>
     </Section>
+  );
+}
+
+/** The thumbnail cache's size and folder, and the button that empties it.
+ *  Thumbnails are kept so a folder shows its pictures at once next time;
+ *  a private tab adds nothing to it. */
+function ThumbCache() {
+  const [info, setInfo] = useState<ThumbCacheInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void thumbnailCacheInfo().then(i => { if (live) setInfo(i); });
+    return () => { live = false; };
+  }, []);
+  if (!TAURI_AVAILABLE) return null;
+  const clear = () => {
+    setError(null);
+    thumbnailCacheClear().then(setInfo, e => setError(errText(e)));
+  };
+  return (
+    <div className="prefs-thumb-cache">
+      <div className="prefs-actions">
+        <button type="button" onClick={clear} disabled={!info || info.files === 0}>clear thumbnail cache</button>
+        {info && <span className="prefs-hint">{info.files === 0 ? "empty" : formatSize(info.bytes)}</span>}
+      </div>
+      {info && <p className="prefs-note">Kept in <code>{info.folder}</code>. A private tab adds nothing to it.</p>}
+      {error && <p className="prefs-note" role="alert">{error}</p>}
+    </div>
   );
 }
 

@@ -174,7 +174,7 @@ export const MENUS: MenusData = {
         { kind: "item", label: "Compact List",            kb: "Ctrl+2" },
         { kind: "item", label: "Icons",                   kb: "Ctrl+3" },
         { kind: "item", label: "Tiles",                   kb: "Ctrl+4" },
-        // A grid of icons; thumbnails are survey-3 task 51.
+        // Cards with a picture of each image file (thumbs.ts).
         { kind: "item", label: "Grid",                    kb: "Ctrl+5" },
         { kind: "item", label: "Miller Columns (ranger)", kb: "Ctrl+7" },
       ] },

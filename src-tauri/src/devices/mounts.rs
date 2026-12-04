@@ -132,6 +132,12 @@ const NETWORK: &[&str] = &[
     "fuse.glusterfs", "fuse.ceph", "fuse.gcsfuse", "fuse.goofys", "fuse.juicefs", "fuse.vmhgfs-fuse", "fuse.smbnetfs",
 ];
 
+/// Whether a file system of type `fs` is served over a network: thumbnails
+/// stay off such drives unless the user asks for them everywhere.
+pub(crate) fn is_network_fs(fs: &str) -> bool {
+    NETWORK.contains(&fs)
+}
+
 /// FUSE file systems that are a phone or a camera.
 const PHONE: &[&str] = &["fuse.jmtpfs", "fuse.simple-mtpfs", "fuse.go-mtpfs", "fuse.aft-mtp-mount", "fuse.ifuse", "fuse.gphotofs"];
 

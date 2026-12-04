@@ -10,6 +10,8 @@ import { fileType } from "./fileTypes";
 import { remapIndexes } from "./listing";
 import { rowWindow, rowsInSpan, scrollToRow } from "./paneWindow";
 import { gridMove, isGridKey, measureGrid } from "./gridKeys";
+import { Thumb, ThumbPrivate } from "./Thumb";
+import { thumbnailable, type ThumbSetting } from "./thumbs";
 import { DropHighlight, dragCopies, dropPaths, dropTargetOf, keepSelection, leftWindow, type DropTarget } from "./dragDrop";
 import { splitBreadcrumb } from "./paths";
 import { kbKeys, searchPalette } from "./palette";
@@ -405,6 +407,8 @@ export interface FilePaneProps {
    *  the parent folder, → and l open the focused row, j and k move like ↓
    *  and ↑. */
   millerKeys?: boolean;
+  /** The pane's tab is private: its thumbnails write nothing to the cache. */
+  privateTab?: boolean;
 }
 
 const PAGE_STEP = 10;
@@ -514,7 +518,7 @@ const PaneRow = React.memo(function PaneRow({
          onDoubleClick={() => h.dblClick(i)}
          onContextMenu={(e) => h.ctxMenu(i, isSel, e)}>
       {/* The icon is a picture of the kind; only "folder" is said. */}
-      <span className={"ic " + ki.cls} role={cell} aria-label={!card && f.kind === "folder" ? "folder" : undefined} aria-hidden={card || undefined}><i aria-hidden="true">{ki.ic}</i></span>
+      <span className={"ic " + ki.cls} role={cell} aria-label={!card && f.kind === "folder" ? "folder" : undefined} aria-hidden={card || undefined}><i aria-hidden="true">{ki.ic}</i>{card && thumbnailable(f) && <Thumb row={f} />}</span>
       <span className="name" role={cell}>
         {showGitGutters && f.git && <span className={"git-dot " + gitDotClass(f.git)}></span>}
         <span className={f.hidden ? "hid" : undefined}><FileName name={f.name} /></span>
@@ -577,6 +581,7 @@ export function FilePane({
   error,
   loading,
   millerKeys,
+  privateTab = false,
 }: FilePaneProps) {
   const paneRef = useRef<HTMLElement>(null);
   // Wire external ref (App keeps a handle to focus programmatically for Tab nav).
@@ -1280,7 +1285,7 @@ export function FilePane({
       </div>
       <div className="rows" ref={rowsRef} role={!card && displayFiles.length > 0 ? "rowgroup" : "presentation"} onScroll={onRowsScroll}>
         {win.start > 0 && <div className="rows-spacer" aria-hidden="true" style={{ height: win.start * view.rowH }} />}
-        {displayFiles.slice(win.start, win.end).map(({ file: f, origIndex: i }, k) => {
+        <ThumbPrivate.Provider value={privateTab}>{displayFiles.slice(win.start, win.end).map(({ file: f, origIndex: i }, k) => {
           const fPath = rowPath(f);
           return (
             <PaneRow key={i}
@@ -1298,7 +1303,7 @@ export function FilePane({
                      h={rowHandlers}
             />
           );
-        })}
+        })}</ThumbPrivate.Provider>
         {win.end < displayFiles.length && <div className="rows-spacer" aria-hidden="true" style={{ height: (displayFiles.length - win.end) * view.rowH }} />}
         {files.length === 0 && (
           error
@@ -1481,4 +1486,7 @@ export interface TweakState extends LookState {
    *  desktop's default app (archivePlace.ts). Saved settings without it
    *  open archives here. */
   openArchives: OpenArchives;
+  /** Preferences → files: pictures in the card modes on local drives,
+   *  everywhere, or off (thumbs.ts). */
+  thumbnails: ThumbSetting;
 }

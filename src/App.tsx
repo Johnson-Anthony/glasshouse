@@ -67,6 +67,7 @@ import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
 import { isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
+import { setPreviewPrivate, setThumbSetting, validThumbSetting } from "./thumbs";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_KEY, LAYOUT_KEY, displayModeOf, savedDisplayMode, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
@@ -140,6 +141,7 @@ const TWEAK_DEFAULTS: TweakState = {
   tagSet: "standard",
   autoUpdate: false,
   openArchives: "here",
+  thumbnails: "local",
 };
 
 /** The settings as saved under `glasshouse.tweaks`, with defaults for what
@@ -157,6 +159,7 @@ function readTweaks(raw: string | null): TweakState {
     statusItems: loadStatusItems(saved),
     tagSet: loadTagSet(saved),
     openArchives: validOpenArchives(saved.openArchives),
+    thumbnails: validThumbSetting(saved.thumbnails),
   } : TWEAK_DEFAULTS;
 }
 
@@ -1161,6 +1164,10 @@ export function App() {
   // date setting changes.
   setDateStyle(state.dateFormat);
   setOpenArchives(state.openArchives);
+  // The Inspector's thumbnail writes nothing for a private tab.
+  setPreviewPrivate(activeHandle?.state.private ?? false);
+  // In an effect: the thumbnails re-render when it changes.
+  useEffect(() => setThumbSetting(state.thumbnails), [state.thumbnails]);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
@@ -1299,6 +1306,7 @@ export function App() {
         dropPath={handle?.state.path}
         onActivate={() => { setFocusedPane("files"); tabLayout.focusPane(p); }}
         millerKeys={miller}
+        privateTab={handle?.state.private ?? false}
         files={rows}
         selected={sel}
         setSelected={handle?.actions.setSelected ?? (() => {})}
