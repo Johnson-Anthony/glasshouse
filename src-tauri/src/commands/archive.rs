@@ -205,9 +205,9 @@ fn copy_file_into(zipw: &mut impl std::io::Write, src: &Path) -> Result<(), Stri
 /// text on non-zero exit. Uses CREATE_NO_WINDOW on Windows so no console
 /// pops up when spawned from the GUI.
 fn run_archive_tool(program: &str, args: &[&str]) -> Result<(), String> {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::child_env::command(program);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
     #[cfg(windows)]
@@ -253,9 +253,9 @@ impl PipedTar {
         stdout: std::process::Stdio,
     ) -> Result<Self, String> {
         use std::io::Read;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
-        let mut cmd = Command::new("tar");
+        let mut cmd = crate::child_env::command("tar");
         cmd.args(args)
             .stdin(stdin)
             .stdout(stdout)
@@ -596,7 +596,7 @@ fn remove_link(p: &Path) -> std::io::Result<()> {
     std::fs::remove_file(p).or_else(|e| if cfg!(windows) { std::fs::remove_dir(p) } else { Err(e) })
 }
 
-fn outside_reason(target: &Path) -> String {
+pub(super) fn outside_reason(target: &Path) -> String {
     format!("its target {} is outside the archive", target.display())
 }
 
@@ -625,11 +625,7 @@ fn make_staging(dest: &Path) -> Result<PathBuf, String> {
 /// Windows, where `name:stream` is a stream, not a file name.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn copy_mark_of_the_web(archive: &Path, dir: &Path) {
-    fn zone(p: &Path) -> PathBuf {
-        let mut s = p.as_os_str().to_owned();
-        s.push(":Zone.Identifier");
-        PathBuf::from(s)
-    }
+    use zone_path as zone;
     fn walk(dir: &Path, mark: &[u8]) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for entry in rd.flatten() {
@@ -644,8 +640,33 @@ fn copy_mark_of_the_web(archive: &Path, dir: &Path) {
             }
         }
     }
-    if let Ok(mark) = std::fs::read(zone(archive)) {
+    if let Some(mark) = zone_of(archive) {
         walk(dir, &mark);
+    }
+}
+
+/// `p`'s `Zone.Identifier` stream, as a path.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn zone_path(p: &Path) -> PathBuf {
+    let mut s = p.as_os_str().to_owned();
+    s.push(":Zone.Identifier");
+    PathBuf::from(s)
+}
+
+/// The archive's Mark-of-the-Web, if it has one.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn zone_of(archive: &Path) -> Option<Vec<u8>> {
+    std::fs::read(zone_path(archive)).ok()
+}
+
+/// `copy_mark_of_the_web` for what an extraction made at `made`: a file, or
+/// a folder with everything in it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn mark_extracted(archive: &Path, made: &Path) {
+    if made.is_dir() {
+        copy_mark_of_the_web(archive, made);
+    } else if let Some(mark) = zone_of(archive) {
+        let _ = std::fs::write(zone_path(made), mark);
     }
 }
 
@@ -804,7 +825,7 @@ fn entry_path<R: std::io::Read>(entry: &zip::read::ZipFile<'_, R>) -> Option<Pat
 /// the link's own folder. A `..` after a name ("a/../..") could climb out
 /// through another archived link (`a` → `.`), so it's refused even when it
 /// looks harmless.
-fn link_stays_inside(rel: &Path, target: &Path) -> bool {
+pub(super) fn link_stays_inside(rel: &Path, target: &Path) -> bool {
     let mut depth = rel.parent().map_or(0, |p| p.components().count());
     let mut climbing = true;
     for c in target.components() {

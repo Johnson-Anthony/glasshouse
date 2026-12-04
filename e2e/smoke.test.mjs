@@ -11,7 +11,9 @@
 // that asks. Flow 9: menu items only a real window can prove: Zoom Pane,
 // the arrow keys in the Icons mode, Terminal → Open in New Window, and
 // F11's full screen (with a window manager; on Linux `E2E_WM=marco` starts
-// one on the Xvfb display). Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
+// one on the Xvfb display). Flow 10 (Linux): an app started with Open gets a
+// startup ID. Flow 11 (Linux): a zip opened as a read-only folder. Linux:
+// `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
@@ -22,13 +24,15 @@ import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, afterEach, before, test } from "node:test";
 
-import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver, startWindowManager } from "./harness.mjs";
+import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver, startWindowManager, writeZip } from "./harness.mjs";
 import { Keys, Session, WebDriverError, waitFor } from "./webdriver.mjs";
 
 const basename = IS_WINDOWS ? win32.basename : posixBasename;
 const samePath = (a, b) => (IS_WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 let scratch, home, fixture, fat, wm, driver, session;
+/** The environment the app was started with (Linux: its scratch XDG folders). */
+let appVars;
 const notes = [];
 /** Every browser-log entry read so far: the driver hands each out once. */
 const browserLog = [];
@@ -65,6 +69,7 @@ before(async () => {
   scratch = makeScratch();
   const { env, home: appHome, wrap } = appEnv(scratch);
   home = appHome;
+  appVars = env;
   fixture = makeFixture(scratch);
   // A GTK bookmark, which a first run pins (Linux's scratch home makes it
   // one; on Windows the runner's profile has Quick Access instead).
@@ -998,9 +1003,12 @@ test("menu items that need a window", { timeout: 180_000 }, async () => {
     return message?.parentElement?.querySelector("input") ?? null;
   }));
   await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  // The list draws only the rows in view (and a few past them), so a short
+  // window never has all forty: the folder's name and its first rows do.
   await waitFor(`a listing of ${dir}`, async () => {
+    const crumb = await session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
     const listed = await names();
-    return files.every(f => listed.includes(f));
+    return crumb === basename(dir) && files.slice(0, 3).every(f => listed.includes(f));
   }, { timeoutMs: 45_000 });
 
   // Menus: an item is found by its own label (a submenu's item holds its
@@ -1152,6 +1160,172 @@ test("menu items that need a window", { timeout: 180_000 }, async () => {
     // The app's own request is still remembered: take it back.
     await session.execute(() => window.__TAURI_INTERNALS__.invoke("set_fullscreen", { on: false }));
   }
+});
+
+// Flow 10 (Linux): an app glasshouse starts. A desktop entry with
+// StartupNotify=true, set as the default for text files, records what it
+// was started with. Opening a file with it gives it a startup ID that the
+// app's GDK display made (X11 here; an activation token on Wayland), as
+// both DESKTOP_STARTUP_ID and XDG_ACTIVATION_TOKEN, and starts it in the
+// file's folder. Only a real display makes such an ID
+// (src-tauri/src/child_env.rs, app_windows.rs).
+test("an app it starts gets a startup ID", { timeout: 120_000, skip: IS_WINDOWS && "desktop entries are Linux's; Windows starts apps through the shell" }, async () => {
+  const dir = join(scratch, "launch flow");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "note.txt"), "note\n");
+  const out = join(scratch, "launched.txt");
+  const script = join(scratch, "record-launch.sh");
+  writeFileSync(script, `#!/bin/sh\n{ pwd; printf '%s\\n' "$1"; env; } > '${out}.part' && mv '${out}.part' '${out}'\n`, { mode: 0o755 });
+  const apps = join(appVars.XDG_DATA_HOME, "applications");
+  mkdirSync(apps, { recursive: true });
+  writeFileSync(join(apps, "glasshouse-e2e-record.desktop"),
+    `[Desktop Entry]\nType=Application\nName=Record launch\nExec="${script}" %f\nMimeType=text/plain;\nStartupNotify=true\n`);
+  writeFileSync(join(appVars.XDG_CONFIG_HOME, "mimeapps.list"), "[Default Applications]\ntext/plain=glasshouse-e2e-record.desktop\n");
+
+  await session.chord([Keys.CONTROL, "l"]);
+  const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+    const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+    return message?.parentElement?.querySelector("input") ?? null;
+  }));
+  await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  const row = await waitFor("the row note.txt", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name").textContent.trim() === "note.txt") ?? null));
+  await session.click(row);
+  await session.chord([Keys.ENTER]);
+
+  const text = await waitFor("the app to start", () => (existsSync(out) ? readFileSync(out, "utf8") : null), { timeoutMs: 20_000 });
+  const [cwd, arg, ...lines] = text.split("\n");
+  const vars = Object.fromEntries(lines.filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  assert.equal(arg, join(dir, "note.txt"));
+  assert.equal(cwd, dir, "it starts in the file's folder");
+  assert.ok(vars.DESKTOP_STARTUP_ID, `no startup ID: ${JSON.stringify(Object.keys(vars).sort())}`);
+  assert.equal(vars.XDG_ACTIVATION_TOKEN, vars.DESKTOP_STARTUP_ID);
+  assert.equal(vars.HOME, home);
+  // A second launch gets an ID of its own.
+  rmSync(out);
+  await session.chord([Keys.ENTER]);
+  const again = await waitFor("the app to start again", () => (existsSync(out) ? readFileSync(out, "utf8") : null), { timeoutMs: 20_000 });
+  const id = again.split("\n").find(l => l.startsWith("DESKTOP_STARTUP_ID="))?.slice("DESKTOP_STARTUP_ID=".length);
+  assert.ok(id && id !== vars.DESKTOP_STARTUP_ID, `the second ID: ${id}`);
+});
+
+// Flow 11. A zip opens as a read-only folder (archivePlace.ts,
+// commands/archive_view.rs): Enter on it lists it, a folder in it opens, a
+// file in it previews, a file copies out to the other pane, a command that
+// would write there is refused with its reason, and Extract Here onto a
+// taken name asks, as a copy does, and is undone whole.
+test("a zip opened as a folder", { timeout: 180_000, skip: IS_WINDOWS && "the Windows leg runs the first flows only; W21 in docs/testing/windows.md is the hand check" }, async () => {
+  const dir = join(scratch, "archive flow");
+  const out = join(dir, "out");
+  const zip = join(dir, "photos.zip");
+  mkdirSync(out, { recursive: true });
+  writeZip(zip, [
+    ["2026/", ""],
+    ["2026/alpha.txt", "alpha from the archive\n"],
+    ["2026/beta.txt", "beta\n"],
+    ["readme.txt", "the archive's readme\n"],
+  ]);
+  // A name the extraction will find taken.
+  writeFileSync(join(dir, "readme.txt"), "the folder's own readme\n");
+
+  const names = (pane = null) => session.execute(p => [...document.querySelectorAll(p === null ? ".pane .row .name" : `.split-pane[data-tab-pane="${p}"] .pane .row .name`)]
+    .map(n => n.textContent.trim()), pane);
+  const crumb = () => session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+  const goTo = async (path, want) => {
+    await session.chord([Keys.CONTROL, "l"]);
+    const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+      const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+      return message?.parentElement?.querySelector("input") ?? null;
+    }));
+    await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${path}${Keys.ENTER}`);
+    await waitFor(`a listing of ${path}`, async () => {
+      const listed = await names();
+      return (await crumb()) === basename(path) && want.every(w => listed.includes(w));
+    }, { timeoutMs: 45_000 });
+  };
+  const select = async (name, pane = null) => session.click(await waitFor(`${name} in the list`, () => session.execute((n, p) =>
+    [...document.querySelectorAll(p === null ? ".pane .row" : `.split-pane[data-tab-pane="${p}"] .pane .row`)]
+      .find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, name, pane)));
+  const toast = text => waitFor(`a toast saying "${text}"`, () => session.execute(want =>
+    [...document.querySelectorAll(".toasts > div")].some(t => t.textContent.includes(want)), text));
+  const dialog = () => session.execute(() => {
+    const panel = document.querySelector('[role="alertdialog"]');
+    const message = panel?.querySelector("#dialog-message")?.textContent ?? null;
+    return message === null ? null : { title: panel.querySelector("span").textContent, message };
+  });
+
+  // Enter on the zip: its entries, the read-only line, and Up's way back.
+  await goTo(dir, ["photos.zip", "out", "readme.txt"]);
+  await select("photos.zip");
+  await session.chord([Keys.ENTER]);
+  await waitFor("the zip listed as a folder", async () =>
+    (await crumb()) === "photos.zip" && JSON.stringify((await names()).sort()) === JSON.stringify(["2026", "readme.txt"]), { timeoutMs: 45_000 });
+  const banner = await waitFor("the read-only line", () => session.execute(() => document.querySelector(".archive-banner")?.textContent ?? null));
+  assert.match(banner, /^Read-only: inside “photos\.zip”\./);
+
+  // A folder inside it, and a file's preview.
+  await select("2026");
+  await session.chord([Keys.ENTER]);
+  await waitFor("the folder inside the zip", async () =>
+    (await crumb()) === "2026" && (await names()).includes("alpha.txt"), { timeoutMs: 45_000 });
+  await select("alpha.txt");
+  await waitFor("the file's preview, read out of the zip", () => session.execute(() =>
+    document.querySelector(".inspector .file-preview")?.textContent.includes("alpha from the archive") ?? false), { timeoutMs: 30_000 });
+
+  // A command that would write there says why, and does nothing.
+  await session.chord([Keys.F2]);
+  await toast("“photos.zip” is an archive, which is read-only");
+  assert.equal(await dialog(), null, "no rename prompt");
+
+  // Copy to Other Pane: the other pane on the out folder.
+  await session.chord([Keys.CONTROL, "\\"]);
+  await waitFor("two panes", () => session.execute(() => document.querySelectorAll(".split-pane").length === 2));
+  await session.chord([Keys.CONTROL, Keys.F6]);
+  await goTo(out, []);
+  await session.chord([Keys.CONTROL, Keys.F6]);
+  await waitFor("the zip's pane focused", async () => (await crumb()) === "2026");
+  await select("alpha.txt", 1);
+  await session.click(await session.execute(() => [...document.querySelectorAll(".menubar-item")].find(m => m.textContent.trim() === "Edit")));
+  await session.click(await waitFor("Copy to Other Pane in the Edit menu", () => session.execute(() =>
+    [...document.querySelectorAll(".mi")].find(m => m.textContent.includes("Copy to Other Pane")) ?? null)));
+  await waitFor("alpha.txt copied out of the zip", () => existsSync(join(out, "alpha.txt")));
+  assert.equal(readFileSync(join(out, "alpha.txt"), "utf8"), "alpha from the archive\n");
+  await waitFor("the copy in the other pane", async () => (await names(0)).includes("alpha.txt"));
+  await session.chord([Keys.CONTROL, "\\"]);
+  await waitFor("one pane again", () => session.execute(() => document.querySelectorAll(".split-pane").length === 1));
+
+  // Up from the zip's root shows its folder with the zip selected.
+  await session.chord([Keys.BACKSPACE]);
+  await waitFor("the zip's root", async () => (await crumb()) === "photos.zip");
+  await select("readme.txt");
+  // Extract Here, from the palette: into the folder holding the zip, where
+  // the name is taken. The copy's question; keep both.
+  await session.chord([Keys.CONTROL, "p"]);
+  const pal = await waitFor("the palette", () => session.execute(() => document.querySelector(".palette input")));
+  await session.sendKeys(pal, `Extract Here${Keys.ENTER}`);
+  const asked = await waitFor("the already-exists question", dialog);
+  assert.equal(asked.title, "already exists");
+  assert.match(asked.message, /^"readme\.txt" already exists in archive flow\./);
+  await waitFor("keep both pressed", async () => {
+    const button = await session.execute(() => [...document.querySelectorAll('[role="alertdialog"] button')].find(b => b.textContent === "keep both") ?? null);
+    if (button) await session.click(button);
+    return (await dialog()) === null;
+  });
+  const copy = join(dir, "readme (copy).txt");
+  await waitFor("the extracted copy beside the taken name", () => existsSync(copy));
+  assert.equal(readFileSync(copy, "utf8"), "the archive's readme\n");
+  assert.equal(readFileSync(join(dir, "readme.txt"), "utf8"), "the folder's own readme\n", "the taken name is untouched");
+  await toast("extracted 1 item");
+  // Undo takes the extracted file away again.
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the extraction undone", () => !existsSync(copy));
+  assert.ok(existsSync(zip) && existsSync(join(dir, "readme.txt")));
+
+  // Up from the root: the folder, with the zip selected.
+  await session.chord([Keys.BACKSPACE]);
+  await waitFor("the zip's folder, with the zip selected", () => session.execute(() =>
+    document.querySelector(".breadcrumb .crumb.last")?.textContent === "archive flow" &&
+    [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].map(n => n.textContent.trim()).join() === "photos.zip"));
 });
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {

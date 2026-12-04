@@ -1,4 +1,5 @@
 // glasshouse file manager — components
+import type { OpenArchives } from "./archivePlace";
 import React, { useState, useEffect, useId, useLayoutEffect, useRef, useMemo } from "react";
 import { FileName } from "./FileName";
 import { createPortal } from "react-dom";
@@ -1458,6 +1459,9 @@ export interface TweakState extends LookState {
   /** The terminal gives a screen reader its output (xterm's screen reader
    *  mode). Off unless the user turns it on: it costs work on every output. */
   termScreenReader: boolean;
+  /** Linux: the terminal "Open in Terminal" starts, as an id from
+   *  `externalTerminals` (api.ts); "" lets glasshouse find one. */
+  extTerminal: string;
   /** The window's zoom, as a factor (1 = 100%; see zoom.ts). */
   zoom: number;
   /** View → Sidebar, Inspector, Status Bar. */
@@ -1471,4 +1475,8 @@ export interface TweakState extends LookState {
   /** Preferences → Updates: check once a day (updates.ts). Off unless the
    *  user turns it on. */
   autoUpdate: boolean;
+  /** Preferences → files: a .zip opens as a folder here, or with the
+   *  desktop's default app (archivePlace.ts). Saved settings without it
+   *  open archives here. */
+  openArchives: OpenArchives;
 }

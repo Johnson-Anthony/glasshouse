@@ -104,7 +104,7 @@ pub fn pty_spawn(
         pixel_height: 0,
     };
 
-    let mut cmd = CommandBuilder::new(profile_program(&profile));
+    let mut cmd = crate::child_env::pty_command(profile_program(&profile));
     for a in &profile.args {
         cmd.arg(a);
     }

@@ -12,11 +12,19 @@ import { FONTS, LOOK_CLASSIC, LOOK_DEFAULTS } from "../look";
 import { exportTheme, getUserThemes, resetUserThemesForTest } from "../userThemes";
 import type { TweakState } from "../components";
 import { STATUS_DEFAULTS, STATUS_ITEMS, STATUS_LEGACY } from "../statusItems";
+import { externalTerminals } from "../api";
+
+// Only the external-terminal test gives an answer; with none the row is left out.
+vi.mock("../api", async importOriginal => ({
+  ...(await importOriginal<typeof import("../api")>()),
+  externalTerminals: vi.fn(async () => null),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const START: TweakState = {
   autoUpdate: false,
+  openArchives: "here",
   ...LOOK_CLASSIC,
   hidden: false,
   showExtensions: true,
@@ -25,6 +33,7 @@ const START: TweakState = {
   dateFormat: "system",
   termFollow: true,
   termScreenReader: false,
+  extTerminal: "",
   zoom: 1,
   showSidebar: true,
   showInspector: true,
@@ -91,6 +100,37 @@ afterEach(() => {
 });
 
 describe("PreferencesDialog", () => {
+  it("terminal: the external terminal is automatic or one that's installed", async () => {
+    vi.mocked(externalTerminals).mockResolvedValue({
+      installed: [["ptyxis", "Ptyxis"], ["kitty", "kitty"]],
+      automatic: "Ptyxis",
+      problem: null,
+    });
+    await mount();
+    await category("terminal");
+    expect(labels()).toEqual(["follow folder", "external terminal"]);
+    expect([...group("external terminal").querySelectorAll("button")].map(b => b.textContent))
+      .toEqual(["automatic: Ptyxis", "Ptyxis", "kitty"]);
+    expect(pressed("external terminal")).toEqual(["automatic: Ptyxis"]);
+    await click(button("external terminal", "kitty"));
+    expect(latest.extTerminal).toBe("kitty");
+    expect(pressed("external terminal")).toEqual(["kitty"]);
+    await click(button("external terminal", "automatic: Ptyxis"));
+    expect(latest.extTerminal).toBe("");
+    act(() => root.unmount());
+
+    // A saved one that's gone stays on show; automatic's problem is the hint.
+    vi.mocked(externalTerminals).mockResolvedValue({ installed: [], automatic: null, problem: "$TERMINAL is “nosuch”, but nosuch isn't a program on PATH." });
+    root = createRoot(host);
+    await mount({ ...START, extTerminal: "foot" });
+    await category("terminal");
+    expect(pressed("external terminal")).toEqual(["foot (not installed)"]);
+    expect(host.textContent).not.toContain("nosuch");
+    await click(button("external terminal", "automatic"));
+    expect(host.textContent).toContain("$TERMINAL is “nosuch”");
+    vi.mocked(externalTerminals).mockResolvedValue(null);
+  });
+
   it("shows one category at a time, theme first", async () => {
     await mount();
     const nav = [...host.querySelectorAll(".prefs-nav button")].map(b => b.textContent);
@@ -100,7 +140,7 @@ describe("PreferencesDialog", () => {
     await category("text");
     expect(labels()).toEqual(["interface font", "file list font", "code font", "text size", "line spacing", "zoom"]);
     await category("files");
-    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates"]);
+    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates", "open archives"]);
     expect(host.querySelector(".prefs-nav [aria-current=page]")?.textContent).toBe("files");
   });
 

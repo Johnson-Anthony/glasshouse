@@ -1,7 +1,8 @@
+import type { OpenArchives } from "../archivePlace";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  TAURI_AVAILABLE, integrationSet, integrationStatus, pickFile, readText, updateInfo,
-  type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
+  TAURI_AVAILABLE, externalTerminals, integrationSet, integrationStatus, pickFile, readText, updateInfo,
+  type ExternalTerminals, type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
 } from "../api";
 import type { TweakState } from "../components";
 import { dateExample, type DateStyle } from "../locale";
@@ -78,6 +79,7 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
   const [noMatch, setNoMatch] = useState(false);
   const [integration, setIntegration] = useState<IntegrationStatus | null>(null);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [terminals, setTerminals] = useState<ExternalTerminals | null>(null);
 
   // On open only: App passes a new onClose each render, and a change of
   // setting re-renders it, which mustn't pull focus off the control used.
@@ -104,6 +106,7 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
     let live = true;
     void integrationStatus().then(s => { if (live) setIntegration(s); });
     void updateInfo().then(u => { if (live) setUpdate(u); });
+    if (!IS_WINDOWS) void externalTerminals().then(t => { if (live) setTerminals(t); });
     return () => { live = false; };
   }, [open]);
 
@@ -183,6 +186,9 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
                   <Row label="screen reader mode" hint="lets a screen reader read the output; a little slower" keys="accessibility orca nvda narrator">
                     <Choice label="screen reader mode" value={state.termScreenReader} options={OFF_ON} onPick={set("termScreenReader")} />
                   </Row>
+                  {terminals && (
+                    <ExternalTerminalRow terminals={terminals} value={state.extTerminal} onPick={set("extTerminal")} />
+                  )}
                 </Section>
               )}
               {shows("integration") && integration?.supported && (
@@ -218,6 +224,7 @@ const OFF_ON: Array<[boolean, string]> = [[false, "off"], [true, "on"]];
 /** Dates as the system's region writes them, or always year-month-day. */
 const DATE_FORMATS: Array<[DateStyle, string]> = [["system", "system"], ["iso", "ISO"]];
 const SHOW_HIDE: Array<[boolean, string]> = [[false, "hide"], [true, "show"]];
+const OPEN_ARCHIVES: Array<[OpenArchives, string]> = [["here", "in glasshouse"], ["default", "with the default app"]];
 
 // ---- theme ----
 const GROUPS: ReadonlyArray<[ThemeGroup | "all" | "yours", string]> = [
@@ -772,6 +779,14 @@ function FilesSection({ state, set }: SectionProps) {
       <Row label="dates" hint={dateExample(state.dateFormat)} keys="date time format modified locale region iso">
         <Choice label="dates" value={state.dateFormat} options={DATE_FORMATS} onPick={set("dateFormat")} />
       </Row>
+      <Row label="open archives" hint=".zip files" keys="zip archive extract default app double-click enter">
+        <Choice label="open archives" value={state.openArchives} options={OPEN_ARCHIVES} onPick={set("openArchives")} />
+        <p className="prefs-note">
+          {state.openArchives === "here"
+            ? "A .zip opens as a read-only folder in glasshouse. Open With still lists the other apps for it."
+            : "A .zip opens with the app your desktop uses for it, as other files do."}
+        </p>
+      </Row>
     </Section>
   );
 }
@@ -932,6 +947,42 @@ function Row({ label, hint, keys, children }: { label: string; hint?: string; ke
       </div>
       <div className="prefs-control">{children}</div>
     </div>
+  );
+}
+
+/** Linux: which terminal "Open in Terminal" starts. Automatic is the
+ *  backend's order (commands/terminals.rs); the rest are the terminals it
+ *  knows that are installed. A saved one that's gone stays on show, so
+ *  it's clear why nothing opens. */
+function ExternalTerminalRow({ terminals, value, onPick }: {
+  terminals: ExternalTerminals;
+  value: string;
+  onPick: (id: string) => void;
+}) {
+  const gone = value !== "" && !terminals.installed.some(([id]) => id === value);
+  const options: Array<[string, string]> = [
+    ["", terminals.automatic ? `automatic: ${terminals.automatic}` : "automatic"],
+    ...terminals.installed,
+    ...(gone ? [[value, `${value} (not installed)`] as [string, string]] : []),
+  ];
+  return (
+    <Row
+      label="external terminal"
+      hint={value === "" && terminals.problem ? terminals.problem : "for Open in Terminal, and apps that run in one"}
+      keys="emulator open in terminal window console kitty konsole gnome ptyxis xterm alacritty foot"
+    >
+      <div className="prefs-chips" role="group" aria-label="external terminal">
+        {options.map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            className={id === value ? "active" : ""}
+            aria-pressed={id === value}
+            onClick={() => onPick(id)}
+          >{name}</button>
+        ))}
+      </div>
+    </Row>
   );
 }
 

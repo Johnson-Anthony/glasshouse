@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listenHere } from "./events";
 import {
+  listPlace,
   readDir,
   gitStatus,
   watchDir,
   unwatchDir,
   appendRecent,
+  cancelOp,
+  type ArchiveInfo,
   type FileEntry,
   type GitInfo,
   homeDir,
 } from "./api";
+import { archivesArePlaces, knownArchiveOf, noteArchive, realFolderOf } from "./archivePlace";
+import { dialogs } from "./dialogs/DialogHost";
+import { shownName } from "./bidi";
+import { newOpId } from "./opStore";
 
 import { basename, normalizePath, parentPath } from "./paths";
 import { navBack, navClear, navForward, navGoTo, navInit, type NavState } from "./history";
@@ -20,6 +27,15 @@ import { RefreshGate } from "./refreshGate";
 import { pruneListed } from "./tags";
 import type { TabSort } from "./session";
 
+/** One listing: `quiet` keeps the rows on screen meanwhile; `source`, when
+ *  given, is the listing already asked for (a seed's). */
+interface ListArgs {
+  p: string;
+  hidden: boolean;
+  quiet: boolean;
+  source?: Promise<FileEntry[]>;
+}
+
 /** The safety-net re-list of the shown tab, for changes the watcher missed. */
 const POLL_MS = 30000;
 
@@ -28,6 +44,10 @@ export type SortDir = "asc" | "desc";
 
 export interface TabState {
   path: string;
+  /** Set when the folder shown is inside a zip (or is its root): the
+   *  archive file, and what its listing left out. Such a tab is read-only
+   *  (archivePlace.ts). Null in a real folder, and until a listing lands. */
+  archive: ArchiveInfo | null;
   entries: FileEntry[];
   gitInfo: GitInfo | null;
   selected: number[];
@@ -198,6 +218,17 @@ export interface TabSeed {
   forward: string[];
   search: string;
   tagFilter: string | null;
+  /** The start folder's listing, already asked for (the file chooser's
+   *  chooser_start): the tab doesn't list it again at mount. */
+  listed?: SeedListing;
+}
+
+/** With `entries` the first render has the rows; with `pending` the tab
+ *  shows the folder loading and its first listing is that promise. */
+export interface SeedListing {
+  hidden: boolean;
+  entries?: FileEntry[];
+  pending?: Promise<FileEntry[]>;
 }
 
 /** `active`: the tab is the one shown. A tab in the background doesn't
@@ -211,13 +242,14 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
   const [nav, setNavState] = useState<NavState>(navRef.current);
   const { path, back: historyBack, forward: historyForward } = nav;
   // Entries, selection, focus and anchor change together; see listing.ts.
-  const [listing, setListing] = useState<Listing>(EMPTY_LISTING);
+  const [listing, setListing] = useState<Listing>(() => (seed?.listed?.entries ? relist(EMPTY_LISTING, seed.listed.entries) : EMPTY_LISTING));
   const { entries, selected, focusIndex, anchorIndex } = listing;
   const [gitInfo, setGitInfo] = useState<GitInfo | null>(null);
+  const [archive, setArchive] = useState<ArchiveInfo | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>(initialSort?.key ?? "name");
   const [sortDir, setSortDir] = useState<SortDir>(initialSort?.dir ?? "asc");
-  const [showHidden, setShowHidden] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [showHidden, setShowHidden] = useState<boolean>(seed?.listed?.hidden ?? false);
+  const [loading, setLoading] = useState<boolean>(!!seed?.listed?.pending);
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [tagFilter, setTagFilter] = useState<string | null>(seed?.tagFilter ?? null);
@@ -251,16 +283,31 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     revealRef.current?.done("dropped");
     revealRef.current = null;
   };
-  const list = useCallback(async ({ p, hidden, quiet }: { p: string; hidden: boolean; quiet: boolean }) => {
+  // The op id of the listing in flight, so one that's been left (a large
+  // archive still being read) is cancelled instead of finishing unseen.
+  const listOp = useRef<string | null>(null);
+  const list = useCallback(async ({ p, hidden, quiet, source }: ListArgs) => {
     const seq = ++fetchSeq.current;
     if (!quiet) {
       setLoading(true);
       setError(null);
     }
     const began = Date.now();
+    if (listOp.current) void cancelOp(listOp.current);
+    const opId = listOp.current = newOpId();
     try {
-      const dir = await readDir(p, hidden);
+      // Rows handed in (the chooser's first listing) are a folder's: an
+      // archive is never a place there.
+      const place = source
+        ? { archive: null, entries: await source }
+        : archivesArePlaces()
+          ? await listPlace(p, hidden, opId)
+          : { archive: null, entries: await readDir(p, hidden) };
+      if (listOp.current === opId) listOp.current = null;
       if (seq !== fetchSeq.current) return;
+      const dir = place.entries;
+      if (place.archive) noteArchive(place.archive.file);
+      setArchive(place.archive);
       setError(null);
       const want = revealRef.current;
       if (want && seq > want.after && want.folder === normalizePath(p)) {
@@ -272,6 +319,11 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
         setListing(l => relist(l, dir));
       }
       setLoading(false);
+      // Inside an archive there are no tags to prune and no repository.
+      if (place.archive) {
+        setGitInfo(null);
+        return;
+      }
       // Tagged items this listing lacks may be gone (changed outside the
       // app): a stat each, and their tags go if nothing is there.
       void pruneListed(p, dir.map(e => e.name));
@@ -284,8 +336,21 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
       if (seq !== fetchSeq.current) return;
       setGitInfo(prev => keepGitInfo(prev, info));
     } catch (e) {
+      if (listOp.current === opId) listOp.current = null;
       if (seq !== fetchSeq.current) return;
       if (revealRef.current?.folder === normalizePath(p)) dropReveal();
+      // The archive this tab was inside is gone, was replaced by something
+      // that isn't one, or can't be read anymore: the tab goes to the
+      // folder that held it, as a tab on a removed drive goes home.
+      const file = knownArchiveOf(p);
+      if (file && quiet) {
+        dialogs.showToast({
+          message: `“${shownName(basename(file))}” can't be read anymore (${errText(e)}) Showing the folder it was in.`,
+          variant: "warning",
+        });
+        leaveArchive.current(parentPath(file));
+        return;
+      }
       setError(errText(e));
       setListing(l => relist(l, []));
       setGitInfo(null);
@@ -297,7 +362,8 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
   // navigation or Show Hidden change ("go") shows the loading state; an
   // explicit refresh (F5, or after the app's own change) keeps the rows on
   // screen. Both list at once. A watcher report or the poll waits its turn.
-  const gateRef = useRef<RefreshGate<{ p: string; hidden: boolean; quiet: boolean }> | null>(null);
+  const leaveArchive = useRef<(to: string) => void>(() => {});
+  const gateRef = useRef<RefreshGate<ListArgs> | null>(null);
   gateRef.current ??= new RefreshGate(list);
   const gate = gateRef.current;
   useEffect(() => () => gate.cancel(), [gate]);
@@ -325,8 +391,21 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
   }, [active, fetchAll]);
 
   const fetchedKey = useRef("");
+  // A seeded first listing stands for the mount's: none with its rows, or
+  // its promise at once (no debounce: nothing came before it). Once, even
+  // when StrictMode runs the effect twice; gone after the first change.
+  const seeded = useRef(seed?.listed ? { key: `${seed.listed.hidden}:${navRef.current.path}`, pending: seed.listed.pending, used: false } : null);
   useEffect(() => {
     if (!path) return;
+    const key = `${showHidden}:${path}`;
+    const first = seeded.current;
+    if (first && first.key === key && refreshTick === 0) {
+      fetchedKey.current = key;
+      if (!first.used && first.pending) gate.start({ p: path, hidden: showHidden, quiet: false, source: first.pending });
+      first.used = true;
+      return;
+    }
+    seeded.current = null;
     const handle = window.setTimeout(() => {
       const key = `${showHidden}:${path}`;
       const same = key === fetchedKey.current;
@@ -334,7 +413,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
       fetchAll(path, showHidden, same ? "refresh" : "go");
     }, 60);
     return () => window.clearTimeout(handle);
-  }, [path, showHidden, refreshTick, fetchAll]);
+  }, [path, showHidden, refreshTick, fetchAll, gate]);
 
   useEffect(() => {
     if (!isPrivate && initialPath) appendRecent(navInit(initialPath).path);
@@ -347,9 +426,12 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     let disposed = false;
     let unlistenFn: (() => void) | null = null;
 
-    void watchDir(path);
+    // Inside an archive there's nothing to watch but the archive file: the
+    // folder that holds it reports when it changes or goes.
+    const watched = realFolderOf(path);
+    void watchDir(watched);
 
-    const target = normalizePath(path);
+    const target = normalizePath(watched);
     void listenHere<string>("fs-changed", evt => {
       if (disposed) return;
       const payload = typeof evt.payload === "string" ? evt.payload : "";
@@ -370,9 +452,11 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
       if (unlistenFn) {
         try { unlistenFn(); } catch { /* ignore */ }
       }
-      void unwatchDir(path);
+      void unwatchDir(watched);
     };
-  }, [path, relistIfShown]);
+    // `archive`: a tab restored inside an archive learns it's in one when
+    // its first listing lands, and then watches the right folder.
+  }, [path, relistIfShown, archive?.file]);
 
   // Leaving a folder drops its rows at once, so nothing on screen or under
   // the selection belongs to the folder we left, and drops any fetch of it
@@ -385,6 +469,13 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     setLoading(true);
     setError(null);
     setSearchQuery("");
+    // Until the listing says: an archive this window has listed before is
+    // known at once, so its tab is never taken for a folder to write in.
+    setArchive(a => {
+      const file = knownArchiveOf(navRef.current.path);
+      if (!file) return null;
+      return a && normalizePath(a.file) === normalizePath(file) ? a : { file, inner: "", leftOut: 0, duplicates: false, encrypted: 0 };
+    });
   };
 
   // Side effects stay out of state updaters: StrictMode runs updaters twice,
@@ -435,11 +526,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     commitNav(navForward(navRef.current));
   }, []);
 
-  const up = useCallback(() => {
-    const cur = navRef.current.path;
-    const parent = parentPath(cur);
-    if (parent && parent !== cur) goTo(parent);
-  }, [goTo]);
+  leaveArchive.current = goTo;
 
   const refresh = useCallback(() => {
     setRefreshTick(t => t + 1);
@@ -461,6 +548,17 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     });
   }, [goTo, refresh]);
 
+  const up = useCallback(() => {
+    const cur = navRef.current.path;
+    // Up from an archive's root: its folder, with the archive selected.
+    if (archive && normalizePath(archive.file) === normalizePath(cur)) {
+      void reveal(cur);
+      return;
+    }
+    const parent = parentPath(cur);
+    if (parent && parent !== cur) goTo(parent);
+  }, [goTo, reveal, archive]);
+
   const clearHistory = useCallback(() => {
     const next = navClear(navRef.current);
     if (next === navRef.current) return;
@@ -470,6 +568,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
 
   const state: TabState = useMemo(() => ({
     path,
+    archive,
     entries,
     gitInfo,
     selected,
@@ -485,7 +584,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     tagFilter,
     searchQuery,
     private: isPrivate,
-  }), [path, entries, gitInfo, selected, focusIndex, anchorIndex, sortKey, sortDir, showHidden, loading, error, historyBack, historyForward, tagFilter, searchQuery, isPrivate]);
+  }), [path, archive, entries, gitInfo, selected, focusIndex, anchorIndex, sortKey, sortDir, showHidden, loading, error, historyBack, historyForward, tagFilter, searchQuery, isPrivate]);
 
   const actions: TabActions = useMemo(() => ({
     goTo,

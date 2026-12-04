@@ -8,7 +8,7 @@
 // selected, items of one folder together. Such a window never takes the
 // session (session.rs), so it neither restores nor saves tabs.
 
-import { pathKind, type LaunchRequest } from "./api";
+import { placeKind, type LaunchRequest } from "./api";
 import { pathOps, type PathOps } from "./paths";
 import { IS_WINDOWS } from "./platform";
 
@@ -72,6 +72,7 @@ export function planLaunch(
 
 /** The plan for `req`, with one stat per path. */
 export async function launchPlan(req: LaunchRequest): Promise<LaunchPlan> {
-  const kinds = new Map(await Promise.all(req.paths.map(async p => [p, await pathKind(p)] as const)));
+  // A zip, and a folder inside one, open as places (archivePlace.ts).
+  const kinds = new Map(await Promise.all(req.paths.map(async p => [p, await placeKind(p, true)] as const)));
   return planLaunch(req, kinds, pathOps(IS_WINDOWS));
 }

@@ -66,6 +66,7 @@ import { useTabLayout } from "./useTabLayout";
 import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
+import { isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_KEY, LAYOUT_KEY, displayModeOf, savedDisplayMode, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
@@ -74,6 +75,7 @@ import { useLook } from "./useLook";
 import { IS_WINDOWS } from "./platform";
 import { NoticesHost } from "./NoticesScreen";
 import { MillerView } from "./Miller";
+import { ArchiveBanner } from "./ArchiveBanner";
 import { viewRows } from "./viewRows";
 import { entryToRow, formatBytes } from "./rows";
 import { basename, normalizePath, uncPath, type MappedShare } from "./paths";
@@ -89,9 +91,13 @@ import {
   writeRemotes,
   findInFiles,
   cancelOp,
+  readable,
+  placeKind,
+  archiveReadEntry,
   clipboardCutPasted,
   mappedShares,
   windowStart,
+  setExternalTerminal,
   type FileEntry,
   type BlameLine,
   type FindMatch,
@@ -125,6 +131,7 @@ const TWEAK_DEFAULTS: TweakState = {
   dateFormat: "system",
   termFollow: true,
   termScreenReader: false,
+  extTerminal: "",
   zoom: ZOOM_DEFAULT,
   showSidebar: true,
   showInspector: true,
@@ -132,6 +139,7 @@ const TWEAK_DEFAULTS: TweakState = {
   statusItems: [...STATUS_DEFAULTS],
   tagSet: "standard",
   autoUpdate: false,
+  openArchives: "here",
 };
 
 /** The settings as saved under `glasshouse.tweaks`, with defaults for what
@@ -141,12 +149,14 @@ function readTweaks(raw: string | null): TweakState {
   return saved ? {
     ...TWEAK_DEFAULTS, ...saved, ...migrateLook(saved), zoom: validZoom(saved.zoom),
     dateFormat: validDateStyle(saved.dateFormat),
+    extTerminal: typeof saved.extTerminal === "string" ? saved.extTerminal : "",
     // Only a saved false hides a panel.
     showSidebar: saved.showSidebar !== false,
     showInspector: saved.showInspector !== false,
     showStatusBar: saved.showStatusBar !== false,
     statusItems: loadStatusItems(saved),
     tagSet: loadTagSet(saved),
+    openArchives: validOpenArchives(saved.openArchives),
   } : TWEAK_DEFAULTS;
 }
 
@@ -573,7 +583,9 @@ export function App() {
       const saved = opened.kind === "restore" ? sessionFrom(opened.session) : opened.kind === "legacy" ? loadSession() : null;
       const start: Session = plan?.tabs.length
         ? { tabs: plan.tabs.map(t => ({ path: t.path, sort: DEFAULT_SORT })), active: 0 }
-        : saved ? await restoreSession(saved, p) : { tabs: [{ path: p, sort: DEFAULT_SORT }], active: 0 };
+        // A tab inside a cloud archive is restored at the folder holding it,
+        // so nothing is downloaded unasked (placeKind).
+        : saved ? await restoreSession(saved, p, path => placeKind(path, false)) : { tabs: [{ path: p, sort: DEFAULT_SORT }], active: 0 };
       const records = start.tabs.map((t, i) => makeTab(t.path, { color: i === 0 ? "var(--blue)" : undefined, sort: t.sort }));
       if (plan) {
         plan.tabs.forEach((t, i) => { if (t.select.length > 0) launchPending.current.reveals.set(records[i].id, t.select); });
@@ -625,6 +637,8 @@ export function App() {
   }, [state.zoom]);
   // Saved, and the same in every window.
   useSharedSetting("glasshouse.tweaks", state, setState, readTweaks);
+  // The launch commands in api.ts send it along.
+  useEffect(() => setExternalTerminal(state.extTerminal), [state.extTerminal]);
 
   // Preferences → Updates: off unless the user turned it on.
   useAutoUpdateCheck(state.autoUpdate, found => {
@@ -678,7 +692,17 @@ export function App() {
   const runKeyAction = (a: KeyAction) => {
     switch (a) {
       case "palette": setPalOpen(v => !v); return;
-      case "findInFiles": setShowFindModal(v => !v); return;
+      case "findInFiles": {
+        // As the gate refuses the menu's Find in Files (handlers/archiveGate.ts).
+        const inside = activeHandle?.state.archive?.file;
+        if (inside) {
+          setShowFindModal(false);
+          dialogs.showToast({ message: refusalText("Find in Files", "search", inside), variant: "warning" });
+          return;
+        }
+        setShowFindModal(v => !v);
+        return;
+      }
       case "terminal": setTermOpen(v => !v); return;
       case "cheatsheet": setCheatsheetOpen(v => !v); return;
       case "focusSearch":
@@ -966,7 +990,11 @@ export function App() {
       return;
     }
     if (payload.type === "open-with-app") {
-      void launchApp(payload.app, [payload.path]);
+      // A file inside an archive goes to the app as its read-only copy.
+      void readable(payload.path).then(
+        p => launchApp(payload.app, [p]),
+        err => showError({ title: `couldn't start ${payload.app.name}`, err }),
+      );
       return;
     }
   };
@@ -1025,8 +1053,10 @@ export function App() {
       if (!blameEligible) {
         items = items.filter(it => !(it.kind === "item" && it.label === "Git: Blame"));
       }
-      // Extract only makes sense for a single archive the backend can unpack.
-      const extractEligible =
+      // Extract only makes sense for a single archive the backend can unpack,
+      // or inside an archive, for what's selected there.
+      const inArchive = !!st?.archive;
+      const extractEligible = inArchive ? selCount > 0 :
         selCount === 1 && !!firstEntry &&
         firstEntry.kind !== "folder" && canExtractArchive(firstEntry.name);
       if (!extractEligible) {
@@ -1041,10 +1071,12 @@ export function App() {
           return it;
         });
       }
+      // Inside an archive, what would write there isn't offered.
+      if (inArchive) items = withoutRefused(items);
       openCtxMenu(e, withOpenWithPath(items, firstPath));
       return;
     }
-    openCtxMenu(e, CONTEXT_EMPTY);
+    openCtxMenu(e, handle?.state.archive ? withoutRefused(CONTEXT_EMPTY) : CONTEXT_EMPTY);
   };
 
   const onSidebarContext = (e: MenuAnchor, path: string, rowKind: SidebarRowKind, device?: Drive) => {
@@ -1096,7 +1128,7 @@ export function App() {
         menu = CONTEXT_SIDEBAR;
         break;
     }
-    openCtxMenu(e, menu);
+    openCtxMenu(e, isKnownInside(path) ? withoutRefused(menu) : menu);
   };
 
   const onTabContext = (pane: number) => (e: React.MouseEvent, tabIndex: number) => {
@@ -1110,7 +1142,7 @@ export function App() {
 
   const onCrumbContext = (e: React.MouseEvent, path: string) => {
     cmdState.contextTarget = { kind: "breadcrumb", path };
-    openCtxMenu(e, CONTEXT_BREADCRUMB);
+    openCtxMenu(e, isKnownInside(path) ? withoutRefused(CONTEXT_BREADCRUMB) : CONTEXT_BREADCRUMB);
   };
 
   // Each pane's rows; the focused pane's drive the Inspector and status bar.
@@ -1119,6 +1151,7 @@ export function App() {
   // A row holds its date as text, so the rows are built again when the
   // date setting changes.
   setDateStyle(state.dateFormat);
+  setOpenArchives(state.openArchives);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
@@ -1177,7 +1210,7 @@ export function App() {
     void (async () => {
       const res = await runTransfer(asItems(srcPaths), dstDir, op, transferDeps);
       if (!res) return;
-      pushTransferUndo(res, op, `${op} ${count(res.done.length, "item")} to ${dstDir}`);
+      pushTransferUndo(res, op, `${res.op ?? op} ${count(res.done.length, "item")} to ${dstDir}`);
       reportTransfer(res, op, true);
       refresh();
     })();
@@ -1290,7 +1323,7 @@ export function App() {
           if (row.entry.kind === "folder") {
             handle?.actions.goTo(row.entry.path);
           } else {
-            void openFile(row.entry.path);
+            void openFile(row.entry.path, { goTo: handle?.actions.goTo });
           }
         }}
         onUp={() => handle?.actions.up()}
@@ -1321,18 +1354,28 @@ export function App() {
             .map(i => rows[i]?.entry.path)
             .filter((p): p is string => !!p);
           const stopSwallowing = swallowHandOffClicks();
-          startDragOut(paths, copy).catch(e => {
-            stopSwallowing();
-            dialogs.showToast({ message: `couldn't drag out: ${errText(e)}`, variant: "error" });
-          });
+          // Out of an archive, other apps get copies from the cache, and a
+          // copy, since the archive keeps its files (archivePlace.ts).
+          const inArchive = !!handle?.state.archive;
+          (inArchive ? Promise.all(paths.map(p => archiveReadEntry(p))) : Promise.resolve(paths))
+            .then(out => startDragOut(out, copy || inArchive))
+            .catch(e => {
+              stopSwallowing();
+              dialogs.showToast({ message: `couldn't drag out: ${errText(e)}`, variant: "error" });
+            });
         }}
       />
     );
-    if (!miller) return pane;
+    // Inside an archive: the read-only line above the files.
+    const archive = handle?.state.archive;
+    const banner = archive ? (
+      <ArchiveBanner info={archive} onExtract={() => { tabLayout.focusPane(p); handleMenuCommandRef.current("Extract to Folder…"); }} />
+    ) : null;
+    if (!miller) return banner ? <>{banner}{pane}</> : pane;
     // Miller columns: the pane is the middle column, between its folder's
     // parent and the focused row's preview.
     return (
-      <MillerView
+      <>{banner}<MillerView
         cwd={handle?.state.path ?? ""}
         focused={handle?.state.entries[handle.state.focusIndex]}
         showHidden={handle?.state.showHidden ?? false}
@@ -1344,7 +1387,7 @@ export function App() {
         onPathContext={(e, path, isFolder) => onSidebarContext(e, path, isFolder ? "tree-folder" : "tree-file")}
       >
         {pane}
-      </MillerView>
+      </MillerView></>
     );
   };
 
@@ -1478,7 +1521,7 @@ export function App() {
           onActivate={() => setFocusedPane("sidebar")}
           activePath={activeHandle?.state.path ?? ""}
           onGoTo={(p) => activeHandle?.actions.goTo(p)}
-          onOpenFile={(p) => { void openFile(p); }}
+          onOpenFile={(p) => { void openFile(p, { goTo: activeHandle?.actions.goTo }); }}
           onRowContext={onSidebarContext}
           pins={pins}
           onAddPin={() => {
@@ -1534,7 +1577,7 @@ export function App() {
                   void copyText(path);
                   return;
                 case "run":
-                  void openFile(path);
+                  void openFile(path, { goTo: activeHandle?.actions.goTo });
                   return;
                 case "open-in-code":
                   spawnVscodeStrict(path).catch((err: unknown) => {
@@ -1556,7 +1599,7 @@ export function App() {
         <Suspense fallback={null}>
           <TerminalDrawer
             open={termOpen}
-            cwd={activeHandle?.state.path ?? ""}
+            cwd={activeHandle ? realFolder(activeHandle.state) : ""}
             profile={termProfile}
             follow={state.termFollow}
             screenReader={state.termScreenReader === true}

@@ -64,13 +64,6 @@ export function windowTitle(req: Pick<ChooserRequest, "title" | "kind" | "direct
   return req.kind === "save" ? "Save File" : "Save Files";
 }
 
-/** The folder the dialog opens in: the file being saved again's, the
- *  app's folder, the last one this app picked from, home. */
-export function startFolder(req: ChooserRequest, last: string | null, home: string | null, ops: Pick<PathOps, "parentPath">): string {
-  if (req.currentFile) return ops.parentPath(req.currentFile);
-  return req.currentFolder || last || home || "/";
-}
-
 /** The name field's first text (Save). */
 export function startName(req: ChooserRequest, ops: Pick<PathOps, "basename">): string {
   if (req.kind !== "save") return "";
@@ -162,14 +155,23 @@ export function openPick(picked: FileEntry[], cwd: string, directory: boolean, m
  *  which share one). */
 const LAST_KEY = "glasshouse.chooser.lastFolder.v1";
 
-export function lastFolder(appId: string): string | null {
+/** Every app's last folder, by app ID; the backend picks the dialog's
+ *  start folder with it (chooser.rs `start_folder`). */
+export function lastFolders(): Record<string, string> {
   try {
-    const all = JSON.parse(localStorage.getItem(LAST_KEY) || "{}") as Record<string, unknown>;
-    const v = all[appId];
-    return typeof v === "string" && v ? v : null;
+    const all = JSON.parse(localStorage.getItem(LAST_KEY) || "{}") as unknown;
+    if (!all || typeof all !== "object" || Array.isArray(all)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(all)) if (typeof v === "string" && v) out[k] = v;
+    return out;
   } catch {
-    return null;
+    return {};
   }
+}
+
+export function lastFolder(appId: string): string | null {
+  const all = lastFolders();
+  return Object.hasOwn(all, appId) ? all[appId] : null;
 }
 
 export function rememberFolder(appId: string, folder: string): void {

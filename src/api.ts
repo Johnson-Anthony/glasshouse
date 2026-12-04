@@ -489,11 +489,118 @@ export function deleteEntry(path: string, recursive: boolean): Promise<void> {
 }
 
 export function readText(path: string, maxBytes: number): Promise<string> {
-  return safe(() => invoke<string>("read_text", { path, maxBytes }), "");
+  return safe(async () => invoke<string>("read_text", { path: await readable(path), maxBytes }), "");
 }
 
-export function readImageB64(path: string, maxBytes: number = 0): Promise<string> {
-  return mustInvoke<string>("read_image_b64", { path, maxBytes });
+export async function readImageB64(path: string, maxBytes: number = 0): Promise<string> {
+  return mustInvoke<string>("read_image_b64", { path: await readable(path), maxBytes });
+}
+
+// ---------- archives as places (commands/archive_view.rs) ----------
+
+/** What a listing says about the zip it's in. */
+export interface ArchiveInfo {
+  /** The archive file. */
+  file: string;
+  /** The folder inside it that was listed, `/` between names; "" at its root. */
+  inner: string;
+  /** Entries left out because their name could lead out of a folder. */
+  leftOut: number;
+  /** Some name is used by more than one entry; one of each is listed. */
+  duplicates: boolean;
+  /** Entries protected with a password. */
+  encrypted: number;
+}
+
+/** A listing of a place: `archive` is null for a real folder. */
+export interface PlaceListing {
+  archive: ArchiveInfo | null;
+  entries: FileEntry[];
+}
+
+/** Whether `path`'s text allows it to be a zip or inside one: some name in
+ *  it ends in `.zip`. Only the backend can say that it is (a folder can be
+ *  named `x.zip`); paths without such a name never ask. */
+export function mayBeArchivePath(path: string): boolean {
+  return /\.zip(?:[\\/]|$)/i.test(path);
+}
+
+/** List `path`, a real folder or a folder inside a zip. Rejects as readDir
+ *  does. `opId` lets a listing that's been left be cancelled. */
+export function listPlace(path: string, showHidden: boolean, opId?: string): Promise<PlaceListing> {
+  if (!TAURI_AVAILABLE || !mayBeArchivePath(path)) {
+    return readDir(path, showHidden).then(entries => ({ archive: null, entries }));
+  }
+  return invoke<PlaceListing>("archive_list", { path, showHidden, opId });
+}
+
+/** The zip `path` is, or is inside. Stats only; `cloud` says the archive
+ *  file's contents may have to be fetched, so nothing reads it unasked. */
+export interface ArchivePlace {
+  file: string;
+  inner: string;
+  cloud: boolean;
+}
+
+export function archiveLocate(path: string): Promise<ArchivePlace | null> {
+  if (!mayBeArchivePath(path)) return Promise.resolve(null);
+  return safe(() => invoke<ArchivePlace | null>("archive_locate", { path }), null);
+}
+
+/** `pathKind` for the main window, where a zip is a place: "folder" for a
+ *  zip and a folder inside one. A cloud archive is read only when
+ *  `explicit` (the person opened it); otherwise it's a "file". */
+export function placeKind(path: string, explicit: boolean): Promise<"folder" | "file" | "unknown" | null> {
+  if (!mayBeArchivePath(path)) return pathKind(path);
+  return safe(() => invoke<"folder" | "file" | null>("place_kind", { path, explicit }), "unknown");
+}
+
+/** What extracting `paths` (entries inside archives) would write. */
+export interface ArchiveMeasure {
+  files: number;
+  folders: number;
+  bytes: number;
+}
+
+export function archiveMeasure(paths: string[]): Promise<ArchiveMeasure> {
+  return safe(() => invoke<ArchiveMeasure>("archive_measure", { paths }), { files: 0, folders: 0, bytes: 0 });
+}
+
+/** What the Inspector shows for an archive file. */
+export interface ArchiveSummary {
+  /** From the file's first bytes; null when they're no archive's. */
+  mime: string | null;
+  /** Its entries were read (a zip); the counts are zero otherwise. */
+  listed: boolean;
+  files: number;
+  folders: number;
+  size: number;
+  /** The first entries at its root; a folder's name ends in `/`. */
+  first: string[];
+  more: number;
+  encrypted: number;
+  leftOut: number;
+}
+
+/** Reads the archive file: not for a cloud file until asked. */
+export function archiveSummary(path: string): Promise<ArchiveSummary> {
+  return mustInvoke<ArchiveSummary>("archive_summary", { path });
+}
+
+/** Copy the entry at `path` (inside a zip) into the app's cache folder and
+ *  return the copy's path. Rejects with the reason: over the size cap,
+ *  protected with a password, a link. */
+export function archiveReadEntry(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("archive_read_entry", { path, opId });
+}
+
+/** A path the read commands can open for `path`: itself, or for an entry
+ *  inside a zip its copy in the cache (made now, or the one made before).
+ *  Rejects when the entry can't be copied out. */
+export async function readable(path: string): Promise<string> {
+  if (!TAURI_AVAILABLE || !mayBeArchivePath(path)) return path;
+  const at = await archiveLocate(path);
+  return at && at.inner ? archiveReadEntry(path) : path;
 }
 
 /** The git line for the repo holding `path`. Its dirty count is reused from
@@ -742,10 +849,34 @@ export function tabToNewWindow(record: TabTransfer): Promise<void> {
   return mustInvoke<void>("tab_to_new_window", { record });
 }
 
-/** Open the desktop's terminal at `path`. Throws when none could be
- *  started, so the menu item can say why. */
+/** The terminal picked in Preferences → terminal for "Open in Terminal"
+ *  and for apps that run in one, as an id from `externalTerminals`; ""
+ *  leaves the choice to the backend (commands/terminals.rs). Linux only.
+ *  App keeps it in step with the setting. */
+let externalTerminal = "";
+export function setExternalTerminal(id: string): void {
+  externalTerminal = id;
+}
+
+/** What Preferences → terminal offers (Linux; empty on Windows). */
+export interface ExternalTerminals {
+  /** The known terminals installed here, as [id, label]. */
+  installed: Array<[string, string]>;
+  /** What "automatic" starts now. */
+  automatic: string | null;
+  /** Why automatic finds nothing: an unusable $TERMINAL, or no terminal. */
+  problem: string | null;
+}
+
+export function externalTerminals(): Promise<ExternalTerminals | null> {
+  return safe(() => invoke<ExternalTerminals | null>("external_terminals"), null);
+}
+
+/** Opens a terminal window in `path`. Throws when none can be started
+ *  (none installed, a $TERMINAL that names no program), so the menu item
+ *  can say why. */
 export function spawnTerminal(path: string): Promise<void> {
-  return mustInvoke<void>("spawn_terminal", { path });
+  return mustInvoke<void>("spawn_terminal", { path, terminal: externalTerminal });
 }
 
 /** Throws on failure so callers can surface the error (e.g. alert on missing VS Code). */
@@ -765,7 +896,7 @@ export interface OpenOutcome {
  *  text. Throws when the app can't be started; see `openFile` (openWith.ts),
  *  which says so. Resolves null in the browser demo. */
 export function openWithDefaultStrict(path: string, asText = false): Promise<OpenOutcome | null> {
-  return mustInvoke<OpenOutcome | null>("open_with_default", { path, asText });
+  return mustInvoke<OpenOutcome | null>("open_with_default", { path, asText, terminal: externalTerminal });
 }
 
 /** An installed app that can open a file. */
@@ -783,13 +914,13 @@ export function openWithApps(path: string): Promise<AppChoice[] | null> {
 
 /** Opens `paths` (absolute) with the app `id` from `openWithApps`. */
 export function openWithApp(id: string, paths: string[]): Promise<void> {
-  return mustInvoke<void>("open_with_app", { id, paths });
+  return mustInvoke<void>("open_with_app", { id, paths, terminal: externalTerminal });
 }
 
 /** Opens `paths` with `program`, an executable (or, on Linux, a `.desktop`
  *  file) the user picked, started directly with the paths as arguments. */
 export function openWithProgram(program: string, paths: string[]): Promise<void> {
-  return mustInvoke<void>("open_with_program", { program, paths });
+  return mustInvoke<void>("open_with_program", { program, paths, terminal: externalTerminal });
 }
 
 /** What Move to Trash did with one path: enough to find the item in the
@@ -975,24 +1106,24 @@ export function archiveCanHandle(
   return safe(() => invoke<boolean>("archive_can_handle", { format }), false);
 }
 
-export function hashSha256(path: string, opId?: string): Promise<string> {
-  return mustInvoke<string>("hash_sha256", { path, opId });
+export async function hashSha256(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("hash_sha256", { path: await readable(path), opId });
 }
 
 export function setPermissions(path: string, mode: number): Promise<void> {
   return mustInvoke<void>("set_permissions", { path, mode });
 }
 
-export function readHexDump(
+export async function readHexDump(
   path: string,
   offset: number = 0,
   length: number = 0,
 ): Promise<string> {
-  return mustInvoke<string>("read_hex_dump", { path, offset, length });
+  return mustInvoke<string>("read_hex_dump", { path: await readable(path), offset, length });
 }
 
-export function diffFiles(a: string, b: string): Promise<string> {
-  return mustInvoke<string>("diff_files", { a, b });
+export async function diffFiles(a: string, b: string): Promise<string> {
+  return mustInvoke<string>("diff_files", { a: await readable(a), b: await readable(b) });
 }
 
 /** Like findInFiles: with `opId` it rejects on failure or cancel. */
@@ -1114,14 +1245,14 @@ export function listShellProfiles(): Promise<ShellProfile[]> {
   return safe(() => invoke<ShellProfile[]>("list_shell_profiles"), []);
 }
 
+/** Opens `profile` in a terminal window of its own. Throws as
+ *  `spawnTerminal` does. */
 export function spawnTerminalProfile(
   profile: ShellProfile,
   cwd: string,
 ): Promise<void> {
-  return safe(
-    () => invoke<void>("spawn_terminal_profile", { profile, cwd }),
-    undefined,
-  );
+  if (!TAURI_AVAILABLE) return Promise.resolve();
+  return invoke<void>("spawn_terminal_profile", { profile, cwd, terminal: externalTerminal });
 }
 
 /** Spawn a PTY in `cwd` running the given shell profile. Returns session id. */
@@ -1318,12 +1449,12 @@ export function fileStatExtended(path: string): Promise<FileStatExt | null> {
   );
 }
 
-export function hashMd5(path: string, opId?: string): Promise<string> {
-  return mustInvoke<string>("hash_md5", { path, opId });
+export async function hashMd5(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("hash_md5", { path: await readable(path), opId });
 }
 
-export function hashCrc32(path: string, opId?: string): Promise<string> {
-  return mustInvoke<string>("hash_crc32", { path, opId });
+export async function hashCrc32(path: string, opId?: string): Promise<string> {
+  return mustInvoke<string>("hash_crc32", { path: await readable(path), opId });
 }
 
 export function gitFileInfo(cwd: string, path: string): Promise<GitFileInfo | null> {
@@ -1422,19 +1553,41 @@ export interface ChooserAnswer {
   currentFilter: number | null;
 }
 
-/** The dialog this window is, or null for a normal window. */
-export function chooserRequest(): Promise<ChooserView | null> {
-  return safe(() => invoke<ChooserView | null>("chooser_request"), null);
+/** What the dialog's first render needs (src-tauri/src/chooser.rs). */
+export interface ChooserStart {
+  view: ChooserView;
+  home: string | null;
+  locale: SystemLocale;
+  /** The folder it opens in. */
+  folder: string;
+  /** Its rows, when they came quickly; else ask chooserFirstListing. */
+  entries: FileEntry[] | null;
 }
 
-/** The page has rendered: show the dialog (on the caller's window). */
-export function chooserReady(): Promise<void> {
-  return safe(() => invoke<void>("chooser_ready"), undefined);
+/** The dialog this window is, with its start folder and (usually) that
+ *  folder's rows; null for a normal window. `lastFolders`: the folder last
+ *  picked, per app ID. */
+export function chooserStart(lastFolders: Record<string, string>, showHidden: boolean): Promise<ChooserStart | null> {
+  return safe(() => invoke<ChooserStart | null>("chooser_start", { lastFolders, showHidden }), null);
 }
 
-/** Its first frame is on screen (logs the time it took). */
-export function chooserPainted(): Promise<void> {
-  return safe(() => invoke<void>("chooser_painted"), undefined);
+/** The start folder's rows when chooserStart came without them: the
+ *  listing it began. Rejects as readDir does. */
+export function chooserFirstListing(path: string, showHidden: boolean): Promise<FileEntry[]> {
+  return invoke<FileEntry[]>("chooser_first_listing", { path, showHidden });
+}
+
+/** The page has rendered: show the dialog (on the caller's window). With
+ *  `settled` false it isn't ready yet (its rows, or its load event), and
+ *  the backend waits a moment for a second call that says it is. */
+export function chooserReady(settled?: boolean): Promise<void> {
+  return safe(() => invoke<void>("chooser_ready", { settled: settled ?? null }), undefined);
+}
+
+/** The page drew its first frame with its rows, at `frameMs` (ms since the
+ *  epoch); the backend logs the time to that frame on screen. */
+export function chooserPainted(frameMs: number): Promise<void> {
+  return safe(() => invoke<void>("chooser_painted", { frameMs: Math.round(frameMs) }), undefined);
 }
 
 /** Answers the app and closes the dialog. */

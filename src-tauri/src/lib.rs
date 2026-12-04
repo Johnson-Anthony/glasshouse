@@ -1,4 +1,5 @@
 mod app_windows;
+mod child_env;
 mod chooser;
 mod cloud;
 mod commands;
@@ -42,6 +43,8 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    child_env::keep_inherited_fds();
     let startup = startup::from_env();
     diagnostics::install_panic_hook(!matches!(startup, startup::Startup::FatalDialog(_)));
     if let startup::Startup::FatalDialog(why) = startup {
@@ -146,6 +149,12 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::archive::archive_extract,
             commands::archive::archive_discard_staging,
             commands::archive::archive_can_handle,
+            commands::archive_view::archive_list,
+            commands::archive_view::archive_locate,
+            commands::archive_view::place_kind,
+            commands::archive_view::archive_measure,
+            commands::archive_view::archive_summary,
+            commands::archive_view::archive_read_entry,
             commands::hash::hash_sha256,
             commands::launch::open_with_default,
             commands::open_with::open_with_apps,
@@ -181,6 +190,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             fullscreen::is_fullscreen,
             pty::profiles::list_shell_profiles,
             commands::launch::spawn_terminal_profile,
+            commands::launch::external_terminals,
             commands::drag_out::start_drag_out,
             commands::drag_out::drag_out_own,
             commands::clipboard::clipboard_write_files,
@@ -199,7 +209,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::config::append_recent,
             commands::config::clear_recent,
             session::session_owner,
-            chooser::chooser_request,
+            chooser::chooser_start,
+            chooser::chooser_first_listing,
             chooser::chooser_ready,
             chooser::chooser_painted,
             chooser::chooser_finish,
@@ -288,14 +299,20 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
     app.run(move |handle, event| match event {
         // Ready comes once, before any window is made.
         tauri::RunEvent::Ready => {
+            #[cfg(target_os = "linux")]
+            app_windows::mint_launch_tokens(handle);
             app_windows::first_windows(handle, launch.take(), saved.take(), token.is_some());
             if let Some(s) = &server {
                 s.attach(handle);
             }
             diagnostics::started();
+            // What glasshouse processes that are gone left of the files
+            // they copied out of archives (archive_view.rs).
+            std::thread::spawn(commands::archive_view::sweep_cache);
         }
         tauri::RunEvent::WindowEvent { label, event, .. } => app_windows::on_window_event(handle, &label, &event),
         tauri::RunEvent::Exit => {
+            commands::archive_view::drop_cache();
             if let Some(s) = &server {
                 s.stop();
             }
@@ -313,7 +330,9 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
 
 /// A file chooser for another app (`chooser.rs`): `chooser.html` in a
 /// dialog-sized window, made hidden and shown once the page has rendered.
-/// It never takes the session, and never hands off or serves.
+/// It never takes the session, and never hands off or serves. It draws
+/// without the GPU (`chooser::run` set that up; `chooser::on_ready` takes
+/// the variable out of the environment again).
 #[cfg(target_os = "linux")]
 fn run_chooser(state: chooser::Chooser) {
     let mut ctx = context();
@@ -337,6 +356,7 @@ fn run_chooser(state: chooser::Chooser) {
     app.manage(state);
     app.run(|handle, event| match event {
         tauri::RunEvent::Ready => {
+            chooser::on_ready(&handle.state::<chooser::Chooser>());
             diagnostics::started();
             window_fit::fit_main(handle, window_fit::Start::Fresh)
         }

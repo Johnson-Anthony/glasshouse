@@ -957,8 +957,10 @@ pub(crate) mod live {
 
     /// `exe --version`, given two seconds.
     fn version_of(exe: &Path) -> Option<Version> {
-        use std::process::{Command, Stdio};
-        let mut child = Command::new(exe)
+        use std::process::Stdio;
+        // Another copy of glasshouse, which must not load this one's
+        // libraries when this one is an AppImage.
+        let mut child = crate::child_env::command(exe)
             .arg("--version")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

@@ -6,6 +6,8 @@ import {
   archiveDiscardStaging,
   archiveCanHandle,
   deleteEntry,
+  listPlace,
+  makeDir,
   moveEntry,
   readDir,
   type ArchiveFormat,
@@ -15,12 +17,13 @@ import {
 import { dialogs } from "../dialogs/DialogHost";
 import { showError } from "../errorDialog";
 import { errText } from "../errors";
-import { basename, joinPath } from "../paths";
+import { basename, joinPath, parentPath } from "../paths";
 import { IS_WINDOWS } from "../platform";
-import { failureDetails, runTransfer, type TransferResult } from "../transfer";
-import { namesIn, transferDeps } from "../transferUi";
+import { failureDetails, leftDetails, runTransfer, type TransferItem, type TransferResult } from "../transfer";
+import { namesIn, reportTransfer, transferDeps } from "../transferUi";
 import { pushUndo } from "../state";
-import { madeUndo, type PathPair } from "../undoActions";
+import { copyUndo, emptyFolderUndo, groupUndo, madeUndo, type PathPair } from "../undoActions";
+import { isZipName } from "../archivePlace";
 import { count } from "../locale";
 
 // Extensions the backend archive_extract command can actually unpack —
@@ -38,7 +41,7 @@ export function canExtractArchive(name: string): boolean {
   return EXTRACT_EXTS.some((ext) => lower.endsWith(ext));
 }
 
-function stripArchiveExt(name: string): string {
+export function stripArchiveExt(name: string): string {
   const lower = name.toLowerCase();
   const longs = [".tar.gz", ".tar.zst", ".tar.bz2", ".tar.xz"];
   for (const ext of longs) {
@@ -75,30 +78,128 @@ async function doCreate(
   }
 }
 
+/** The folder name Extract to Folder… asks for, or null when cancelled. */
+async function askFolderName(archive: string): Promise<string | null> {
+  const defName = stripArchiveExt(basename(archive));
+  const name = await dialogs.showPrompt({
+    title: "extract to folder",
+    message: "folder name:",
+    initialValue: defName,
+    placeholder: defName,
+    validate: (v) => (v.trim() ? null : "name required"),
+  });
+  return name || null;
+}
+
 async function doExtract(ctx: HandlerCtx, promptFolder: boolean): Promise<void> {
+  // Inside an archive: the selection, or everything here, into the folder
+  // that holds the archive (archivePlace.ts).
+  const inside = ctx.activeHandle?.state.archive;
+  if (inside) {
+    const st = ctx.activeHandle!.state;
+    const picked = st.selected.length > 0 ? st.selected.map(i => st.entries[i]) : st.entries;
+    const items = picked.filter(e => !!e).map(e => ({ path: e.path, isDir: e.kind === "folder" }));
+    if (items.length === 0) {
+      dialogs.showToast({ message: "nothing to extract", variant: "info" });
+      return;
+    }
+    const name = promptFolder ? await askFolderName(inside.file) : null;
+    if (promptFolder && !name) return;
+    await extractItems(inside.file, items, parentPath(inside.file), name, ctx.refresh);
+    return;
+  }
   const archive = ctx.firstPath;
   if (!archive) {
     dialogs.showToast({ message: "no archive selected", variant: "info" });
     return;
   }
-  let destDir = ctx.cwd;
+  // A zip is read here, and its entries come out through the copy, with
+  // its questions; one the index can't hold (too many entries, say) takes
+  // the staging path below like the other formats.
+  if (isZipName(basename(archive))) {
+    let items: TransferItem[] | null = null;
+    try {
+      items = (await listPlace(archive, true)).entries.map(e => ({ path: e.path, isDir: e.kind === "folder" }));
+    } catch (e) {
+      console.log(`[archive] listing ${archive} failed, extracting it whole:`, e);
+    }
+    if (items) {
+      const name = promptFolder ? await askFolderName(archive) : null;
+      if (promptFolder && !name) return;
+      await extractItems(archive, items, ctx.cwd, name, ctx.refresh);
+      return;
+    }
+  }
+  await extractStaged(archive, ctx.cwd, promptFolder, ctx.refresh);
+}
+
+/** Copy `items` (entries of the zip `archive`) into `parent`, or into a
+ *  folder `folder` there, made for them when it isn't there yet. The copy's
+ *  own questions (a taken name, an entry that can't be written) and the
+ *  big-extraction question apply; one undo step takes it all back. */
+export async function extractItems(
+  archive: string,
+  items: TransferItem[],
+  parent: string,
+  folder: string | null,
+  refresh: () => void,
+): Promise<void> {
+  const label = `extract ${basename(archive)}`;
+  let dest = parent;
+  let made = false;
+  if (folder) {
+    dest = joinPath(parent, folder);
+    // When the check fails, the folder is taken to be there already, so
+    // undo never removes one that may hold older things.
+    const there = await namesIn(parent).then(n => n.has(folder), () => true);
+    if (!there) {
+      try {
+        await makeDir(dest);
+      } catch (e) {
+        void showError({ title: "extract failed", err: e });
+        return;
+      }
+      made = true;
+    }
+  }
+  const res = await runTransfer(items, dest, "copy", transferDeps);
+  if (made && (!res || res.done.length === 0)) {
+    // Cancelled, or nothing landed: the folder made for it is empty.
+    await deleteEntry(dest, false).catch(e => console.log(`[archive] remove ${dest} failed:`, e));
+  }
+  refresh();
+  if (!res) {
+    dialogs.showToast({ message: "extract cancelled: nothing changed", variant: "info" });
+    return;
+  }
+  if (res.done.length > 0) {
+    const copies = copyUndo(label, res.done);
+    pushUndo(made ? groupUndo(label, [emptyFolderUndo(label, dest), copies]) : copies);
+  }
+  if (leftDetails(res, "copy")) {
+    // What the user chose to skip: the copy's own message, with the list.
+    reportTransfer(res, "copy");
+    return;
+  }
+  dialogs.showToast(extractSummary(res, [], IS_WINDOWS));
+  const details = failureDetails(res, IS_WINDOWS);
+  if (details) void dialogs.showAlert({ title: "extract failed", variant: "error", message: details });
+}
+
+/** Extract `archive` whole through the backend's staging folder: tar, 7z,
+ *  and a zip glasshouse can't list. */
+export async function extractStaged(archive: string, cwd: string, promptFolder: boolean, refresh: () => void): Promise<void> {
+  let destDir = cwd;
   if (promptFolder) {
-    const defName = stripArchiveExt(basename(archive));
-    const name = await dialogs.showPrompt({
-      title: "extract to folder",
-      message: "folder name:",
-      initialValue: defName,
-      placeholder: defName,
-      validate: (v) => (v.trim() ? null : "name required"),
-    });
+    const name = await askFolderName(archive);
     if (!name) return;
-    destDir = joinPath(ctx.cwd, name);
+    destDir = joinPath(cwd, name);
   }
   // A folder the extraction makes goes again on undo, whole. When the check
   // fails, it's taken to be there already: undo then removes only what
   // landed in it, never a folder that may hold older things.
-  const newFolder = destDir !== ctx.cwd &&
-    !(await namesIn(ctx.cwd).then(n => n.has(basename(destDir)), () => true));
+  const newFolder = destDir !== cwd &&
+    !(await namesIn(cwd).then(n => n.has(basename(destDir)), () => true));
   // The backend extracts into a staging folder inside destDir and writes
   // nothing else; moving the entries in goes through the paste planner, so
   // a taken name gets the same skip / replace / keep both question.
@@ -146,7 +247,7 @@ async function doExtract(ctx: HandlerCtx, promptFolder: boolean): Promise<void> 
         console.log(`[archive] remove ${destDir} failed:`, e);
       }
     }
-    ctx.refresh();
+    refresh();
   }
 }
 

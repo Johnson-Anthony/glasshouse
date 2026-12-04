@@ -898,7 +898,7 @@ pub struct GitBranch {
 }
 
 fn build_git_command(cwd: &str) -> std::process::Command {
-    let mut cmd = std::process::Command::new("git");
+    let mut cmd = crate::child_env::command("git");
     cmd.current_dir(cwd);
     #[cfg(windows)]
     {

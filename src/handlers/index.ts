@@ -12,6 +12,7 @@ import { miscHandler } from "./misc";
 import { targetHandler } from "./target";
 import { appHandler } from "./app";
 import { fileOpsHandler } from "./fileOps";
+import { archiveGate } from "./archiveGate";
 
 export const HANDLERS: Handler[] = [
   selectionHandler,
@@ -27,6 +28,8 @@ export const HANDLERS: Handler[] = [
 // App-level commands, then file ops for the active tab (which stops the chain
 // when there is no tab), then the feature handlers.
 export const COMMAND_CHAIN: Handler[] = [
+  // Inside an archive, what would write there is refused before anything runs.
+  archiveGate,
   targetHandler,
   appHandler,
   fileOpsHandler,

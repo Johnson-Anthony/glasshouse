@@ -3,6 +3,7 @@ import { openTyped, pickNumbered } from "./helpers";
 import { dialogs } from "../dialogs/DialogHost";
 import { IS_WINDOWS } from "../platform";
 import { looksLikePath } from "../paths";
+import { realFolderOf } from "../archivePlace";
 import {
   newWindow,
   readPins,
@@ -70,7 +71,8 @@ export const navHandler: Handler = async (label, ctx) => {
     // Terminal → Open in New Window: a window on this tab's folder with the
     // terminal shown. (The sidebar's Open in New Window is target.ts's.)
     case "Terminal in New Window":
-      void newWindow(ctx.cwd ? [ctx.cwd] : [], { terminal: true });
+      // Inside an archive: the folder that holds it, where the shell can start.
+      void newWindow(ctx.cwd ? [realFolderOf(ctx.cwd)] : [], { terminal: true });
       return true;
 
     case "New Private Tab":

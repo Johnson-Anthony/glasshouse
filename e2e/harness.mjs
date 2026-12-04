@@ -147,6 +147,60 @@ export function makeFixture(scratch) {
   return { path: dir, names: ["alpha", "beta.txt", "Gamma notes.md", "naïve café.json"] };
 }
 
+/** Write a zip of stored (uncompressed) entries to `path`, for the archive
+ *  flow, with no tool but Node. `files`: [name, text], a name ending in "/"
+ *  a folder. Names are UTF-8 (flag bit 11). */
+export function writeZip(path, files) {
+  const crc32 = buf => {
+    let crc = ~0;
+    for (const b of buf) {
+      crc ^= b;
+      for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return ~crc >>> 0;
+  };
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, text] of files) {
+    const data = Buffer.from(name.endsWith("/") ? "" : text, "utf8");
+    const nameBytes = Buffer.from(name, "utf8");
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0x21, 12); // 1980-01-01
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    parts.push(local, nameBytes, data);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(0x0800, 8);
+    head.writeUInt16LE(0x21, 14);
+    head.writeUInt32LE(crc, 16);
+    head.writeUInt32LE(data.length, 20);
+    head.writeUInt32LE(data.length, 24);
+    head.writeUInt16LE(nameBytes.length, 28);
+    head.writeUInt32LE(name.endsWith("/") ? 0x10 : 0, 38);
+    head.writeUInt32LE(offset, 42);
+    central.push(head, nameBytes);
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  writeFileSync(path, Buffer.concat([...parts, dir, end]));
+}
+
 /** Linux: a folder the debug build takes for a FAT drive, which holds no
  *  links and no name with `: ? * " < > |` in it. `env` gets the variable
  *  that says so (GLASSHOUSE_DEBUG_FS_TYPE, read by fs_type_of in

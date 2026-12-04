@@ -6,6 +6,11 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **A .zip opens as a read-only folder inside glasshouse.** Browse it, preview and open its files, and copy, drag or extract them out. Commands that would change it say why they can't.
+- **Extract Here and Extract to Folder…** on a zip, or on files inside one, ask the copy's questions about names already taken. The progress tray shows them, and Undo takes them back.
+- **The Inspector shows what's inside a zip:** how many files and folders, the unpacked size and the first entries.
+- **Open in Terminal finds current default terminals** (Ptyxis, GNOME Console, COSMIC Terminal, MATE, LXQt, xdg-terminal-exec and more), accepts a `$TERMINAL` with options, and says when `$TERMINAL` can't be run. Preferences → terminal can pick one.
+- **Apps opened from glasshouse open focused** on GNOME and KDE Wayland.
 - **Full screen:** View → Full Screen or F11 makes the window cover the whole screen. A button in the title bar leaves full screen, even with the window controls hidden. A window quit while full screen comes back at its earlier size.
 - **Zoom Pane** (View → Split): in split view, shows only the focused pane until you turn it off or press the "zoomed" button in its tab bar.
 - **Terminal → Open in New Window** opens a new window on the current folder with its terminal open.
@@ -90,6 +95,12 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **The open and save dialog appears with the folder already listed.** A folder that takes long to list shows the dialog at once, with the folder loading.
+- The log records how long each open and save dialog took to show its files, step by step, and warns when one takes over a second.
+- **Double-clicking a zip opens it in glasshouse.** To go back to the old behaviour, set Preferences → files → open archives to "with the default app". Open With is unchanged.
+- Enter on a tar.gz, tar.zst or 7z offers Extract Here, Extract To… or the default app.
+- Open With no longer lists apps meant only for another desktop.
+- Releases now check that the AppImage doesn't force X11.
 - **Removed menu items that didn't work:** Clipboard Stack, File Queue, Expand Selection to Folder and the Tree Flat display mode. If Tree Flat was your saved mode, the folder opens in Compact List. Ctrl+6 now does nothing.
 - "Grid (thumbs)" is now "Grid" (it never had thumbnails). "New Private Session" is now "New Private Tab". "Find File by Name (fuzzy)" is now "Find File by Name".
 - Windows: Change Owner, Batch Permissions (and Ctrl+Shift+P), New → Script (.sh) and Go → Root / are gone; "Trash" reads "Recycle Bin" in every menu.
@@ -149,6 +160,11 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **glasshouse's open and save dialog no longer stutters or sits empty for a second when an app opens it.** It now draws without the GPU, which on some graphics drivers could hold the dialog's start for about a second.
+- **Linux AppImage: programs glasshouse starts** (Open With apps, terminals, scripts, git, archive tools, the terminal panel's shell) **now get your session's environment instead of the AppImage's,** so they use your theme and system libraries and start in the right folder.
+- Linux AppImage: apps started from glasshouse no longer keep its image mounted after it quits.
+- **The terminal panel had no `TERM` when glasshouse was started from the app menu,** so colors and full-screen programs didn't work. It now sets `TERM=xterm-256color` and `COLORTERM=truecolor`.
+- The Inspector showed zip files as application/octet-stream.
 - **Full Screen and F11 only maximised the window.**
 - Terminal → Open in New Window opened a file manager window at your home folder.
 - Windows: Copy as UNC gave `\\localhost\C$\…` on every drive.

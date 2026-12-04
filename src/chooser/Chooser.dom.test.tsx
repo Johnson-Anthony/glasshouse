@@ -19,7 +19,7 @@ vi.mock("../api", async importOriginal => ({
   readPins: vi.fn(async () => []),
 }));
 
-import { chooserFinish } from "../api";
+import { chooserFinish, listDir } from "../api";
 import { Chooser } from "./Chooser";
 
 function view(over: Partial<ChooserRequest> = {}): ChooserView {
@@ -38,7 +38,8 @@ let root: Root;
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
 async function mount(over: Partial<ChooserRequest> = {}) {
   act(() => root.render(
-    <Chooser view={view(over)} home="/home/u" settings={{ hidden: false, showExtensions: true, foldersFirst: true, showSidebar: false }} />,
+    <Chooser view={view(over)} home="/home/u" settings={{ hidden: false, showExtensions: true, foldersFirst: true, showSidebar: false }}
+             start="/home/u" listed={{ hidden: false, pending: listDir("/home/u", false) }} />,
   ));
   await settle();
 }

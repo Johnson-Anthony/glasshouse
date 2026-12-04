@@ -15,6 +15,7 @@ import {
 } from "./api";
 import { PromptTracker, followDecision, makeCdCommand } from "./shellCd";
 import { errDetail, errText } from "./errors";
+import { showError } from "./errorDialog";
 import { describeForLog, logWarn } from "./log";
 
 export interface TerminalDrawerProps {
@@ -457,7 +458,8 @@ export function TerminalDrawer({ open, cwd, profile, follow, screenReader = fals
   const handleExport = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!activeTab) return;
-    void spawnTerminalProfile(activeTab.profile, cwd || "");
+    void spawnTerminalProfile(activeTab.profile, cwd || "")
+      .catch(err => showError({ title: "open in terminal failed", err }));
   };
 
   const handleClose = (e: React.MouseEvent) => {

@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -166,7 +166,7 @@ impl Request {
 /// process ends.
 fn run_chooser(exe: &Path, req: &ChooserRequest, job: &Job) -> Result<ChooserAnswer, String> {
     use std::os::unix::process::CommandExt;
-    let mut cmd = Command::new(exe);
+    let mut cmd = crate::child_env::own_command(exe);
     cmd.arg("--chooser")
         .env_remove("DBUS_STARTER_ADDRESS")
         .env_remove("DBUS_STARTER_BUS_TYPE")

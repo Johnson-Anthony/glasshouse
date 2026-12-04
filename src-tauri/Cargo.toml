@@ -48,6 +48,9 @@ regex = "1"
 zip = "9.0.5"
 # Same features as zip's own zstd dependency, so nothing extra gets built.
 zstd = { version = "0.14", default-features = false }
+# Already in the lock file, with these features, through tauri and zip; a
+# zip entry's MS-DOS time is local time (commands/archive_view.rs).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sha2 = "0.10"
 md-5 = "0.10"
 crc32fast = "1"

@@ -557,7 +557,7 @@ describe("typed paths", () => {
 
   it("Go to Path… and Open… open a folder, a file in its folder, or a link, and stay open on a mistake", async () => {
     vi.mocked(api.homeDir).mockResolvedValue("/home/me");
-    vi.mocked(api.pathKind).mockImplementation(async p => (p === "/w/docs" ? "folder" : p === "/home/me/a.txt" ? "file" : null));
+    vi.mocked(api.placeKind).mockImplementation(async p => (p === "/w/docs" ? "folder" : p === "/home/me/a.txt" ? "file" : null));
     for (const [label, handler] of [["Go to Path…", toolsHandler], ["Open…", navHandler]] as const) {
       const ctx = makeCtx([], []);
       const said = typeIntoPrompt(["nope", "docs/", "~/x/../a.txt", "https://example.com/?a&b", "ftp://example.com"]);
@@ -573,7 +573,7 @@ describe("typed paths", () => {
   });
 
   it("the palette's row opens a file's folder with the file selected, and says when nothing's there", async () => {
-    vi.mocked(api.pathKind).mockImplementation(async p => (p === "/w/notes.txt" ? "file" : null));
+    vi.mocked(api.placeKind).mockImplementation(async p => (p === "/w/notes.txt" ? "file" : null));
     const ctx = makeCtx([], []);
     expect(await owner("/w/notes.txt", ctx)).toBe(navHandler);
     await vi.waitFor(() => expect(ctx.activeHandle!.actions.reveal).toHaveBeenCalledWith("/w/notes.txt"));
@@ -585,7 +585,7 @@ describe("typed paths", () => {
 
   it("revealing a file that isn't listed says hidden files are off", async () => {
     vi.mocked(api.homeDir).mockResolvedValue("/home/me");
-    vi.mocked(api.pathKind).mockResolvedValue("file");
+    vi.mocked(api.placeKind).mockResolvedValue("file");
     const ctx = makeCtx([], []);
     vi.mocked(ctx.activeHandle!.actions.reveal).mockResolvedValue("not-listed");
     await owner("~/.bashrc", ctx);
