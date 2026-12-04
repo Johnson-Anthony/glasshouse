@@ -143,6 +143,12 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::archive::archive_extract,
             commands::archive::archive_discard_staging,
             commands::archive::archive_can_handle,
+            commands::archive_view::archive_list,
+            commands::archive_view::archive_locate,
+            commands::archive_view::place_kind,
+            commands::archive_view::archive_measure,
+            commands::archive_view::archive_summary,
+            commands::archive_view::archive_read_entry,
             commands::hash::hash_sha256,
             commands::launch::open_with_default,
             commands::open_with::open_with_apps,
@@ -288,9 +294,13 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
                 s.attach(handle);
             }
             diagnostics::started();
+            // What glasshouse processes that are gone left of the files
+            // they copied out of archives (archive_view.rs).
+            std::thread::spawn(commands::archive_view::sweep_cache);
         }
         tauri::RunEvent::WindowEvent { label, event, .. } => app_windows::on_window_event(handle, &label, &event),
         tauri::RunEvent::Exit => {
+            commands::archive_view::drop_cache();
             if let Some(s) = &server {
                 s.stop();
             }

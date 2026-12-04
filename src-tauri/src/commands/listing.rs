@@ -50,7 +50,7 @@ fn home_from(get: impl Fn(&str) -> Option<String>) -> Option<String> {
     VARS.iter().filter_map(|k| get(k)).find(|v| !v.is_empty())
 }
 
-fn kind_from_ext(ext: &str, is_dir: bool) -> &'static str {
+pub(super) fn kind_from_ext(ext: &str, is_dir: bool) -> &'static str {
     if is_dir {
         return "folder";
     }
