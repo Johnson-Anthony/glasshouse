@@ -6,6 +6,11 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **Full screen:** View → Full Screen or F11 makes the window cover the whole screen. A button in the title bar leaves full screen, even with the window controls hidden. A window quit while full screen comes back at its earlier size.
+- **Zoom Pane** (View → Split): in split view, shows only the focused pane until you turn it off or press the "zoomed" button in its tab bar.
+- **Terminal → Open in New Window** opens a new window on the current folder with its terminal open.
+- **Arrow keys in Icons, Tiles and Grid move in two dimensions:** Up and Down go a row, Left and Right go to the next file in reading order, and Home, End, Page Up and Page Down work too. Shift+arrows select; Ctrl+arrows move the focus without changing the selection, and Ctrl+Space selects or unselects the focused file.
+- **Windows: Copy as UNC** gives the share path (`\\server\share\…`) of a file on a mapped network drive, and is offered only there.
 - **A folder copy or move asks about an item it can't write where it's going** (a link, a name the drive doesn't allow, a pipe or device, a file that can't be read): skip it, skip all of that kind, copy what a link points to, or cancel. The same from Paste, drops, Copy to… and Move to….
 - **A copy or move that skipped anything says how many of each kind,** in a message that stays until you dismiss it, with "show skipped" to list them; a move leaves them where they were. The operations tray shows the count while it runs.
 - **Cloud files are marked.** On Windows: files that aren't downloaded. On Linux: files on rclone, onedriver, Google Drive and WebDAV mounts. Screen readers read the mark with the name.
@@ -85,6 +90,10 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **Removed menu items that didn't work:** Clipboard Stack, File Queue, Expand Selection to Folder and the Tree Flat display mode. If Tree Flat was your saved mode, the folder opens in Compact List. Ctrl+6 now does nothing.
+- "Grid (thumbs)" is now "Grid" (it never had thumbnails). "New Private Session" is now "New Private Tab". "Find File by Name (fuzzy)" is now "Find File by Name".
+- Windows: Change Owner, Batch Permissions (and Ctrl+Shift+P), New → Script (.sh) and Go → Root / are gone; "Trash" reads "Recycle Bin" in every menu.
+- Split-view commands (Focus Other Pane, Zoom Pane, Swap Panes, Close Split, Copy/Move to Other Pane) appear only when the view is split, in the menus and in the palette.
 - Undo of a move that skipped items puts back what moved, beside what stayed. Redo repeats the same answers without asking.
 - A dialog opened while another is showing waits its turn.
 - **Names sort the way people read them:** file2 before file10, accented letters beside their plain ones, upper and lower case together, by your system's rules. The sidebar tree, Miller Columns, the folder picker, previews and the trash use the same order.
@@ -140,6 +149,13 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Full Screen and F11 only maximised the window.**
+- Terminal → Open in New Window opened a file manager window at your home folder.
+- Windows: Copy as UNC gave `\\localhost\C$\…` on every drive.
+- Paste as Link and ZIP (each individually) showed success when some or all of the items failed. They now say how many failed, and why.
+- Open in Terminal did nothing when no terminal could be started. It now says so.
+- Shred… with no selection, and Select Modified (Git) and Select Untracked with no match, gave no response. Each now shows a message.
+- Some shortcut hints in menus didn't do anything; they're gone.
 - **On Windows, copying a folder that holds a symlink failed without Developer Mode and removed the copy.**
 - **On Linux, copying a folder to a FAT, exFAT or SMB drive failed at the first symlink or disallowed name and removed the copy.**
 - A copy to a drive that can't store permissions or times could fail.
