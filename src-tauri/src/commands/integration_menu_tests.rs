@@ -219,7 +219,7 @@ fn every_setting_that_starts_a_gone_program_is_pointed_at_the_new_one() {
     put(&svc, &portal::chooser_service(gone, &heal).unwrap());
 
     let found = stale(&p, me, |_| false);
-    assert_eq!(found.iter().map(|(f, _)| *f).collect::<Vec<_>>(), File::ALL);
+    assert_eq!(found.iter().map(|(f, _)| *f).collect::<Vec<_>>(), Setting::ALL);
     assert!(found.iter().all(|(_, t)| t == "/gone/glasshouse_0.2.AppImage"));
     // A program that's still there (another copy), or this one: left.
     assert!(stale(&p, me, |_| true).is_empty());
@@ -228,7 +228,7 @@ fn every_setting_that_starts_a_gone_program_is_pointed_at_the_new_one() {
     for (f, _) in found {
         f.repoint(&p, Path::new(me)).unwrap();
     }
-    for f in File::ALL {
+    for f in Setting::ALL {
         assert_eq!(f.program(&p).as_deref(), Some(me), "{}", f.label());
     }
     assert_eq!(read(&svc), portal::chooser_service(Path::new(me), &heal).unwrap());

@@ -186,7 +186,7 @@ mod imp {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::super::integration_menu::{self as menu, File};
+    use super::super::integration_menu::{self as menu, Setting};
     use super::super::integration_portal::{self as portal, live, Version, BACKEND, CHOOSER_IFACE};
     use super::super::integration_xdg::{self as xdg, Places, CHOOSER_NAME, DESKTOP_ID, FILE_MANAGER_NAME};
     use super::{program, Dialogs, Feature, IntegrationStatus, ToolkitRow};
@@ -316,7 +316,7 @@ mod imp {
     /// glasshouse is now, for a resident whose own file has gone.
     pub fn recorded_program() -> Option<std::path::PathBuf> {
         let p = places().ok()?;
-        File::ALL.into_iter().filter_map(|f| f.program(&p)).map(std::path::PathBuf::from).find(|t| t.is_file())
+        Setting::ALL.into_iter().filter_map(|f| f.program(&p)).map(std::path::PathBuf::from).find(|t| t.is_file())
     }
 
     fn holder_text(h: &Holder) -> String {

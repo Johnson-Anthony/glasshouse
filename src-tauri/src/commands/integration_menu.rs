@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::integration_xdg::{checked_path, exec_arg, is_ours, read_or_empty, remove_ours, write_atomic, Places};
+use super::integration_xdg::{checked_path, exec_arg, is_ours, read_or_empty, remove_ours, write_atomic, write_atomic_bytes, Places};
 use super::xdg_apps::parse_entry;
 
 /// The menu entry's desktop file ID: the window's app id, as the .deb's.
@@ -101,7 +101,7 @@ fn read_state(p: &Places) -> State {
 
 fn write_state(p: &Places, s: &State) -> Result<(), String> {
     let body = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
-    write_atomic(&state_path(p), body)
+    write_atomic(&state_path(p), &body)
 }
 
 // ---------- on and off ----------
@@ -132,14 +132,14 @@ pub(crate) fn on(p: &Places, exe: &Path) -> Result<(), String> {
         if path.exists() && !ours {
             continue;
         }
-        write_atomic(&path, png)?;
+        write_atomic_bytes(&path, png)?;
         if !ours {
             state.icons.push(path);
         }
     }
     // Recorded before the entry, so off removes the icons whatever happens next.
     write_state(p, &state)?;
-    write_atomic(&entry, body)?;
+    write_atomic(&entry, &body)?;
     refresh_icon_cache(p);
     Ok(())
 }
@@ -230,22 +230,22 @@ fn refresh_icon_cache(p: &Places) {
 
 /// One setting's file, and the program it starts now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum File {
+pub(crate) enum Setting {
     Menu,
     Folders,
     FileManager,
     Dialogs,
 }
 
-impl File {
-    pub(crate) const ALL: [File; 4] = [File::Menu, File::Folders, File::FileManager, File::Dialogs];
+impl Setting {
+    pub(crate) const ALL: [Setting; 4] = [Setting::Menu, Setting::Folders, Setting::FileManager, Setting::Dialogs];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            File::Menu => "the menu entry",
-            File::Folders => "the folders entry",
-            File::FileManager => "the FileManager1 service file",
-            File::Dialogs => "the dialogs' service file",
+            Setting::Menu => "the menu entry",
+            Setting::Folders => "the folders entry",
+            Setting::FileManager => "the FileManager1 service file",
+            Setting::Dialogs => "the dialogs' service file",
         }
     }
 
@@ -253,10 +253,10 @@ impl File {
     pub(crate) fn program(self, p: &Places) -> Option<String> {
         use super::{integration_portal as portal, integration_xdg as xdg};
         match self {
-            File::Menu => program(p),
-            File::Folders => xdg::folders_program(p),
-            File::FileManager => xdg::service_program(p),
-            File::Dialogs => portal::service_program(p),
+            Setting::Menu => program(p),
+            Setting::Folders => xdg::folders_program(p),
+            Setting::FileManager => xdg::service_program(p),
+            Setting::Dialogs => portal::service_program(p),
         }
     }
 
@@ -264,22 +264,22 @@ impl File {
     pub(crate) fn repoint(self, p: &Places, exe: &Path) -> Result<(), String> {
         use super::{integration_portal as portal, integration_xdg as xdg};
         match self {
-            File::Menu => write_atomic(&entry_path(p), menu_entry(exe)?),
+            Setting::Menu => write_atomic(&entry_path(p), &menu_entry(exe)?),
             // Its MimeType is the same, so the mime cache stays right.
-            File::Folders => write_atomic(&p.xdg.data_home.join("applications").join(xdg::DESKTOP_ID), xdg::folders_entry(exe)?),
-            File::FileManager => xdg::service_on(p, exe),
-            File::Dialogs => {
+            Setting::Folders => write_atomic(&p.xdg.data_home.join("applications").join(xdg::DESKTOP_ID), &xdg::folders_entry(exe)?),
+            Setting::FileManager => xdg::service_on(p, exe),
+            Setting::Dialogs => {
                 let path = portal::service_path(p);
                 let old = portal::service_program(p).ok_or_else(|| format!("{}: no program in it", path.display()))?;
                 let text = read_or_empty(&path)?.unwrap_or_default();
-                write_atomic(&path, dialogs_repointed(&text, &old, exe)?)
+                write_atomic(&path, &dialogs_repointed(&text, &old, exe)?)
             }
         }
     }
 
     /// A D-Bus service file: the bus reads it again on ReloadConfig.
     pub(crate) fn on_bus(self) -> bool {
-        matches!(self, File::FileManager | File::Dialogs)
+        matches!(self, Setting::FileManager | Setting::Dialogs)
     }
 }
 
@@ -300,8 +300,8 @@ pub(crate) fn dialogs_repointed(text: &str, old: &str, exe: &Path) -> Result<Str
 
 /// The settings whose file starts a program other than `me` that isn't
 /// there any more, with that program.
-pub(crate) fn stale(p: &Places, me: &str, exists: impl Fn(&str) -> bool) -> Vec<(File, String)> {
-    File::ALL
+pub(crate) fn stale(p: &Places, me: &str, exists: impl Fn(&str) -> bool) -> Vec<(Setting, String)> {
+    Setting::ALL
         .into_iter()
         .filter_map(|f| f.program(p).map(|t| (f, t)))
         .filter(|(_, t)| t != me && !exists(t))
