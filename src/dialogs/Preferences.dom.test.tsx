@@ -25,6 +25,7 @@ vi.mock("../api", async importOriginal => ({
 const START: TweakState = {
   autoUpdate: false,
   openArchives: "here",
+  thumbnails: "local",
   ...LOOK_CLASSIC,
   hidden: false,
   showExtensions: true,

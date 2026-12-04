@@ -28,6 +28,7 @@ mod recycle_bin;
 pub mod replace;
 pub mod search;
 pub mod system;
+pub mod thumbnail;
 #[cfg(not(windows))]
 pub(crate) mod terminals;
 pub mod trash;

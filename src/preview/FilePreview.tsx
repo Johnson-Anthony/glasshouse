@@ -10,6 +10,7 @@ import { errText } from "../errors";
 import { copyText as copyToClipboard } from "../clipboard";
 import { cloudPreviewNote } from "../cloud";
 import { IS_WINDOWS } from "../platform";
+import { isPreviewPrivate, requestThumb } from "../thumbs";
 import { count, inNameOrder } from "../locale";
 
 // Heuristic: text-like if kind is text/code OR extension matches a plain-text
@@ -542,6 +543,16 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
     return () => { cancelled = true; };
   }, [f.entry.path, isImg, imgSizeWarn, held]);
 
+  // An image too large to show at once shows its thumbnail until "render
+  // anyway" (thumbs.ts: bounded, made off the UI thread, cached).
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => {
+    setThumb(null);
+    if (!imgSizeWarn || held) return;
+    return requestThumb(f, !isPreviewPrivate(), setThumb);
+    // The row is the same file whenever its path, size and time are.
+  }, [f.entry.path, f.entry.size, f.entry.modified_ms, imgSizeWarn, held]);
+
   const loadLargeImage = () => {
     if (!isImg) return;
     setImgLoading(true);
@@ -586,7 +597,8 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
   } else if (isImg) {
     if (imgSizeWarn && !imgSrc && !imgLoading && !imgErr) {
       body = (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, fontSize: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, fontSize: 10, minHeight: 0, maxHeight: "100%" }}>
+          {thumb && <img className="pv-thumb" src={thumb} alt={f.name} style={{ minHeight: 0, maxWidth: "100%", objectFit: "contain" }} />}
           <div className="ghost" style={{ fontSize: 10 }}>large image ({f.size})</div>
           <button
             onClick={loadLargeImage}
