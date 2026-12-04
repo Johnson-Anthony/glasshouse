@@ -12,7 +12,9 @@
 // the arrow keys in the Icons mode, Terminal → Open in New Window, and
 // F11's full screen (with a window manager; on Linux `E2E_WM=marco` starts
 // one on the Xvfb display). Flow 10 (Linux): an app started with Open gets a
-// startup ID. Flow 11 (Linux): a zip opened as a read-only folder. Linux:
+// startup ID. Flow 11 (Linux): a zip opened as a read-only folder. Flow 13:
+// thumbnails in the Grid mode (and, with E2E_THUMB_BENCH_DIR, their
+// scrolling benchmark). Linux:
 // `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
@@ -22,6 +24,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
+import zlib from "node:zlib";
 import { after, afterEach, before, test } from "node:test";
 
 import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver, startWindowManager, writeZip } from "./harness.mjs";
@@ -1327,6 +1330,177 @@ test("a zip opened as a folder", { timeout: 180_000, skip: IS_WINDOWS && "the Wi
     document.querySelector(".breadcrumb .crumb.last")?.textContent === "archive flow" &&
     [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].map(n => n.textContent.trim()).join() === "photos.zip"));
 });
+
+/** A PNG of `w` x `h` pixels in one color, written by hand (zlib only). */
+function writePng(path, w, h, [r, g, b]) {
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x++) row.set([r, g, b], 1 + x * 3);
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  const chunk = (kind, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(kind, "latin1"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  writeFileSync(path, Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0)),
+  ]));
+}
+
+// Flow 13. Thumbnails in the card modes (Thumb.tsx, commands/thumbnail.rs):
+// Grid shows a picture for each image card near the screen and none far
+// from it, a broken picture, a text file and (Linux) a link out of the
+// folder keep their icons, scrolling to the end loads the last cards and
+// drops the first ones' pictures, the cache is written (private, on Linux),
+// and the setting turned off takes every picture away. With
+// E2E_THUMB_BENCH_DIR set to a folder of pictures, it also measures
+// scrolling there and writes e2e/artifacts/thumbs-bench.json.
+test("thumbnails in the card modes", { timeout: 300_000 }, async () => {
+  const dir = join(scratch, "thumbs flow");
+  const outside = join(scratch, "thumbs outside");
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  const pics = Array.from({ length: 300 }, (_, i) => `pic-${String(i).padStart(3, "0")}.png`);
+  pics.forEach((name, i) => writePng(join(dir, name), 64 + (i % 5) * 40, 48 + (i % 3) * 30, [(i * 37) % 256, (i * 91) % 256, 160]));
+  writeFileSync(join(dir, "aaa-broken.png"), "this is not a picture");
+  writeFileSync(join(dir, "aaa-notes.txt"), "text\n");
+  if (!IS_WINDOWS) {
+    writePng(join(outside, "secret.png"), 40, 40, [255, 0, 0]);
+    symlinkSync(join(outside, "secret.png"), join(dir, "aaa-link-out.png"));
+  }
+
+  const crumb = () => session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+  const goTo = async (path, want) => {
+    await session.chord([Keys.CONTROL, "l"]);
+    const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+      const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+      return message?.parentElement?.querySelector("input") ?? null;
+    }));
+    await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${path}${Keys.ENTER}`);
+    await waitFor(`a listing of ${path}`, async () => (await crumb()) === basename(path) &&
+      (await session.execute(w => [...document.querySelectorAll(".pane .row .name")].some(n => n.textContent.trim() === w), want)), { timeoutMs: 45_000 });
+  };
+  // Each card's name and whether its icon holds a picture.
+  const cards = () => session.execute(() => [...document.querySelectorAll(".split-pane:not([hidden]) .pane .row")].map(r => ({
+    name: r.querySelector(".name").textContent.trim(),
+    pic: r.querySelector(".ic img.thumb")?.getAttribute("src")?.slice(0, 22) ?? null,
+  })));
+  const pictured = async () => (await cards()).filter(c => c.pic).map(c => c.name);
+
+  await goTo(dir, "pic-000.png");
+  // Grid (Ctrl+5).
+  await session.chord([Keys.CONTROL, "5"]);
+  await waitFor("the Grid mode", () => session.execute(() => document.documentElement.getAttribute("data-display-mode") === "grid"));
+  const first = await waitFor("pictures in the first cards", async () => {
+    const shown = await pictured();
+    return shown.includes("pic-000.png") && shown.includes("pic-005.png") ? shown : null;
+  }, { timeoutMs: 60_000 });
+  const all = await cards();
+  assert.equal(all.length, 300 + 2 + (IS_WINDOWS ? 0 : 1));
+  assert.match(all.find(c => c.name === "pic-000.png").pic, /^data:image\/(jpeg|png);/);
+  for (const name of ["aaa-broken.png", "aaa-notes.txt", ...(IS_WINDOWS ? [] : ["aaa-link-out.png"])]) {
+    assert.equal(all.find(c => c.name === name).pic, null, `${name} keeps its icon`);
+  }
+  assert.ok(first.length < 300, `only the cards near the screen have pictures, not all 300 (${first.length})`);
+  assert.equal(all.find(c => c.name === "pic-299.png").pic, null, "the last card, far below, has none yet");
+
+  // To the end: the last cards get theirs, the first ones' go.
+  await session.execute(() => { const r = document.querySelector(".split-pane:not([hidden]) .pane .rows"); r.scrollTop = r.scrollHeight; });
+  await waitFor("pictures in the last cards, none in the first", async () => {
+    const shown = await pictured();
+    return shown.includes("pic-299.png") && !shown.includes("pic-000.png");
+  }, { timeoutMs: 60_000 });
+
+  if (!IS_WINDOWS) {
+    const cache = join(appVars.XDG_CACHE_HOME, "io.github.johnson-anthony.glasshouse", "thumbnails");
+    assert.ok(existsSync(cache), "the thumbnail cache is in the app's cache folder");
+    assert.equal(lstatSync(cache).mode & 0o777, 0o700, "and only its user can read it");
+    assert.ok(readdirSync(cache).length > 0);
+  }
+
+  // Preferences → files → thumbnails: off takes every picture away.
+  const setThumbs = v => session.execute(value => {
+    const raw = localStorage.getItem("glasshouse.tweaks");
+    const t = raw ? JSON.parse(raw) : {};
+    localStorage.setItem("glasshouse.tweaks", JSON.stringify({ ...t, thumbnails: value }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "glasshouse.tweaks", newValue: localStorage.getItem("glasshouse.tweaks") }));
+  }, v);
+  await setThumbs("off");
+  await waitFor("no pictures with thumbnails off", async () => (await pictured()).length === 0);
+  await setThumbs("local");
+  await waitFor("pictures again", async () => (await pictured()).includes("pic-299.png"), { timeoutMs: 30_000 });
+
+  const bench = process.env.E2E_THUMB_BENCH_DIR;
+  if (bench) await benchThumbs(bench, goTo, pictured);
+
+  // Back to Details for whatever runs next.
+  await session.chord([Keys.CONTROL, "1"]);
+  await waitFor("the Details mode, with no pictures", async () =>
+    (await session.execute(() => document.documentElement.getAttribute("data-display-mode"))) === "details-rows" && (await pictured()).length === 0);
+});
+
+/** Resident memory of the app's processes, in MB: the app itself and its
+ *  web view processes (Linux only). */
+function appMemory() {
+  if (IS_WINDOWS) return null;
+  const app = basename(appPath());
+  const rss = pid => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024;
+  const out = { app: 0, web: 0 };
+  for (const pid of readdirSync("/proc").filter(p => /^\d+$/.test(p))) {
+    try {
+      const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0")[0];
+      const env = readFileSync(`/proc/${pid}/environ`, "utf8");
+      if (!env.includes(`HOME=${home}\0`)) continue;
+      if (basename(cmd) === app) out.app += rss(pid);
+      else if (/WebKitWebProcess/.test(cmd)) out.web += rss(pid);
+    } catch { /* gone, or not ours */ }
+  }
+  return { app: Math.round(out.app), web: Math.round(out.web) };
+}
+
+/** The scrolling benchmark: a cold folder of pictures in Grid. */
+async function benchThumbs(dir, goTo, pictured) {
+  const names = readdirSync(dir).filter(n => /\.(jpe?g|png)$/i.test(n)).sort();
+  const result = { folder: dir, pictures: names.length, memoryBefore: appMemory() };
+  await session.cmd("POST", "/timeouts", { script: 120_000 });
+  const started = Date.now();
+  await goTo(dir, names[0]);
+  result.listedMs = Date.now() - started;
+  await waitFor("the first screen of pictures", async () => (await pictured()).length >= 24, { timeoutMs: 120_000 });
+  result.firstScreenMs = Date.now() - started;
+  // Scroll through at a steady pace, one step a frame, and time the frames.
+  result.scroll = await session.executeAsync(done => {
+    const rows = document.querySelector(".split-pane:not([hidden]) .pane .rows");
+    const frames = [];
+    let last = performance.now();
+    const step = 60;
+    const tick = now => {
+      frames.push(now - last);
+      last = now;
+      rows.scrollTop += step;
+      if (rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1 && frames.length < 3000) requestAnimationFrame(tick);
+      else {
+        const sorted = frames.slice(1).sort((a, b) => a - b);
+        const at = q => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] * 10) / 10;
+        done({ frames: sorted.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1), over50ms: sorted.filter(f => f > 50).length, pictures: rows.querySelectorAll("img.thumb").length });
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+  result.memoryAfterScroll = appMemory();
+  // Let the last screen fill, then the memory again.
+  await waitFor("the last screen of pictures", async () => (await pictured()).includes(names.at(-1)), { timeoutMs: 120_000 });
+  result.lastScreenMs = Date.now() - started;
+  result.memoryFilled = appMemory();
+  writeFileSync(join(ARTIFACTS, "thumbs-bench.json"), JSON.stringify(result, null, 2) + "\n");
+  notes.push(`thumbnail bench: ${JSON.stringify(result)}`);
+}
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {
   const seen = await session.execute(() => window.__e2e ?? null);

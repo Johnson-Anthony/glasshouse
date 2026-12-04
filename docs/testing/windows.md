@@ -316,3 +316,13 @@ Every process now starts through one module (`child_env.rs`), which changes noth
 - [ ] **W23.2** The drawer's ↗ button on a PowerShell, a Command Prompt and a WSL tab → each opens in an external terminal in the folder.
 - [ ] **W23.3** Reveal in Explorer → Explorer selects the file. A git folder shows its status, a git command from the Git menu runs, and compressing a folder and extracting an archive work, none with a console window.
 - [ ] **W23.4** Edit → Preferences → terminal has no "external terminal" row.
+
+## W25. Thumbnails
+
+The thumbnail code is the same on Windows except for telling a network drive (`GetDriveTypeW`, UNC paths), which hasn't been built or run on Windows yet. e2e flow 13 runs in CI's Windows job without the link and cache-folder steps.
+
+- [ ] **W25.1** L25.1 to L25.6 in [linux.md](linux.md), with a folder of photos in `Pictures`.
+- [ ] **W25.2** **Network drives:** map a share (`net use Z: \\<server>\<share>`) with photos, and open `\\<server>\<share>` by its UNC path too → icons only in Grid on both. Preferences → files → thumbnails → "everywhere" → pictures on both.
+- [ ] **W25.3** **OneDrive:** a OneDrive folder with files that are online-only (the cloud mark) and some that are downloaded → online-only files keep their icons and stay online-only (Explorer's status column doesn't change to "Available on this device"); downloaded ones show pictures.
+- [ ] **W25.4** **The cache:** `%LOCALAPPDATA%\io.github.johnson-anthony.glasshouse\thumbnails` fills as pictures show; a private tab adds nothing; "clear thumbnail cache" empties it. Uninstall with the setup.exe's "Delete the application data" ticked → the folder is gone.
+- [ ] **W25.5** HEIC photos from an iPhone keep their icons (left out in this version), and nothing shows an error.

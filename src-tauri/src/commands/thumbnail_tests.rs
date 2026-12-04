@@ -74,8 +74,9 @@ fn every_raster_format_gives_a_picture_that_fits_the_side() {
         let pic = decoded(&made);
         assert_eq!((pic.width(), pic.height()), (SIDE, SIDE / 2), "{format:?}");
     }
-    // An icon file holds at most 256 x 256.
-    let ico = render(&encoded(&opaque(64, 32), ImageFormat::Ico)).unwrap();
+    // An icon file holds at most 256 x 256, as RGBA (an RGB one isn't a
+    // valid icon, and gets none).
+    let ico = render(&encoded(&see_through(64, 32), ImageFormat::Ico)).unwrap();
     assert_eq!((decoded(&ico).width(), decoded(&ico).height()), (64, 32));
 }
 
@@ -377,11 +378,12 @@ fn the_start_sweep_settles_markers_removes_temp_files_and_trims_oldest_first() {
     sweep(root, 2500);
     assert_eq!(read_cached(&sl), Cached::NoPicture);
     assert!(!sl.marker.exists());
-    let left: Vec<String> = cache_files(root).iter().map(|f| f.0.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    let mut left: Vec<String> = cache_files(root).iter().map(|f| f.0.file_name().unwrap().to_string_lossy().into_owned()).collect();
     // 3000 bytes against a 2500 cap: down to 1875, so the two oldest go.
-    let mut left = left;
     left.sort();
-    assert_eq!(left, vec!["c3".to_string(), key.clone()]);
+    let mut want = vec!["c3".to_string(), key.clone()];
+    want.sort();
+    assert_eq!(left, want);
     clear(root);
     assert_eq!(info_of(root).files, 0);
 }
@@ -434,14 +436,15 @@ fn the_queue_answers_shares_a_decode_and_takes_back_cancelled_requests() {
     }
     let (tx3, mut rx3) = tauri::async_runtime::channel(1);
     let (tx4, mut rx4) = tauri::async_runtime::channel(1);
+    let c = work(dir.path(), "c.png");
     held.submit("t3".into(), work(dir.path(), "b.png"), tx3);
-    held.submit("t4".into(), work(dir.path(), "c.png"), tx4);
+    held.submit("t4".into(), c.clone(), tx4);
     assert_eq!(held.queued(), 2);
+    // Newest first: c.png is what a worker would take next.
+    assert!(lock(&held.queue).order.last().unwrap().starts_with(&c.key));
     held.cancel(&["t3".to_string(), "nobody".to_string()]);
     assert_eq!(rx3.blocking_recv().unwrap(), None);
     assert_eq!(held.queued(), 1);
-    // Newest first: c.png is what a worker would take next.
-    assert!(lock(&held.queue).order.last().unwrap().starts_with(&work(dir.path(), "c.png").key));
     held.cancel(&["t4".to_string()]);
     assert_eq!(rx4.blocking_recv().unwrap(), None);
     assert_eq!(held.queued(), 0);
