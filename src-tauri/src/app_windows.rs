@@ -270,6 +270,8 @@ pub fn open(app: &AppHandle, label: Option<String>, start: Start, token: Option<
         Some(t) => place_torn(&window, t),
         None => window_fit::fit_window(&window, window_fit::start_for(app, &label, owns_geometry(app), fit == Fit::First)),
     }
+    // A label last used by a window closed full screen (`fullscreen.rs`).
+    crate::fullscreen::reopened(app, &window, torn.is_some());
     #[cfg(target_os = "linux")]
     if let Some(t) = &token {
         activation::completed(app, t);
@@ -282,24 +284,29 @@ pub fn open(app: &AppHandle, label: Option<String>, start: Start, token: Option<
 
 /// Whether the window-state plugin restores and saves windows' size and
 /// place here: it's registered in the process that owns the session.
-fn owns_geometry(app: &AppHandle) -> bool {
+pub(crate) fn owns_geometry(app: &AppHandle) -> bool {
     app.try_state::<GeometryPlugin>().is_some()
 }
 
 /// Managed once the window-state plugin is registered.
 pub struct GeometryPlugin;
 
+/// What the window-state plugin restores and saves of a window. Not full
+/// screen: a window always opens windowed (`fullscreen.rs` keeps the size
+/// it had before).
+pub(crate) fn geometry_flags() -> tauri_plugin_window_state::StateFlags {
+    use tauri_plugin_window_state::StateFlags;
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED
+}
+
 /// Registers the window-state plugin, once: at the start of the process
 /// that owns the session, or when a guest takes it. It restores each window
 /// made from then on as it's made, and saves them all on exit.
 pub fn register_geometry(app: &AppHandle) -> bool {
-    use tauri_plugin_window_state::StateFlags;
     if owns_geometry(app) {
         return true;
     }
-    let plugin = tauri_plugin_window_state::Builder::new()
-        .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-        .build();
+    let plugin = tauri_plugin_window_state::Builder::new().with_state_flags(geometry_flags()).build();
     match app.plugin(plugin) {
         Ok(()) => {
             app.manage(GeometryPlugin);
@@ -470,6 +477,7 @@ pub fn handed_off(app: &AppHandle, launch: Option<LaunchRequest>, token: Option<
 
 /// Window events the app's run loop passes on.
 pub fn on_window_event(app: &AppHandle, label: &str, event: &tauri::WindowEvent) {
+    crate::fullscreen::on_window_event(app, label, event);
     match event {
         tauri::WindowEvent::Focused(true) => lock(&app.state::<Windows>().0).focus(label),
         // Before the page hears of it: a drag out of a glasshouse window

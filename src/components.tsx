@@ -8,6 +8,7 @@ import { viewRows } from "./viewRows";
 import { fileType } from "./fileTypes";
 import { remapIndexes } from "./listing";
 import { rowWindow, rowsInSpan, scrollToRow } from "./paneWindow";
+import { gridMove, isGridKey, measureGrid } from "./gridKeys";
 import { DropHighlight, dragCopies, dropPaths, dropTargetOf, keepSelection, leftWindow, type DropTarget } from "./dragDrop";
 import { splitBreadcrumb } from "./paths";
 import { kbKeys, searchPalette } from "./palette";
@@ -824,17 +825,22 @@ export function FilePane({
     const currentPos = visiblePos.get(focusIndex);
     const safePos = currentPos ?? 0;
 
-    const move = (nextPos: number, extend: boolean) => {
+    // With Shift the selection runs from the anchor to the new row, in
+    // reading order (in a card mode too, as file managers' icon views do).
+    // `focusOnly` (Ctrl held): the focus moves and the selection stays;
+    // Ctrl+Space then adds or removes the focused row.
+    const move = (nextPos: number, extend: boolean, focusOnly = false) => {
       const clamped = Math.max(0, Math.min(displayFiles.length - 1, nextPos));
       const nextOrig = visibleOrig[clamped];
       setFocusIndex(nextOrig);
       if (extend) {
         rangeSelect(anchorIndex, nextOrig);
-      } else {
+      } else if (!focusOnly) {
         setSelected([nextOrig]);
         setAnchorIndex(nextOrig);
       }
     };
+    const focusOnly = (e.ctrlKey || e.metaKey) && !e.shiftKey;
 
     // Ctrl+A — select all visible
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && shortcutKey(e) === "a") {
@@ -851,33 +857,52 @@ export function FilePane({
       if (k === "x" && onCut) { e.preventDefault(); onCut(); return; }
     }
 
+    // Ctrl+Space: the focused row joins or leaves the selection.
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === " " && currentPos !== undefined) {
+      e.preventDefault();
+      setSelected(selected.includes(focusIndex) ? selected.filter(x => x !== focusIndex) : [...selected, focusIndex]);
+      setAnchorIndex(focusIndex);
+      return;
+    }
+
+    // The card modes (Icons, Tiles, Grid) lay the files out in rows of
+    // columns: the keys move across them as they're drawn now (gridKeys.ts).
+    // Alt+arrows stay Back, Forward and Open Parent (keymap.ts).
+    if (card && isGridKey(key)) {
+      const rowsEl = rowsRef.current;
+      if (e.altKey || !rowsEl) return;
+      e.preventDefault();
+      move(gridMove(key, safePos, displayFiles.length, measureGrid(rowsEl)), e.shiftKey, focusOnly);
+      return;
+    }
+
     switch (key) {
       case "ArrowDown":
         e.preventDefault();
-        move(safePos + 1, e.shiftKey);
+        move(safePos + 1, e.shiftKey, focusOnly);
         return;
       case "ArrowUp":
         e.preventDefault();
         // A new press on the first row goes up to the column headers; a
         // held key stops at the row.
         if (currentPos === 0 && !e.shiftKey && !e.repeat && focusHead()) return;
-        move(safePos - 1, e.shiftKey);
+        move(safePos - 1, e.shiftKey, focusOnly);
         return;
       case "Home":
         e.preventDefault();
-        move(0, e.shiftKey);
+        move(0, e.shiftKey, focusOnly);
         return;
       case "End":
         e.preventDefault();
-        move(displayFiles.length - 1, e.shiftKey);
+        move(displayFiles.length - 1, e.shiftKey, focusOnly);
         return;
       case "PageDown":
         e.preventDefault();
-        move(safePos + PAGE_STEP, e.shiftKey);
+        move(safePos + PAGE_STEP, e.shiftKey, focusOnly);
         return;
       case "PageUp":
         e.preventDefault();
-        move(safePos - PAGE_STEP, e.shiftKey);
+        move(safePos - PAGE_STEP, e.shiftKey, focusOnly);
         return;
       case "Escape":
         e.preventDefault();

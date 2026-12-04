@@ -55,7 +55,7 @@ export function onWinShape(cb: (shape: WinShape) => void): () => void {
   if (!TAURI_AVAILABLE) return () => {};
   const w = getCurrentWindow();
   const check = () => {
-    Promise.all([w.isMaximized(), w.isFullscreen().catch(() => false)]).then(
+    Promise.all([w.isMaximized(), isFullscreen()]).then(
       ([maximized, fullscreen]) => cb({ maximized, fullscreen }),
       () => {},
     );
@@ -66,6 +66,13 @@ export function onWinShape(cb: (shape: WinShape) => void): () => void {
   let gone = false;
   w.onResized(check).then(u => { if (gone) u(); else off = u; }, () => {});
   return () => { gone = true; shapeChecks.delete(check); off?.(); };
+}
+
+/** Whether this window is full screen, from the backend: on Linux the
+ *  window manager's answer, where the window API's own `isFullscreen` is
+ *  only what the app last asked for (src-tauri/src/fullscreen.rs). */
+async function isFullscreen(): Promise<boolean> {
+  try { return (await rawInvoke<unknown>("is_fullscreen")) === true; } catch { return false; }
 }
 
 /** How long a window manager may take to make a window full screen. */
@@ -86,9 +93,7 @@ export async function winSetFullscreen(on: boolean): Promise<void> {
 /** View → Full Screen and F11: the other of what the window is now. */
 export async function winToggleFullscreen(): Promise<void> {
   if (!TAURI_AVAILABLE) return;
-  let now = false;
-  try { now = await getCurrentWindow().isFullscreen(); } catch { /* taken as not full screen */ }
-  await winSetFullscreen(!now);
+  await winSetFullscreen(!(await isFullscreen()));
 }
 
 export interface FileEntry {
@@ -1081,7 +1086,12 @@ export function newWindow(paths?: string[], opts: { terminal?: boolean } = {}): 
  *  share it stands for (`\\server\share`), for `uncPath` (paths.ts). A
  *  local lookup; empty on other platforms and when it can't be asked. */
 export function mappedShares(): Promise<Array<[string, string]>> {
-  return safe(() => invoke<Array<[string, string]>>("mapped_shares"), []);
+  return safe(async () => {
+    const shares = await invoke<unknown>("mapped_shares");
+    if (!Array.isArray(shares)) return [];
+    return shares.filter((s): s is [string, string] =>
+      Array.isArray(s) && s.length === 2 && typeof s[0] === "string" && typeof s[1] === "string");
+  }, []);
 }
 
 /** Quit: every window closes, and all of them come back at the next start. */
