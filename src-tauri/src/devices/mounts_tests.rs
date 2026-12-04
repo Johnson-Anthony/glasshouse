@@ -204,9 +204,10 @@ fn a_mount_in_the_home_folder_shows_wherever_the_home_is() {
                  63 60 0:63 / /tmp/scratch/home/.cache/doc rw - fuse.portal portal rw\n\
                  64 60 0:64 / /tmp/elsewhere rw - fuse.sshfs ann@host:/srv rw\n\
                  65 28 0:65 / /var/lib/kiosk/share rw - cifs //nas/share rw\n";
+    // `/tmp` shows too: it's the volume that home is on.
     assert_eq!(
         rows(table, "/tmp/scratch/home"),
-        want(&[("/", Kind::Disk), ("/tmp/scratch/home/merged", Kind::Other), ("/tmp/scratch/home/remote", Kind::Network)])
+        want(&[("/", Kind::Disk), ("/tmp", Kind::Disk), ("/tmp/scratch/home/merged", Kind::Other), ("/tmp/scratch/home/remote", Kind::Network)])
     );
     assert_eq!(rows(table, "/var/lib/kiosk"), want(&[("/", Kind::Disk), ("/var/lib/kiosk/share", Kind::Network)]));
     // For anyone else, none of them is a place of theirs.

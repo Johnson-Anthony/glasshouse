@@ -177,3 +177,55 @@ fn this_machines_list_has_the_root_and_comes_back_promptly() {
     assert!(rows.iter().all(|r| r.mounted != r.letter.is_empty()));
     assert!(rows.iter().all(|r| !r.letter.starts_with("/proc") && !r.letter.starts_with("/sys") && !r.letter.starts_with("/snap")));
 }
+
+/// Mount, Unmount and Eject against udisks2 itself, on a scratch loop
+/// device, never on a real drive:
+///
+/// ```text
+/// truncate -s 8M /tmp/gh.img && mkfs.vfat -n GHTEST /tmp/gh.img
+/// udisksctl loop-setup --no-user-interaction -f /tmp/gh.img     # "… as /dev/loop0"
+/// GLASSHOUSE_TEST_LOOP=loop0 cargo test -- --ignored a_scratch_loop_device
+/// udisksctl loop-delete --no-user-interaction -b /dev/loop0
+/// ```
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a scratch loop device set up through udisksctl (see the comment)"]
+fn a_scratch_loop_device_mounts_refuses_while_in_use_and_unmounts() {
+    let name = std::env::var("GLASSHOUSE_TEST_LOOP").expect("GLASSHOUSE_TEST_LOOP names the loop device, e.g. loop0");
+    assert!(name.starts_with("loop") && name[4..].chars().all(|c| c.is_ascii_digit()), "only a loop device: {name}");
+    let id = format!("{}{name}", udisks::BLOCKS);
+    let row = |rows: &[Drive]| rows.iter().find(|r| r.id == id).cloned();
+
+    // Listed, not mounted, and listing it mounted nothing.
+    let before = row(&list()).expect("the loop device's volume is listed");
+    assert!(!before.mounted && before.can_mount && !before.can_unmount && !before.can_eject, "{before:?}");
+    assert_eq!(before.label, "GHTEST");
+    assert!(!row(&list()).unwrap().mounted);
+
+    let point = ops::mount(&id).expect("it mounts");
+    assert!(std::path::Path::new(&point).is_dir(), "{point}");
+    // Mounting what's mounted says where it is.
+    assert_eq!(ops::mount(&id).expect("already mounted is not an error"), point);
+    let mounted = row(&list()).expect("still listed");
+    assert!(mounted.mounted && mounted.can_unmount && !mounted.can_mount, "{mounted:?}");
+    assert_eq!(mounted.letter, point);
+    assert!(mounted.total > 0, "a mount that answers has a size: {mounted:?}");
+
+    // A file open on it: the refusal says so, and names this program.
+    let held = std::fs::File::create(std::path::Path::new(&point).join("held.txt")).expect("a file on it");
+    let refused = ops::unmount(&id).expect_err("in use");
+    assert_eq!(refused.kind, ErrorKind::InUse, "{refused:?}");
+    assert!(refused.message.starts_with("Couldn't unmount “GHTEST” because "), "{}", refused.message);
+    assert!(refused.message.contains("is using it") || refused.message.contains("are using it"), "{}", refused.message);
+    assert!(row(&list()).unwrap().mounted);
+    drop(held);
+
+    // A loop device isn't a drive to eject.
+    let no = ops::eject(&id).expect_err("not ejectable");
+    assert!(no.message.contains("isn't a drive that can be ejected"), "{}", no.message);
+
+    assert_eq!(ops::unmount(&id).expect("it unmounts"), vec![point.clone()]);
+    assert!(!row(&list()).expect("listed again as not mounted").mounted);
+    // Unmounting what isn't mounted is not an error either.
+    assert_eq!(ops::unmount(&id).expect("not mounted is fine"), Vec::<String>::new());
+}
