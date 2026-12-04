@@ -316,3 +316,13 @@ Every process now starts through one module (`child_env.rs`), which changes noth
 - [ ] **W23.2** The drawer's ↗ button on a PowerShell, a Command Prompt and a WSL tab → each opens in an external terminal in the folder.
 - [ ] **W23.3** Reveal in Explorer → Explorer selects the file. A git folder shows its status, a git command from the Git menu runs, and compressing a folder and extracting an archive work, none with a console window.
 - [ ] **W23.4** Edit → Preferences → terminal has no "external terminal" row.
+
+## W24. A folder's size
+
+The walk's Windows side (folder attributes from the enumeration, junctions as links) wasn't built before CI. e2e flow 12 runs on the Windows leg too.
+
+- [ ] **W24.1** Properties on `C:\Users\<you>` → the size row counts with a growing total, the tray shows "adding up <you>" with a cancel, and the result shows the total, exact bytes and the counts, and no "on disk" line. Compare with Explorer's Properties "Size" (not "Size on disk"); they agree within what Explorer can read.
+- [ ] **W24.2** Junctions (`C:\Users\<you>\Application Data`, `My Documents` in the profile) are counted as links, not followed, so nothing is counted twice. A folder you can't read shows as "N unreadable items".
+- [ ] **W24.3** **OneDrive:** with Files On-Demand, Properties on a OneDrive folder that is online-only → no walk; the row says it isn't downloaded, with "count". Press it → it counts, and the folders' lists may download; no file contents download (the files stay online-only, cloud icon in Explorer). Properties on the OneDrive root while it has online-only folders inside → "not counted: N cloud folders" with "count cloud folders too".
+- [ ] **W24.4** Close the dialog, and (another time) press "stop", while it counts `C:\Windows` → the tray row goes, and the disk activity stops.
+- [ ] **W24.5** A file with a second hard link (`fsutil hardlink create`) adds its size for each name, as Explorer does (Linux counts it once; Windows' folder listing doesn't say which names are the same file).
