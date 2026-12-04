@@ -1003,9 +1003,12 @@ test("menu items that need a window", { timeout: 180_000 }, async () => {
     return message?.parentElement?.querySelector("input") ?? null;
   }));
   await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  // The list draws only the rows in view (and a few past them), so a short
+  // window never has all forty: the folder's name and its first rows do.
   await waitFor(`a listing of ${dir}`, async () => {
+    const crumb = await session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
     const listed = await names();
-    return files.every(f => listed.includes(f));
+    return crumb === basename(dir) && files.slice(0, 3).every(f => listed.includes(f));
   }, { timeoutMs: 45_000 });
 
   // Menus: an item is found by its own label (a submenu's item holds its
