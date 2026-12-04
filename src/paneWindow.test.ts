@@ -24,10 +24,18 @@ describe("rowWindow", () => {
     expect(rowWindow(1000, H, 990 * H, VIEW)).toEqual({ start: 970, end: 1000 });
   });
 
-  it("still renders the last rows for a scroll position left from a longer list", () => {
-    const w = rowWindow(10, H, 5000 * H, VIEW);
-    expect(w.end).toBe(10);
-    expect(w.start).toBeLessThan(10);
+  it("starts a list that fits from its first row, whatever scroll position a longer list left", () => {
+    // The folder shrank while scrolled down: the browser shows it from the
+    // top, so the first rows must be the ones rendered, not a spacer.
+    expect(rowWindow(4, H, 5000 * H, VIEW)).toEqual({ start: 0, end: 4 });
+    expect(rowWindow(10, H, 5000 * H, VIEW)).toEqual({ start: 0, end: 10 });
+  });
+
+  it("treats a scroll position past the end of a shorter list as its end", () => {
+    const count = 200;
+    const atEnd = rowWindow(count, H, count * H - VIEW, VIEW);
+    expect(rowWindow(count, H, 5000 * H, VIEW)).toEqual(atEnd);
+    expect(atEnd.end).toBe(count);
   });
 
   it("renders nothing for an empty list or before the row height is known", () => {

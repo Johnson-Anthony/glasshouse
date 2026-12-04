@@ -134,6 +134,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **A folder that lost most of its files while the list was scrolled down no longer shows a blank gap above its last rows.** It happened when something else had the keyboard focus, as after Tools → Screenshot → Auto-sort.
 - **Typing a character with AltGr no longer sets off a shortcut** (Windows).
 - **Hebrew and Arabic file names no longer pull the extension, quotation marks or the words beside them out of order,** and stay at the left of their cell.
 - **Reversing the name sort now also reverses names that differ only in case.**
