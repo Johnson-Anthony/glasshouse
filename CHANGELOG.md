@@ -6,7 +6,10 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
-- **F6 moves between the parts of the window:** tab bar, toolbar, sidebar, files, Inspector, terminal, status bar and notifications. Tab moves between the controls inside a part, and Escape goes back to the files.
+- **Properties adds up a folder's size as it opens:** the total to the byte, how many files and folders, and on Linux the space it takes on disk. Its progress shows in the operations tray with a cancel, and closing the dialog stops it.
+- The Inspector can count the selected folder's size with its "count" button.
+- A folder's size says what it couldn't count: folders it couldn't read, other drives mounted inside, and cloud folders. Cloud folders are counted only when you ask, because reading them goes over the network.
+- **F6 moves between the parts of the window:** tab bar, toolbar, sidebar, files, Inspector, terminal, status bar and notifications. Tab moves between the controls inside a part, and Escape goes back to the files. In the terminal, F6 stays with the program running there; Shift+F6 leaves it.
 - **The sidebar reads as a tree to screen readers.** Shift+F10 opens a group's or a row's menu, and a device's menu has Eject.
 - A screen reader mode for the terminal, in Preferences, off by default.
 - **A .zip opens as a read-only folder inside glasshouse.** Browse it, preview and open its files, and copy, drag or extract them out. Commands that would change it say why they can't.
@@ -166,6 +169,8 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Alt+Enter in the file list opens Properties.** It used to open the selected folder or file instead.
+- Closing the terminal with Ctrl+` while typing in it puts the keyboard focus back on the file list.
 - **glasshouse's open and save dialog no longer stutters or sits empty for a second when an app opens it.** It now draws without the GPU, which on some graphics drivers could hold the dialog's start for about a second.
 - **Linux AppImage: programs glasshouse starts** (Open With apps, terminals, scripts, git, archive tools, the terminal panel's shell) **now get your session's environment instead of the AppImage's,** so they use your theme and system libraries and start in the right folder.
 - Linux AppImage: apps started from glasshouse no longer keep its image mounted after it quits.

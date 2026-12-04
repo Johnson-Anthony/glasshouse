@@ -9,7 +9,7 @@
 
 [[permission]]
 identifier = "files-read"
-description = "Read files, folders, the entries of a zip archive (one entry is copied into the app's cache folder to be shown or opened), thumbnails of pictures (kept in the app's cache folder) and system info (including which apps open a file type, the OS, desktop and webview versions Report Bug… fills in, and on Windows which share each mapped network drive stands for); hash, diff and search files; watch folders; cancel a running hash, copy or search."
+description = "Read files, folders, the entries of a zip archive (one entry is copied into the app's cache folder to be shown or opened), thumbnails of pictures (kept in the app's cache folder) and system info (including which apps open a file type, the OS, desktop and webview versions Report Bug… fills in, and on Windows which share each mapped network drive stands for); hash, diff and search files; add up a folder's size from its entries' metadata; watch folders; cancel a running hash, copy or search."
 commands.allow = [
   "home_dir",
   "list_dir",
@@ -50,6 +50,7 @@ commands.allow = [
   "archive_locate",
   "place_kind",
   "archive_measure",
+  "folder_size",
   "archive_summary",
   "archive_read_entry",
   "thumbnail",

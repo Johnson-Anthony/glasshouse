@@ -267,6 +267,19 @@ export function createBackend(hooks: BackendHooks) {
       }
       return total;
     },
+    // The demo has no links, mounts or cloud folders, and reports no size on
+    // disk: what's left out is always nothing.
+    folder_size: a => {
+      const total = { files: 0, folders: 0, links: 0, bytes: 0, on_disk: null, unreadable: 0, cloud_left: 0, other_drives: 0 };
+      for (const p of (a.paths as string[]) ?? []) {
+        const at = zipOf(p);
+        const real = at ? stored(at) : p;
+        const n = must(real);
+        const m = n.dir ? measure(real) : { files: 1, folders: 0, bytes: n.size ?? 0 };
+        total.files += m.files; total.folders += m.folders; total.bytes += m.bytes;
+      }
+      return total;
+    },
     archive_summary: a => {
       const p = str(a.path);
       must(p);

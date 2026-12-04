@@ -926,6 +926,8 @@ export function FilePane({
         setSelected([]);
         return;
       case "Enter":
+        // Alt+Enter is the keymap's Properties.
+        if (e.altKey) return;
         e.preventDefault();
         e.nativeEvent.stopImmediatePropagation();
         if (onOpen && visiblePos.has(focusIndex)) onOpen(focusIndex);

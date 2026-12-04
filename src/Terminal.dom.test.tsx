@@ -44,7 +44,7 @@ vi.mock("./api", () => ({
   spawnTerminalProfile: vi.fn(async () => {}),
 }));
 
-import { TerminalDrawer } from "./Terminal";
+import { TerminalDrawer, terminalKeyFilter } from "./Terminal";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -87,5 +87,25 @@ describe("terminal screen reader mode", () => {
     expect(live().map(t => t.options.screenReaderMode)).toEqual([false, false]);
     await render(true);
     expect(live().map(t => t.options.screenReaderMode)).toEqual([true, true]);
+  });
+});
+
+describe("keys in the terminal", () => {
+  const key = (k: string, mods: Partial<Record<"ctrlKey" | "shiftKey" | "altKey" | "metaKey", boolean>> = {}) =>
+    terminalKeyFilter({ key: k, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
+
+  it("gives plain F6 to the program and Shift+F6 to the window", () => {
+    // true: xterm sends the key on to the program; false: the window has it.
+    expect(key("F6")).toBe(true);
+    expect(key("F6", { shiftKey: true })).toBe(false);
+    expect(key("F6", { ctrlKey: true })).toBe(true);
+    expect(key("F6", { shiftKey: true, altKey: true })).toBe(true);
+  });
+
+  it("gives F11 to the window and everything else to the program", () => {
+    expect(key("F11")).toBe(false);
+    expect(key("F11", { shiftKey: true })).toBe(true);
+    expect(key("Tab")).toBe(true);
+    expect(key("F5")).toBe(true);
   });
 });

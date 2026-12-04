@@ -156,6 +156,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::archive_view::archive_measure,
             commands::archive_view::archive_summary,
             commands::archive_view::archive_read_entry,
+            commands::folder_size::folder_size,
             commands::thumbnail::thumbnail,
             commands::thumbnail::thumbnail_cancel,
             commands::thumbnail::thumbnail_cache_info,
