@@ -9,6 +9,7 @@
 // Copy to / Move to, since all three run through transferDeps.
 // docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md
 import type { ItemKind } from "./api";
+import { shownName } from "./bidi";
 import { dialogs } from "./dialogs/DialogHost";
 import { pathOps } from "./paths";
 import { IS_WINDOWS } from "./platform";
@@ -69,7 +70,8 @@ const SKIP_ALL: Record<ItemKind, string> = {
  *  does, and the answers. "skip" is the one Enter picks: it changes least. */
 export function itemDialog(q: ItemQuestion, windows: boolean): ItemDialog {
   const { basename, parentPath } = pathOps(windows);
-  const name = basename(q.path) || q.path;
+  const raw = basename(q.path) || q.path;
+  const name = shownName(raw);
   const moving = q.action === "move";
   const verb = moving ? "move" : "copy";
   const lines: string[] = [];
@@ -84,7 +86,7 @@ export function itemDialog(q: ItemQuestion, windows: boolean): ItemDialog {
     }
   } else if (q.kind === "name") {
     title = `can't ${verb} this name`;
-    const problem = windowsNameProblem(name, windows ? "on Windows" : "on the drive it's going to");
+    const problem = windowsNameProblem(raw, windows ? "on Windows" : "on the drive it's going to");
     lines.push(problem ? `"${name}": ${problem}.` : `"${name}" can't be written there. ${q.message}`.trim());
   } else if (q.kind === "special") {
     title = `can't ${verb} a special file`;
@@ -93,7 +95,7 @@ export function itemDialog(q: ItemQuestion, windows: boolean): ItemDialog {
     title = `can't ${verb} one item`;
     lines.push(q.message || `"${name}" couldn't be ${moving ? "moved" : "copied"}.`);
   }
-  lines.push(`In ${parentPath(q.path) || q.path}`);
+  lines.push(`In ${shownName(parentPath(q.path) || q.path)}`);
   lines.push("");
   const goesOn = `and the ${verb} goes on`;
   if (q.kind === "link") {

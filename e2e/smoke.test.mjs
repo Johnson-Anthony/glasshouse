@@ -5,14 +5,15 @@
 // process. Flow 4: a tab moved to a new window. Flow 5: Copy, Cut and Paste
 // through the OS clipboard, with another app on the other side (xclip on
 // Linux, PowerShell on Windows). Flow 6 (Linux): a folder reached through a
-// symlink. Flow 7 (Linux): a folder copied and moved onto a drive that
-// can't hold its links or some of its names, with the questions that asks.
-// Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
+// symlink. Flow 7 (Linux, where FUSE can be used): a mount that comes and
+// goes while the app runs. Flow 8 (Linux): a folder copied and moved onto a
+// drive that can't hold its links or some of its names, with the questions
+// that asks. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -67,7 +68,7 @@ before(async () => {
   if (!IS_WINDOWS) {
     mkdirSync(join(env.XDG_CONFIG_HOME, "gtk-3.0"), { recursive: true });
     writeFileSync(join(env.XDG_CONFIG_HOME, "gtk-3.0", "bookmarks"), `${pathToFileURL(fixture.path).href} fixture\nsftp://example.com/x remote\n`);
-    // The "FAT drive" of flow 7: the app has to hear of it as it starts.
+    // The "FAT drive" of flow 8: the app has to hear of it as it starts.
     fat = makeFatFolder(scratch, env);
   }
   driver = await startDriver({ env, wrap, logFile: join(ARTIFACTS, "driver-and-app.log") });
@@ -708,7 +709,107 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
   assert.deepEqual(readdirSync(real).filter(n => n.startsWith("note")), ["note.txt"]);
 });
 
-// A folder going to a drive that can't hold all of it (copy_items.rs). The
+// Flow 7. The mounts are FUSE ones in the scratch home, which need no root:
+// fuse-overlayfs (it comes with podman) or rclone, whichever is installed.
+test("a mount that comes and goes", { timeout: 180_000, skip: IS_WINDOWS && "drives coming and going are hand checks there (docs/testing/windows.md)" }, async t => {
+  const have = name => spawnSync("sh", ["-c", `command -v ${name}`]).status === 0;
+  const unmounter = ["fusermount3", "fusermount"].find(have);
+  const tool = ["fuse-overlayfs", "rclone"].find(have);
+  if (!tool || !unmounter || !existsSync("/dev/fuse")) {
+    assert.ok(!process.env.E2E_NEED_FUSE, "E2E_NEED_FUSE is set, and there's no FUSE tool to mount with");
+    notes.push("no FUSE here (fuse-overlayfs or rclone, fusermount, /dev/fuse): the devices flow didn't run");
+    t.skip("no FUSE tool to make a mount with");
+    return;
+  }
+  // Not in a folder the app lists: a stopped server's mount point holds up
+  // whoever looks at it, and this flow is about the devices list alone.
+  const base = join(home, "e2e mounts");
+  const servers = [];
+  /** Mounts a folder of `files` at `<base>/<name>`; null if it can't be. */
+  const mount = async (name, files) => {
+    const point = join(base, name);
+    const [lower, upper, work] = ["lower", "upper", "work"].map(d => join(scratch, "fuse", name, d));
+    for (const d of [point, lower, upper, work]) mkdirSync(d, { recursive: true });
+    for (const f of files) writeFileSync(join(lower, f), `${f}\n`);
+    const args = tool === "fuse-overlayfs"
+      ? ["-f", "-o", `lowerdir=${lower},upperdir=${upper},workdir=${work}`, point]
+      : ["mount", lower, point, "--config", "/dev/null"];
+    const server = spawn(tool, args, { stdio: "ignore" });
+    servers.push({ server, point });
+    const mounted = () => readFileSync("/proc/self/mountinfo", "utf8").split("\n").some(l => l.split(" ")[4] === point.replace(/ /g, "\\040"));
+    try {
+      await waitFor(`${tool} to mount ${point}`, () => mounted() || (server.exitCode !== null ? Promise.reject(new Error(`${tool} exited ${server.exitCode}`)) : null), { timeoutMs: 20_000 });
+      return point;
+    } catch (e) {
+      notes.push(`${tool} couldn't mount here (${e.message}): the devices flow didn't run`);
+      return null;
+    }
+  };
+  const unmount = point => spawnSync(unmounter, ["-u", "-z", point]);
+  t.after(() => {
+    for (const { server, point } of servers) {
+      try { server.kill("SIGCONT"); } catch { /* gone */ }
+      unmount(point);
+      try { server.kill(); } catch { /* gone */ }
+    }
+  });
+  /** The DEVICES rows: where each is and its small line. */
+  const devices = () => session.execute(() => {
+    const group = document.querySelector('[data-sb-group-title="DEVICES"]')?.closest(".sb-group");
+    return group ? [...group.querySelectorAll(".sb-device")].map(r => ({ title: r.getAttribute("title"), detail: r.querySelector(".sb-device-detail")?.textContent ?? "" })) : [];
+  });
+  const deviceAt = (point, what = `a device at ${point}`) => waitFor(what, async () => (await devices()).find(d => d.title === point) ?? null, { timeoutMs: 20_000 });
+  const crumb = () => session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+
+  // It shows up by itself: nothing reloads the page or touches the window.
+  const first = await mount("first", ["on-the-first.txt"]);
+  if (!first) {
+    assert.ok(!process.env.E2E_NEED_FUSE, "E2E_NEED_FUSE is set, and the mount failed");
+    t.skip("FUSE mounts can't be made here");
+    return;
+  }
+  const row = await deviceAt(first, "the new mount among the devices");
+  assert.match(row.detail, / \/ /, `the mount says how full it is: ${row.detail}`);
+
+  // A click opens it.
+  await session.click(await session.execute(point => {
+    const group = document.querySelector('[data-sb-group-title="DEVICES"]').closest(".sb-group");
+    return [...group.querySelectorAll(".sb-device")].find(r => r.getAttribute("title") === point);
+  }, first));
+  await waitFor("the mount's folder in the pane", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row .name")].some(n => n.textContent.trim() === "on-the-first.txt")));
+  assert.equal(await crumb(), "first");
+
+  // Its server stops answering (a share whose machine went away). The list
+  // still follows the next change, within a few seconds, and the dead mount
+  // stays in it without its numbers.
+  servers[0].server.kill("SIGSTOP");
+  const began = Date.now();
+  const second = await mount("second", []);
+  assert.ok(second, "the second mount");
+  await deviceAt(second, "the second mount among the devices, with the first one's server stopped");
+  const waited = Date.now() - began;
+  assert.ok(waited < 15_000, `the list took ${waited} ms with a dead mount in it`);
+  const dead = await waitFor("the dead mount without numbers", async () => {
+    const d = (await devices()).find(d => d.title === first);
+    return d && !/ \/ /.test(d.detail) ? d : null;
+  });
+  assert.ok(dead.detail.length > 0, "its small line still says what it is");
+  servers[0].server.kill("SIGCONT");
+
+  // Unmounted from outside the app: the row goes, and the tab that was on
+  // it goes home.
+  assert.equal(unmount(first).status, 0, "unmounting the first mount");
+  await waitFor("the first mount to leave the devices", async () => !(await devices()).some(d => d.title === first));
+  await waitFor("the tab to go home", async () => (await crumb()) === basename(home));
+  assert.ok((await devices()).some(d => d.title === second), "the other mount is still listed");
+  assert.equal(unmount(second).status, 0, "unmounting the second mount");
+  await waitFor("the second mount to leave the devices", async () => !(await devices()).some(d => d.title === second));
+  const dialog = await session.execute(() => [...document.querySelectorAll("button")].some(b => /^(ok|cancel)$/.test(b.textContent.trim()) && b.offsetParent !== null));
+  assert.equal(dialog, false, "no dialog about any of it");
+});
+
+// Flow 8. A folder going to a drive that can't hold all of it (copy_items.rs). The
 // copy or move stops at each such entry and asks; what's skipped is counted
 // when it ends, and Undo and Redo keep to what was done. The drive is a
 // folder the debug build takes for FAT (makeFatFolder).
@@ -806,7 +907,7 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
   assert.match(link.message, /^"shortcut\.txt" is a link, and the drive it's going to can't hold links\./);
   assert.deepEqual(link.buttons, ["×", "cancel copy", "skip all links", "copy all targets", "copy target", "skip"]);
   assert.ok(asked.some(q => q.message.startsWith('"bad:name.txt": ')), JSON.stringify(asked.map(q => q.message)));
-  await toast("copied what 2 link(s) point to, skipped 2 with a name not allowed there");
+  await toast("copied what 2 links point to, skipped 2 with a name not allowed there");
   await waitFor("the copy in the listing", async () => (await names()).includes("things"));
   assert.deepEqual(tree(there), ["plain.txt", "shortcut.txt", "sub", "sub/inner.txt", "sub/linked folder", "sub/linked folder/deep.txt"]);
   assert.equal(readFileSync(join(there, "shortcut.txt"), "utf8"), "target\n", "the link's target, as a file of its own");
@@ -815,7 +916,7 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
   await press("show skipped");
   const list = await waitFor("the list of skipped entries", async () => {
     const now = await dialog();
-    return now?.title === "skipped 2 item(s)" ? now : null;
+    return now?.title === "skipped 2 items" ? now : null;
   });
   assert.match(list.message, /^Skipped 2 with a name not allowed there\. The originals are untouched\./);
   for (const path of [join(things, "bad:name.txt"), join(things, "sub", "also?bad.txt")]) {
@@ -842,7 +943,7 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
   await session.chord([Keys.CONTROL, "v"]);
   asked = await answer(2, { "can't move a link": "skip all links", "can't move this name": "skip all such names" });
   assert.deepEqual(asked.map(q => q.title).sort(), ["can't move a link", "can't move this name"]);
-  await toast("skipped 2 link(s), 2 with a name not allowed there (still where they were)");
+  await toast("skipped 2 links, 2 with a name not allowed there (still where they were)");
   assert.deepEqual(tree(there), went);
   assert.deepEqual(tree(things), stayed, "what was skipped is where it was, and nothing else is");
   // Undo puts the rest back beside it, and the folder it went to is gone.
@@ -860,7 +961,7 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
   await waitFor("the move undone again", () => !existsSync(there) && existsSync(join(things, "plain.txt")));
   assert.deepEqual(tree(things), whole);
   // The cut is over as far as later flows go.
-  osClipboard.putText("flow 7 is done");
+  osClipboard.putText("flow 8 is done");
 });
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {

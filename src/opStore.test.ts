@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isCancelled, OpStore } from "./opStore";
+import { formatCount } from "./locale";
 import { progressText } from "./OpsTray";
 
 function store() {
@@ -114,7 +115,7 @@ describe("an op's questions and notes", () => {
     answer("skip");
     await expect(asked).resolves.toBe("skip");
     expect(s.snapshot()[0].asking).toBe(false);
-    expect(progressText(s.snapshot()[0])).toBe("50% · 512 B of 1.0 KB · skipped 1");
+    expect(progressText(s.snapshot()[0])).toBe("50% · 512 bytes of 1.0 kB · skipped 1");
   });
 
   it("keeps the latest note, which the tray shows after the progress", () => {
@@ -122,11 +123,14 @@ describe("an op's questions and notes", () => {
     const id = s.track(s.begin("copying dir"));
     s.progress({ op_id: id, done: 512, total: 1024 });
     expect(s.snapshot()[0].note).toBeNull();
-    expect(progressText(s.snapshot()[0])).toBe("50% · 512 B of 1.0 KB");
+    expect(progressText(s.snapshot()[0])).toBe("50% · 512 bytes of 1.0 kB");
     s.progress({ op_id: id, done: 512, total: 1024, note: "skipped 3" });
     s.progress({ op_id: id, done: 1024, total: 1024 });
     expect(s.snapshot()[0].note).toBe("skipped 3");
-    expect(progressText(s.snapshot()[0])).toBe("100% · 1.0 KB of 1.0 KB · skipped 3");
+    expect(progressText(s.snapshot()[0])).toBe("100% · 1.0 kB of 1.0 kB · skipped 3");
+    // The note's number is written as every other count is.
+    s.progress({ op_id: id, done: 1024, total: 1024, note: "skipped 1204" });
+    expect(progressText(s.snapshot()[0])).toBe(`100% · 1.0 kB of 1.0 kB · skipped ${formatCount(1204)}`);
   });
 });
 

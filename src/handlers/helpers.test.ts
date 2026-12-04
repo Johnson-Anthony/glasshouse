@@ -54,8 +54,8 @@ describe("extractSummary", () => {
 
   it("says what landed", () => {
     expect(extractSummary(res({ done: moved(3) }), [], false))
-      .toEqual({ message: "extracted 3 item(s)", variant: "success" });
-    expect(extractSummary(res(), [], false)).toEqual({ message: "extracted 0 item(s)", variant: "info" });
+      .toEqual({ message: "extracted 3 items", variant: "success" });
+    expect(extractSummary(res(), [], false)).toEqual({ message: "extracted 0 items", variant: "info" });
   });
 
   it("adds replaced, skipped and failed entries, and what the archive left out", () => {
@@ -66,7 +66,7 @@ describe("extractSummary", () => {
       failed: [{ src: "/s/y", error: "denied" }],
     });
     expect(extractSummary(r, [{ path: "a", reason: "r" }, { path: "b", reason: "r" }], true)).toEqual({
-      message: "extracted 2 item(s), replaced 1 (old in the Recycle Bin), skipped 1 that already exist, " +
+      message: "extracted 2 items, replaced 1 (old in the Recycle Bin), skipped 1 that already exist, " +
         "1 failed, left out 2 archive entries",
       variant: "warning",
     });

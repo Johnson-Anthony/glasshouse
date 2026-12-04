@@ -21,6 +21,41 @@ const base: ViewOptions = { sortKey: "name", sortDir: "asc", foldersFirst: true 
 const shown = (opts: Partial<ViewOptions>) =>
   viewRows(files, { ...base, ...opts }).map(r => files[r.origIndex].name);
 
+describe("viewRows name order", () => {
+  const order = (list: Row[], opts: Partial<ViewOptions> = {}) =>
+    viewRows(list, { ...base, ...opts }).map(r => r.file.name + (r.file.ext ? "." + r.file.ext : ""));
+
+  it("sorts numbers in names by value", () => {
+    const list = [row("img10", "png"), row("img2", "png"), row("img1", "png"), row("img002b", "png")];
+    expect(order(list)).toEqual(["img1.png", "img2.png", "img002b.png", "img10.png"]);
+    expect(order(list, { sortDir: "desc" })).toEqual(["img10.png", "img002b.png", "img2.png", "img1.png"]);
+  });
+
+  it("sorts accented and capital letters with their plain letters", () => {
+    const list = [row("Zoo", ""), row("éclair", ""), row("apple", ""), row("Eagle", ""), row("über", "")];
+    expect(order(list)).toEqual(["apple", "Eagle", "éclair", "über", "Zoo"]);
+  });
+
+  it("gives names equal but for case one order, whatever order they came in", () => {
+    const a = [row("readme", ""), row("README", ""), row("Readme", "")];
+    const want = order(a);
+    expect(order([a[2], a[0], a[1]])).toEqual(want);
+    expect(order([a[1], a[2], a[0]])).toEqual(want);
+    expect(order(a, { sortDir: "desc" })).toEqual([...want].reverse());
+  });
+
+  it("still puts folders first, in name order", () => {
+    const list = [row("b10", "txt"), row("dir10", "", "folder"), row("a", "txt"), row("dir9", "", "folder")];
+    expect(order(list)).toEqual(["dir9", "dir10", "a.txt", "b10.txt"]);
+    expect(order(list, { foldersFirst: false })).toEqual(["a.txt", "b10.txt", "dir9", "dir10"]);
+  });
+
+  it("sorts by type as one extension whatever its case, then by name", () => {
+    const list = [row("b", "TXT"), row("a10", "txt"), row("a9", "Txt"), row("z", "md")];
+    expect(order(list, { sortKey: "type" })).toEqual(["z.md", "a9.Txt", "a10.txt", "b.TXT"]);
+  });
+});
+
 describe("viewRows", () => {
   it("sorts folders first, then by name, keeping each row's origIndex", () => {
     const v = viewRows(files, base);
@@ -48,25 +83,21 @@ describe("viewRows", () => {
   });
 });
 
-describe("viewRows keeps the old comparator's order", () => {
-  // The comparator before sort keys were computed once, kept as the reference.
+describe("viewRows keeps the reference comparator's order", () => {
+  // The plain comparator, without sort keys computed once: names by the
+  // collator, then a fixed order for the names it calls equal; the other
+  // keys as they were before names sorted by locale.
+  const base = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const variant = new Intl.Collator(undefined, { numeric: true, sensitivity: "variant" });
+  const byName = (a: string, b: string) => base.compare(a, b) || variant.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
   function reference(rows: Row[], key: ViewOptions["sortKey"], sortDir: "asc" | "desc", tagStore: Record<string, string[]>): Row[] {
     const dir = sortDir === "asc" ? 1 : -1;
     const tagKey = (r: Row) => (tagStore[r.entry.path] ?? []).join(",");
     return [...rows].sort((a, b) => {
       const af = a.kind === "folder" ? 0 : 1, bf = b.kind === "folder" ? 0 : 1;
       if (af !== bf) return af - bf;
-      if (key === "type") {
-        const ae = a.ext.toLowerCase(), be = b.ext.toLowerCase();
-        if (ae !== be) return ae < be ? -dir : dir;
-        const an = a.name.toLowerCase(), bn = b.name.toLowerCase();
-        return an < bn ? -dir : an > bn ? dir : 0;
-      }
-      if (key === "name") {
-        const an = (a.name + (a.ext ? "." + a.ext : "")).toLowerCase();
-        const bn = (b.name + (b.ext ? "." + b.ext : "")).toLowerCase();
-        return an < bn ? -dir : an > bn ? dir : 0;
-      }
+      if (key === "type") return (base.compare(a.ext, b.ext) || byName(a.name, b.name)) * dir;
+      if (key === "name") return byName(a.name + (a.ext ? "." + a.ext : ""), b.name + (b.ext ? "." + b.ext : "")) * dir;
       if (key === "size") return (a.entry.size - b.entry.size) * dir;
       if (key === "tag") {
         const at = tagKey(a), bt = tagKey(b);

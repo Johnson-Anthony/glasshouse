@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { errText } from "../errors";
+import { defused } from "../bidi";
 import { useModal } from "./modal";
 import { onDialogPanels, openDialogPanels, useDialogPanel } from "./dialogPanel";
 
@@ -171,6 +172,16 @@ export function enterActivatesFocused(el: Element | null, panel: Element | null)
   return !!el && !!panel && el.tagName === "BUTTON" && panel.contains(el);
 }
 
+/** A dialog's options with any text-direction control in its title and
+ *  message written out (bidi.ts): whatever name a caller put in a sentence,
+ *  it can't reorder what the dialog asks. */
+function defusedText<T extends { title?: string; message?: string }>(opts: T): T {
+  const out = { ...opts };
+  if (out.title !== undefined) out.title = defused(out.title);
+  if (out.message !== undefined) out.message = defused(out.message);
+  return out;
+}
+
 /** The title a dialog shows, which is its name to a screen reader. */
 function dialogName(state: DialogState): string {
   if (!state) return "";
@@ -260,16 +271,16 @@ export function DialogHost() {
 
   useEffect(() => {
     const api: DialogApi = {
-      showPrompt: (opts) => new Promise<string | null>((resolve) => ask({ kind: "prompt", opts, resolve })),
-      showAlert: (opts) => new Promise<void>((resolve) => ask({ kind: "alert", opts, resolve })),
-      showConfirm: (opts) => new Promise<boolean>((resolve) => ask({ kind: "confirm", opts, resolve })),
-      showChoice: (opts) => new Promise<string | null>((resolve) => ask({ kind: "choice", opts, resolve })),
-      showPick: (opts) => new Promise<number | null>((resolve) => ask({ kind: "pick", opts, resolve })),
+      showPrompt: (opts) => new Promise<string | null>((resolve) => ask({ kind: "prompt", opts: defusedText(opts), resolve })),
+      showAlert: (opts) => new Promise<void>((resolve) => ask({ kind: "alert", opts: defusedText(opts), resolve })),
+      showConfirm: (opts) => new Promise<boolean>((resolve) => ask({ kind: "confirm", opts: defusedText(opts), resolve })),
+      showChoice: (opts) => new Promise<string | null>((resolve) => ask({ kind: "choice", opts: defusedText(opts), resolve })),
+      showPick: (opts) => new Promise<number | null>((resolve) => ask({ kind: "pick", opts: defusedText(opts), resolve })),
       showToast: (opts) => {
         const id = ++toastIdRef.current;
         const t: ToastState = {
           id,
-          message: opts.message,
+          message: defused(opts.message),
           variant: opts.variant ?? "info",
           action: opts.action,
         };

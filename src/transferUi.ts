@@ -6,6 +6,7 @@ import type { AskHandler } from "./opStore";
 import { dialogs } from "./dialogs/DialogHost";
 import { NameSet, nameProblem, takenProblem } from "./names";
 import { runOp } from "./ops";
+import { count } from "./locale";
 import { basename } from "./paths";
 import { IS_WINDOWS } from "./platform";
 import { pushUndo } from "./state";
@@ -79,7 +80,7 @@ export function reportTransfer(res: TransferResult, op: TransferOp, onlyIfNotabl
       timeout: SKIPPED_TOAST_MS,
       action: {
         label: "show skipped",
-        run: () => { void dialogs.showAlert({ title: `skipped ${res.left.length} item(s)`, variant: "warning", message: left }); },
+        run: () => { void dialogs.showAlert({ title: `skipped ${count(res.left.length, "item")}`, variant: "warning", message: left }); },
       },
     });
   } else if (!(onlyIfNotable && clean)) dialogs.showToast(summarize(res, op, IS_WINDOWS));

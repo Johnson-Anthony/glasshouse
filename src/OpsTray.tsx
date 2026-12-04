@@ -3,16 +3,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { opStore } from "./ops";
 import type { RunningOp } from "./opStore";
+import { formatCount, formatSize } from "./locale";
 
 const SHOW_AFTER_MS = 400;
-
-function formatBytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = n;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  return `${i === 0 ? v : v.toFixed(1)} ${units[i]}`;
-}
 
 /** "41% · 1.2 GB of 2.9 GB", or a count when the size isn't known, or what
  *  the op says it's doing (git's latest line). An op's note goes after it
@@ -22,18 +15,21 @@ export function progressText(
   op: Pick<RunningOp, "done" | "total" | "unit" | "detail"> & { note?: string | null; asking?: boolean },
 ): string {
   const text = op.asking ? "waiting for your answer" : progressOnly(op);
-  return op.note ? `${text} · ${op.note}` : text;
+  return op.note ? `${text} · ${noteText(op.note)}` : text;
 }
+
+/** The backend's note ("skipped 1204"), its number in the locale's digits. */
+const noteText = (note: string): string => note.replace(/\d+/g, digits => formatCount(Number(digits)));
 
 function progressOnly(op: Pick<RunningOp, "done" | "total" | "unit" | "detail">): string {
   if (op.detail) return op.detail;
   if (op.unit === "status") return "starting…";
   if (op.total === null) {
-    return op.unit === "items" ? `${op.done.toLocaleString()} looked at` : formatBytes(op.done);
+    return op.unit === "items" ? `${formatCount(op.done)} looked at` : formatSize(op.done);
   }
   const pct = op.total > 0 ? Math.min(100, Math.floor((op.done / op.total) * 100)) : 100;
   return op.unit === "bytes"
-    ? `${pct}% · ${formatBytes(op.done)} of ${formatBytes(op.total)}`
+    ? `${pct}% · ${formatSize(op.done)} of ${formatSize(op.total)}`
     : `${pct}%`;
 }
 

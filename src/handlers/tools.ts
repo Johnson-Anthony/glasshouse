@@ -31,6 +31,7 @@ import {
   currentPermissions, emptyFolderUndo, groupUndo, moveUndo, permissionsUndo, type PathPair, type PermChange,
 } from "../undoActions";
 import { nothingMessage, outcomeReport, previewMessage, replaceUndo } from "../findReplace";
+import { count } from "../locale";
 
 const clipboardStack: string[][] = [];
 
@@ -118,7 +119,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       }
       const lines: string[] = [];
       let failed = 0;
-      const files = `${paths.length} file${paths.length === 1 ? "" : "s"}`;
+      const files = `${count(paths.length, "file")}`;
       const cancelled = await runOp(`hashing ${files}`, async track => {
         for (const p of paths) {
           try {
@@ -217,7 +218,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       }
       const script = await dialogs.showPrompt({
         title: "run script on selection",
-        message: `script to run (${targets.length} target${targets.length === 1 ? "" : "s"} will be appended as arguments):`,
+        message: `script to run (${count(targets.length, "target")} will be appended as arguments):`,
         placeholder: IS_WINDOWS ? "C:\\tools\\myscript.ps1" : "/path/to/script.sh",
         validate: (v) => v.trim() ? null : "script required",
       });
@@ -283,7 +284,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       const changed = outcome.changed;
       let undoable = false;
       if (changed.length > 0) {
-        const label = `replace "${needle}" in ${changed.length} file${changed.length === 1 ? "" : "s"}`;
+        const label = `replace "${needle}" in ${count(changed.length, "file")}`;
         const undo = replaceUndo(label, changed);
         if (undo) pushUndo(undo);
         else markIrreversible(label);
@@ -325,7 +326,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
         bySub.set(sub, [...(bySub.get(sub) ?? []), { path: entry.path, isDir: false }]);
       }
       const sorted = await sortScreenshots(ctx.cwd, bySub);
-      const parts = [`moved ${sorted.moved} screenshot${sorted.moved === 1 ? "" : "s"} into ${sorted.months} month folder${sorted.months === 1 ? "" : "s"}`];
+      const parts = [`moved ${count(sorted.moved, "screenshot")} into ${count(sorted.months, "month folder")}`];
       if (sorted.skipped) parts.push(`${sorted.skipped} skipped`);
       if (sorted.failed) parts.push(`${sorted.failed} failed`);
       if (undated) parts.push(`${undated} left in place (no date)`);
@@ -360,7 +361,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
           const root = ctx.cwd;
           const rel = (p: string) => (root && p.startsWith(root) ? p.slice(root.length).replace(/^[\\/]+/, "") : "") || p;
           const picked = await dialogs.showPick({
-            title: `${matches.length} match${matches.length === 1 ? "" : "es"}`,
+            title: `${count(matches.length, "match", "matches")}`,
             message: `"${pattern}" in ${root}${matches.length >= FIND_NAME_LIMIT ? ` (the first ${FIND_NAME_LIMIT})` : ""}`,
             items: matches.map(rel),
             okLabel: "show",
@@ -413,7 +414,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       if (cb.length === 0) {
         void dialogs.showAlert({
           title: "file queue",
-          message: "queue is empty — Copy or Cut file(s) first",
+          message: "queue is empty — Copy or Cut files first",
           variant: "info",
         });
       } else {
@@ -434,7 +435,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       }
       const modeStr = await dialogs.showPrompt({
         title: "batch chmod",
-        message: `octal mode to apply to ${paths.length} item(s):`,
+        message: `octal mode to apply to ${count(paths.length, "item")}:`,
         placeholder: "755",
         validate: (v) => {
           if (!v.trim()) return "mode required";
@@ -463,7 +464,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
           console.log(`[tools] chmod ${p} failed:`, e);
         }
       }
-      const what = `chmod ${modeStr.trim()} on ${ok} item(s)`;
+      const what = `chmod ${modeStr.trim()} on ${count(ok, "item")}`;
       // An old mode that couldn't be read can't be put back.
       if (unreadable) markIrreversible(what);
       else if (changes.length > 0) pushUndo(permissionsUndo(what, changes));
@@ -555,6 +556,6 @@ async function sortScreenshots(cwd: string, bySub: Map<string, TransferItem[]>) 
       console.log(`[tools] Screenshot Auto-sort: failed for ${f.src}:`, f.error);
     }
   }
-  if (undo.length) pushUndo(groupUndo(`auto-sort ${out.moved} screenshot(s)`, undo));
+  if (undo.length) pushUndo(groupUndo(`auto-sort ${count(out.moved, "screenshot")}`, undo));
   return out;
 }

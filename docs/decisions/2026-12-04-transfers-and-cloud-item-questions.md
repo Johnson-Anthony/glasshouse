@@ -32,7 +32,7 @@ A full or read-only disk and a cancel are never about one entry, so they end the
 
 **Paste, drops and Copy to / Move to share one path.** All three run through `transferDeps` in `transferUi.ts`, so the question, the count and the undo are the same. Paste Special runs its copy while its own dialog is open, so its questions show over it at once (`askAboutItemOver`).
 
-**The closing message counts what was skipped, by kind, and opens the list.** The toast says, for example, "copied 1 item(s), copied what 2 link(s) point to, skipped 2 with a name not allowed there"; a move adds "(still where they were)". It stays 15 seconds and has a "show skipped" button, which opens an alert with the paths (20 at most, then "…and N more"). While the op runs, its row in the ops tray shows "skipped N", and "waiting for your answer" while a question is out.
+**The closing message counts what was skipped, by kind, and opens the list.** The toast says, for example, "copied 1 item, copied what 2 links point to, skipped 2 with a name not allowed there"; a move adds "(still where they were)". It stays 15 seconds and has a "show skipped" button, which opens an alert with the paths (20 at most, then "…and N more"). While the op runs, its row in the ops tray shows "skipped N", and "waiting for your answer" while a question is out.
 
 **Dialogs queue.** `DialogHost` showed only the latest dialog and dropped the one before it without resolving its promise. A question that arrives in the middle of a long copy must not replace a prompt the user is typing in, so a dialog opened while another shows now waits its turn; each queued dialog gets a new panel element, so `useDialogPanel` moves the focus to it and a screen reader announces it, and the focus goes back to where it was (the file list) after the last. A question from a copy is marked `unasked`: it also waits for any other dialog panel to close (Preferences, Bulk Rename), and ignores answers for its first half second, so Enter or a click meant for something else doesn't answer it. "skip" is the answer Enter picks, because it changes least.
 
@@ -44,11 +44,11 @@ A full or read-only disk and a cancel are never about one entry, so they end the
 `Rules::for_dest` reads the file system type of the destination folder from `/proc/self/mounts` (`fs_type_of`): `vfat`, `msdos`, `exfat`, `fuse.exfat` have Windows' names and no links; `cifs`, `smb3`, `smbfs` have Windows' names, and a link is tried (it depends on the server and the mount options). NTFS mounted on Linux takes any name and holds links. On Windows every destination has Windows' names, and a link is always tried: whether it can be made depends on Developer Mode and elevation, which only the attempt tells.
 
 ## The end-to-end test's seam
-Mounting a FAT image needs root, which a test that CI runs must not use. In a debug build only, `GLASSHOUSE_DEBUG_FS_TYPE=<folder>=<type>` makes `fs_type_of` report `<type>` for paths in `<folder>`. Flow 7 of `e2e/smoke.test.mjs` points it at a folder on `/dev/shm` (another device than the scratch folder, so a move has to copy). Release builds don't read the variable.
+Mounting a FAT image needs root, which a test that CI runs must not use. In a debug build only, `GLASSHOUSE_DEBUG_FS_TYPE=<folder>=<type>` makes `fs_type_of` report `<type>` for paths in `<folder>`. Flow 8 of `e2e/smoke.test.mjs` points it at a folder on `/dev/shm` (another device than the scratch folder, so a move has to copy). Release builds don't read the variable.
 
 ## Known limits
 - A move in which a link to a folder was followed and something inside the target was skipped can't be undone with Undo: the link stayed in the source under the name the copy has, so `move_back` finds the place taken and refuses, saying so. The copy and the source are both intact.
 - Undo of a move that followed a link brings back the copy of the target, not the link (the link itself went with the move).
 - The list of skipped paths is reachable from the toast for 15 seconds; it isn't kept anywhere after.
 - The name rules are checked for the destination folder's file system, not for each folder below it: a mount inside the tree being written to isn't looked for.
-- Windows-only paths (error 1314 from `CreateSymbolicLinkW`, names from an ext4 drive mounted in WSL or a network share) weren't run here; see the hand checks in `docs/testing/windows.md`.
+- Windows-only paths (error 1314 from `CreateSymbolicLinkW`, names from an ext4 drive mounted in WSL or a network share) weren't run here; see hand checks W19 in `docs/testing/windows.md`.

@@ -10,6 +10,7 @@ import { markIrreversible, type RevealResult, type UseTabResult } from "../state
 import { winPathToWsl } from "../shellCd";
 import { parseTyped } from "../typedPath";
 import type { AppCommands, HandlerCtx } from "./types";
+import { count } from "../locale";
 
 type TagAccess = Pick<AppCommands, "tagStore" | "setTagStore">;
 
@@ -120,15 +121,15 @@ export async function runGitAction(
   // git's changes aren't in the undo history (see runAndShow in git.ts).
   if (action === "stage") {
     await gitStage(targets);
-    markIrreversible(`git stage ${targets.length} item(s)`);
+    markIrreversible(`git stage ${count(targets.length, "item")}`);
   } else if (action === "unstage") {
     await gitUnstage(targets);
-    markIrreversible(`git unstage ${targets.length} item(s)`);
+    markIrreversible(`git unstage ${count(targets.length, "item")}`);
   } else {
     const ok = await dialogs.showConfirm({
       title: "discard changes",
       message:
-        `Discard local changes to ${targets.length} item(s)? Tracked files go back to the last ` +
+        `Discard local changes to ${count(targets.length, "item")}? Tracked files go back to the last ` +
         "commit, and untracked ones move to the trash. Staged new files and ignored files are left alone.",
       danger: true,
       okLabel: "discard",
@@ -138,7 +139,7 @@ export async function runGitAction(
     try {
       report = await gitDiscard(targets);
     } finally {
-      markIrreversible(`git discard ${targets.length} item(s)`);
+      markIrreversible(`git discard ${count(targets.length, "item")}`);
     }
     const { message, leftAlone } = discardReport(report);
     refresh();
@@ -188,7 +189,7 @@ export async function clearAllTags(paths: string[], { tagStore, setTagStore }: T
   if (tagged.length === 0) return "none";
   const ok = await dialogs.showConfirm({
     title: "Remove all tags",
-    message: `Remove all tags from ${tagged.length} item(s)?`,
+    message: `Remove all tags from ${count(tagged.length, "item")}?`,
     danger: true,
     okLabel: "remove",
   });

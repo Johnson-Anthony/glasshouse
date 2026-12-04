@@ -19,6 +19,7 @@
     "log:default",
     "files-read",
     "files-write",
+    "devices",
     "git",
     "settings",
     "launch",

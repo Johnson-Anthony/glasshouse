@@ -137,10 +137,10 @@ describe("markIrreversible", () => {
 
   it("lets later actions undo as usual, down to the stop", async () => {
     const log: string[] = [];
-    markIrreversible("delete 1 item(s) permanently");
+    markIrreversible("delete 1 item permanently");
     pushUndo(entry("rename", log));
     expect(await undoLast()).toEqual({ status: "done", label: "rename" });
-    expect(await undoLast()).toEqual({ status: "irreversible", label: "delete 1 item(s) permanently" });
+    expect(await undoLast()).toEqual({ status: "irreversible", label: "delete 1 item permanently" });
     expect(await redoLast()).toEqual({ status: "done", label: "rename" });
     expect(log).toEqual(["undo rename", "redo rename"]);
   });

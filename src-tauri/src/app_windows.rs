@@ -497,6 +497,7 @@ pub fn on_page_load(app: &AppHandle, label: &str) {
 fn forget_backend(app: &AppHandle, label: &str) {
     let watches = app.state::<crate::watcher::WatcherState>().unwatch_window(label);
     let terminals = app.state::<crate::pty::PtyRegistry>().kill_window(label);
+    app.state::<crate::devices::DeviceWatch>().forget_window(app, label);
     if watches + terminals > 0 {
         log::info!("window {label}: dropped {watches} folder watches and {terminals} terminals");
     }

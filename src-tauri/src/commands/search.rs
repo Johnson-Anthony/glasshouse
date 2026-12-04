@@ -302,8 +302,8 @@ mod tests {
         let d = three_files("find-cloud");
         put(&d.join("sub/d.txt"), "no match");
         let real = std::fs::canonicalize(d.path()).unwrap();
-        let mounts = format!("r: {} fuse.rclone rw 0 0\n", real.join("sub").display());
-        let cloud = CloudWalk::with_mounts(d.path(), CloudMounts::from_mounts(&mounts));
+        let sub = s(&real.join("sub"));
+        let cloud = CloudWalk::with_mounts(d.path(), CloudMounts::from_points([(sub.as_str(), "fuse.rclone")]));
         let found = search_contents(&s(d.path()), "needle", false, 0, &Op::untracked(), Some(&cloud)).unwrap();
         assert_eq!(found.matches.iter().map(|m| m.path.clone()).collect::<Vec<_>>(), [s(&d.join("a.txt"))]);
         // Both files there, whether or not they'd have matched.

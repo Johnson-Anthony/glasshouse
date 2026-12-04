@@ -660,8 +660,8 @@ mod tests {
         put(&d.join("drive/remote.txt"), "old text");
         put(&d.join("drive/other.txt"), "nothing");
         let real = std::fs::canonicalize(d.path()).unwrap();
-        let mounts = format!("r: {} fuse.rclone rw 0 0\n", real.join("drive").display());
-        let cloud = CloudWalk::with_mounts(d.path(), CloudMounts::from_mounts(&mounts));
+        let drive = real.join("drive").to_string_lossy().into_owned();
+        let cloud = CloudWalk::with_mounts(d.path(), CloudMounts::from_points([(drive.as_str(), "fuse.rclone")]));
         let plan = plan_replace_with(&req(d.path(), "old", "new", false), &Op::untracked(), Some(cloud)).unwrap();
         assert_eq!(names(d.path(), plan.files.iter().map(|f| f.path.clone())), ["local.txt"]);
         assert_eq!(plan.cloud_skipped, 2);

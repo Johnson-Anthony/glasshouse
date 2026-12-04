@@ -10,12 +10,18 @@ Up to three agents at a time. Tasks that share files run one after the other.
 | 1 | 34 windows-paths, 36 os-clipboard, 38 a11y | the first of each area; 38 is frontend only |
 | 2 | 39 locale-and-names, 41 devices, 42 transfers-and-cloud | as step 1's finish |
 | 3 | 16 menu-honesty (after 38: both change the file list), 37 linux-launch-env, 25 folder-size (after 42) | |
-| 4 | 51 thumbnails (after 16), 49 appimage-menu-entry (after 37), 26 test-gaps, 52 small-fixes | |
+| 4 | 51 thumbnails (after 16), 49 appimage-menu-entry (after 37), 26 test-gaps, 52 small-fixes, 53 a11y-rest (after 16 and 39) | |
 | 5 | 44 e2e-core-flows (after 16, 36 and 38: it drives their UI), 45 e2e-nightly-matrix, 46 release-smoke | CI work is checked by the lead's pushes |
 | 6 | 28 deps-bump, alone | it changes both lockfiles |
 | 7 | release prep: version, CHANGELOG section, a last full check | the tag and the signing secrets wait for the owner's OK |
 
 Follow-ups the agents find go under "Found by tasks" in `survey-3.md`. A bug in something this release ships is fixed before the release (in task 52 or its own task); a new feature or a wider rework is marked "after the release" and waits.
+
+The push stopped on 2026-11-23 when the account's usage limit cut off the three running agents (41, 39, 42) mid-work, and started again on 2026-12-03: each agent was resumed in its own worktree, where its uncommitted work still was. Agents now commit what works as they go.
+
+For task 28: seven Dependabot pull requests are open on GitHub (cargo group, npm group, `windows` 0.58 to 0.62, `@vitejs/plugin-react` 5, TypeScript 7, and two CI actions). The task does the bumps itself on a branch; the lead closes the pull requests it covers afterwards, with the owner's OK.
+
+Task 54 `chooser-open-stutter` (the owner's bug report on 2026-12-04) was started at once, as a fourth agent beside steps 2's three.
 
 Tasks 16–28 are in `survey-2.md`, the rest in `survey-3.md`. Each backlog's Status table is the record of what's running and merged.
 

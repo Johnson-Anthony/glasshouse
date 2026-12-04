@@ -581,7 +581,7 @@ describe("groupUndo with emptyFolderUndo (Screenshot Auto-sort)", () => {
   const sort = async (fs: MemFs) => {
     await fs.mkdir("/w/2026-11");
     for (const { src, dst } of items) await fs.move(src, dst);
-    return groupUndo("auto-sort 2 screenshot(s)", [
+    return groupUndo("auto-sort 2 screenshots", [
       emptyFolderUndo("make 2026-11", "/w/2026-11", fs),
       moveUndo("move into 2026-11", items, "move", fs),
     ]);
@@ -742,7 +742,7 @@ describe("trashUndo (Move to Trash)", () => {
     const trash = new MemTrash(fs);
     await trash.trash("/d/a.txt");
     fs.writeSync("/d/a.txt", "new");
-    const entry = trashUndo("move 1 item(s) to the trash", [await trash.trash("/d/a.txt")], trash);
+    const entry = trashUndo("move 1 item to the trash", [await trash.trash("/d/a.txt")], trash);
     pushUndo(entry);
     expect((await undoLast()).status).toBe("done");
     expect(fs.tree()).toEqual({ "/d": null, "/d/a.txt": "new" });
@@ -920,7 +920,7 @@ describe("tags through undo and redo", () => {
     resetTagStoreForTests(start);
     const records = [await trash.trash("/d/a.txt"), await trash.trash("/d/sub")];
     expect(getTags()).toEqual({ "/d/keep": ["red"] });
-    pushUndo(trashUndo("move 2 item(s) to the trash", records, trash));
+    pushUndo(trashUndo("move 2 items to the trash", records, trash));
     expect((await undoLast()).status).toBe("done");
     expect(getTags()).toEqual(start);
     expect((await redoLast()).status).toBe("done");

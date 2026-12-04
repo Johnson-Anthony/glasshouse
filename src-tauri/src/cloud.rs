@@ -82,22 +82,23 @@ pub struct CloudMounts {
 }
 
 impl CloudMounts {
-    /// From the text of `/proc/self/mounts`.
+    /// From each mount's point and file system type, in the kernel's order
+    /// (a later mount on the same point is the one on top).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    pub fn from_mounts(text: &str) -> Self {
-        let mut all: Vec<(PathBuf, Spot)> = Vec::new();
-        for line in text.lines() {
-            let mut it = line.split_whitespace();
-            let (Some(_dev), Some(point), Some(fs)) = (it.next(), it.next(), it.next()) else { continue };
-            let spot = if fs_is_cloud(fs) {
-                Spot::Whole
-            } else if fs == GVFS_FS {
-                Spot::Gvfs
-            } else {
-                Spot::Plain
-            };
-            all.push((PathBuf::from(unescape_mount(point)), spot));
-        }
+    pub fn from_points<'a>(mounts: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let all: Vec<(PathBuf, Spot)> = mounts
+            .into_iter()
+            .map(|(point, fs)| {
+                let spot = if fs_is_cloud(fs) {
+                    Spot::Whole
+                } else if fs == GVFS_FS {
+                    Spot::Gvfs
+                } else {
+                    Spot::Plain
+                };
+                (PathBuf::from(point), spot)
+            })
+            .collect();
         // Only the cloud mounts matter, and what's mounted inside them or
         // over them (which isn't theirs).
         let cloud: Vec<PathBuf> = all.iter().filter(|(_, s)| *s != Spot::Plain).map(|(p, _)| p.clone()).collect();
@@ -108,12 +109,21 @@ impl CloudMounts {
         CloudMounts { spots }
     }
 
+    /// From the text of `/proc/self/mountinfo`, read by the parser the
+    /// devices list uses (`devices/mounts.rs`), so the table's escapes are
+    /// undone in one place.
+    #[cfg(target_os = "linux")]
+    pub fn from_mountinfo(text: &str) -> Self {
+        let mounts = crate::devices::mounts::parse_mountinfo(text);
+        Self::from_points(mounts.iter().map(|m| (m.point.as_str(), m.fs.as_str())))
+    }
+
     /// The mounts as they are now. Nothing outside Linux: Windows knows
     /// per file (`attrs_cloud`).
     pub fn current() -> Self {
         #[cfg(target_os = "linux")]
         {
-            std::fs::read_to_string("/proc/self/mounts").map(|t| Self::from_mounts(&t)).unwrap_or_default()
+            std::fs::read_to_string("/proc/self/mountinfo").map(|t| Self::from_mountinfo(&t)).unwrap_or_default()
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -221,28 +231,6 @@ impl CloudWalk {
     }
 }
 
-/// A mount point as `/proc/self/mounts` writes it: space, tab, newline and
-/// backslash are `\040`, `\011`, `\012` and `\134`.
-fn unescape_mount(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let octal = |b: u8| (b'0'..=b'7').contains(&b);
-        if bytes[i] == b'\\' && i + 3 < bytes.len() && bytes[i + 1..i + 4].iter().all(|b| octal(*b)) {
-            let n = bytes[i + 1..i + 4].iter().fold(0u32, |n, b| n * 8 + u32::from(b - b'0'));
-            if let Ok(byte) = u8::try_from(n) {
-                out.push(byte);
-                i += 4;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,22 +296,23 @@ mod tests {
         }
     }
 
-    const MOUNTS: &str = "\
-proc /proc proc rw,nosuid 0 0
-/dev/nvme0n1p6 / ext4 rw,relatime 0 0
-tmpfs /run/user/1000 tmpfs rw,nosuid 0 0
-gvfsd-fuse /run/user/1000/gvfs fuse.gvfsd-fuse rw,nosuid,nodev 0 0
-portal /run/user/1000/doc fuse.portal rw 0 0
-gdrive: /home/me/My\\040Drive fuse.rclone rw,nosuid,nodev 0 0
-/dev/sdb1 /home/me/My\\040Drive/usb vfat rw 0 0
-onedriver /home/me/OneDrive fuse.onedriver rw 0 0
-//nas/media /mnt/nas cifs rw 0 0
-me@box: /mnt/box fuse.sshfs rw 0 0
-";
+    /// (mount point, type), in the kernel's order.
+    const MOUNTS: &[(&str, &str)] = &[
+        ("/proc", "proc"),
+        ("/", "ext4"),
+        ("/run/user/1000", "tmpfs"),
+        ("/run/user/1000/gvfs", "fuse.gvfsd-fuse"),
+        ("/run/user/1000/doc", "fuse.portal"),
+        ("/home/me/My Drive", "fuse.rclone"),
+        ("/home/me/My Drive/usb", "vfat"),
+        ("/home/me/OneDrive", "fuse.onedriver"),
+        ("/mnt/nas", "cifs"),
+        ("/mnt/box", "fuse.sshfs"),
+    ];
 
     #[test]
     fn a_path_is_cloud_by_the_deepest_mount_that_holds_it() {
-        let m = CloudMounts::from_mounts(MOUNTS);
+        let m = CloudMounts::from_points(MOUNTS.iter().copied());
         assert!(!m.is_empty());
         // rclone and onedriver: the whole mount, the mount point too.
         assert!(m.holds(Path::new("/home/me/My Drive")));
@@ -350,25 +339,32 @@ me@box: /mnt/box fuse.sshfs rw 0 0
     #[test]
     fn a_mount_on_top_of_another_wins_and_no_cloud_mount_means_nothing_to_ask() {
         // The same point twice: the later line is what's there now.
-        let hidden = CloudMounts::from_mounts("r: /mnt/x fuse.rclone rw 0 0\n/dev/sdb1 /mnt/x ext4 rw 0 0\n");
+        let hidden = CloudMounts::from_points([("/mnt/x", "fuse.rclone"), ("/mnt/x", "ext4")]);
         assert!(!hidden.holds(Path::new("/mnt/x/a")));
-        let shown = CloudMounts::from_mounts("/dev/sdb1 /mnt/x ext4 rw 0 0\nr: /mnt/x fuse.rclone rw 0 0\n");
+        let shown = CloudMounts::from_points([("/mnt/x", "ext4"), ("/mnt/x", "fuse.rclone")]);
         assert!(shown.holds(Path::new("/mnt/x/a")));
 
-        let none = CloudMounts::from_mounts("/dev/sda1 / ext4 rw 0 0\n//nas/a /mnt/a cifs rw 0 0\ngarbage\n");
+        let none = CloudMounts::from_points([("/", "ext4"), ("/mnt/a", "cifs")]);
         assert!(none.is_empty());
         assert!(!none.holds(Path::new("/mnt/a/b")));
         assert!(CloudMounts::default().is_empty());
     }
 
+    /// The kernel's table, through the devices list's parser: a space in
+    /// a mount point is written `\040` there.
+    #[cfg(target_os = "linux")]
     #[test]
-    fn mount_points_are_unescaped() {
-        assert_eq!(unescape_mount("/home/me/My\\040Drive"), "/home/me/My Drive");
-        assert_eq!(unescape_mount("/a\\011b\\012c\\134d"), "/a\tb\nc\\d");
-        // Not an escape: kept as written.
-        assert_eq!(unescape_mount("/a\\04"), "/a\\04");
-        assert_eq!(unescape_mount("/a\\9zz/b"), "/a\\9zz/b");
-        assert_eq!(unescape_mount("/plain"), "/plain");
+    fn the_mount_table_is_read_with_its_escapes_undone() {
+        let m = CloudMounts::from_mountinfo(
+            "29 1 259:6 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p6 rw\n\
+             71 29 0:52 / /home/me/My\\040Drive rw,nosuid,nodev shared:40 - fuse.rclone gdrive: rw,user_id=1000\n\
+             not a mountinfo line\n",
+        );
+        assert!(m.holds(Path::new("/home/me/My Drive/docs/report.odt")));
+        assert!(!m.holds(Path::new("/home/me/Documents")));
+        assert!(CloudMounts::from_mountinfo("29 1 259:6 / / rw - ext4 /dev/sda1 rw\n").is_empty());
+        // The machine's own table reads without a fuss.
+        let _ = CloudMounts::current();
     }
 
     /// The listing's rule, on real files: with no cloud mount nothing is
@@ -386,8 +382,8 @@ me@box: /mnt/box fuse.sshfs rw 0 0
         std::os::unix::fs::symlink(d.join("local/c.txt"), d.join("local/to-local")).unwrap();
         std::os::unix::fs::symlink("nowhere", d.join("local/broken")).unwrap();
         let real = std::fs::canonicalize(d.path()).unwrap();
-        let line = format!("r: {} fuse.rclone rw 0 0\n", real.join("drive").to_string_lossy().replace(' ', "\\040"));
-        let m = CloudMounts::from_mounts(&line);
+        let drive = real.join("drive").to_string_lossy().into_owned();
+        let m = CloudMounts::from_points([(drive.as_str(), "fuse.rclone")]);
         let cloud = |p: &Path, folder: &str| {
             let folder_cloud = m.holds(&real.join(folder));
             m.entry_is_cloud(folder_cloud, p, &std::fs::symlink_metadata(p).unwrap())
@@ -408,7 +404,7 @@ me@box: /mnt/box fuse.sshfs rw 0 0
         // A walk from a folder above, and one that came in through a link.
         std::os::unix::fs::symlink(d.path(), d.join("by-link")).unwrap();
         for root in [d.path().to_path_buf(), d.join("by-link")] {
-            let walk = CloudWalk::with_mounts(&root, CloudMounts::from_mounts(&line));
+            let walk = CloudWalk::with_mounts(&root, CloudMounts::from_points([(drive.as_str(), "fuse.rclone")]));
             let cloud = |rel: &str| walk.is_cloud(&root.join(rel), &std::fs::symlink_metadata(root.join(rel)).unwrap());
             assert!(cloud("drive/a.txt"), "{root:?}");
             assert!(cloud("drive/sub/b.txt"), "{root:?}");

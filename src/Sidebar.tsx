@@ -1,11 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { listenHere } from "./events";
-import { drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
+import { FileName } from "./FileName";
+import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
+import { checkedDrives, deviceActions, deviceDescription, deviceDetail, deviceIcon, deviceName, displayText, removeAction, wantsDevices, type DeviceAction } from "./devices";
+import { mountDevice, removeDevice } from "./deviceActions";
+import { usePageVisible } from "./usePageVisible";
 import { basename, joinPath, normalizePath, parentPath, pathSegments } from "./paths";
 import { isModalOpen } from "./dialogs/modal";
 import { RefreshGate } from "./refreshGate";
 import { dropTree, pruneUnder } from "./treeRefresh";
 import { pruneGoneTags } from "./tags";
+import { inNameOrder } from "./locale";
 
 // ============= Sidebar =============
 interface TreeNodeState {
@@ -15,17 +20,6 @@ interface TreeNodeState {
   open: boolean;
   hasChildren: boolean;
   // children are stored in a sibling map keyed by path
-}
-
-function formatSidebarBytes(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0B";
-  const units = ["B", "K", "M", "G", "T", "P"];
-  let v = n;
-  let ui = 0;
-  while (v >= 1024 && ui < units.length - 1) { v /= 1024; ui++; }
-  if (v >= 100) return `${v.toFixed(0)}${units[ui]}`;
-  if (v >= 10) return `${v.toFixed(1)}${units[ui]}`;
-  return `${v.toFixed(1)}${units[ui]}`;
 }
 
 /** Which tags the sidebar and the tag picker always offer, used or not:
@@ -94,7 +88,9 @@ export interface SidebarProps {
   onGoTo: (path: string) => void;
   /** A file row (tree "Show files", a pinned file) was clicked or entered. */
   onOpenFile?: (path: string) => void;
-  onRowContext?: (e: React.MouseEvent, path: string, kind: SidebarRowKind) => void;
+  /** A row was right-clicked. A DEVICES row comes with its device (whose
+   *  path is "" while it isn't mounted). */
+  onRowContext?: (e: React.MouseEvent, path: string, kind: SidebarRowKind, device?: Drive) => void;
   pins: string[];
   onAddPin: () => void;
   tags: Record<string, string[]>;
@@ -225,6 +221,62 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     try { localStorage.setItem(SB_ORDER_KEY, JSON.stringify(sbOrder)); } catch { /* quota */ }
   }, [sbOrder]);
 
+  // The devices follow the machine while the group is on show in a window
+  // that's in view: the backend then sends each new list (`devices-changed`),
+  // from one watcher for every window, which stops when no window wants it.
+  // Free space moves with no device event, so the list is also read again
+  // when the window is used again. Hidden or collapsed, nothing runs.
+  const pageVisible = usePageVisible();
+  const watchDevices = wantsDevices(!sbCollapsed["DEVICES"], pageVisible);
+  useEffect(() => {
+    if (!watchDevices) return;
+    let live = true;
+    let unlisten: (() => void) | null = null;
+    let lastRead = 0;
+    const read = () => {
+      lastRead = Date.now();
+      void apiDrives().then(list => { if (live) setDriveList(list); });
+    };
+    void listenHere<unknown>("devices-changed", evt => {
+      if (live) setDriveList(checkedDrives(evt.payload));
+    }).then(fn => {
+      if (live) unlisten = fn;
+      else fn();
+    }).catch(() => { /* no Tauri: nothing reports */ });
+    void devicesWatch();
+    read();
+    const onFocus = () => { if (Date.now() - lastRead > 5000) read(); };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      live = false;
+      unlisten?.();
+      window.removeEventListener("focus", onFocus);
+      void devicesUnwatch();
+    };
+  }, [watchDevices]);
+
+  // What's being done to a device, by id, for its row to say so.
+  const [deviceBusy, setDeviceBusy] = useState<Record<string, DeviceAction>>({});
+  const withDevice = async <T,>(d: Drive, action: DeviceAction, run: () => Promise<T>): Promise<T | null> => {
+    if (deviceBusy[d.id]) return null;
+    setDeviceBusy(b => ({ ...b, [d.id]: action }));
+    try {
+      return await run();
+    } finally {
+      setDeviceBusy(b => { const { [d.id]: _done, ...rest } = b; return rest; });
+      void apiDrives().then(setDriveList);
+    }
+  };
+  // A click on a device opens it; one that isn't mounted is mounted first.
+  // Nothing else ever mounts anything.
+  const openDevice = async (d: Drive) => {
+    if (d.mounted) { onGoTo(d.letter); return; }
+    if (!deviceActions(d).includes("Mount")) return;
+    const point = await withDevice(d, "Mount", () => mountDevice(d));
+    if (point) onGoTo(point);
+  };
+  const takeOut = (d: Drive, action: "Unmount" | "Eject") => void withDevice(d, action, () => removeDevice(d, action));
+
   const toggleGroupCollapse = (key: SbGroupKey) => {
     setSbCollapsed(prev => ({ ...prev, [key]: !prev[key] }));
   };
@@ -270,7 +322,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
   const listTreeFolder = async (p: string): Promise<FileEntry[] | null> => {
     let kids: FileEntry[];
     try {
-      kids = filterKids(await readDir(p, treePrefs.showHidden));
+      kids = inNameOrder(filterKids(await readDir(p, treePrefs.showHidden)));
     } catch {
       const kind = await pathKind(p);
       if (kind === null || kind === "file") {
@@ -324,10 +376,9 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     openRow(path, !isFolder);
   };
 
-  // Home, drives and WSL load side by side, so a slow drive or WSL start
-  // doesn't hold up the tree. None of them rejects.
+  // Home, WSL and the devices (below) load side by side, so a slow drive or
+  // WSL start doesn't hold up the tree. None of them rejects.
   useEffect(() => {
-    void apiDrives().then(setDriveList);
     void listWslDistros().then(setWslDistros);
     void (async () => {
       const h = await apiHomeDir();
@@ -505,7 +556,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     | { kind: "pin"; path: string }
     | { kind: "tree"; path: string; depth: number; open: boolean; isFolder: boolean; hasChildren: boolean }
     | { kind: "tag"; label: string }
-    | { kind: "drive"; path: string }
+    | { kind: "drive"; idx: number }
     | { kind: "wsl"; path: string }
     | { kind: "remote"; idx: number };
   const navRows: SbNavRow[] = useMemo(() => {
@@ -526,7 +577,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
           for (const t of tagCounts) out.push({ kind: "tag", label: t.label });
           break;
         case "DEVICES":
-          for (const d of driveList) out.push({ kind: "drive", path: d.letter });
+          for (let i = 0; i < driveList.length; i++) out.push({ kind: "drive", idx: i });
           for (const w of wslDistros) out.push({ kind: "wsl", path: w.path });
           break;
         case "REMOTE":
@@ -548,7 +599,8 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
 
   const activateRow = (row: SbNavRow) => {
     if (row.kind === "pin") openRow(row.path, pinFiles.has(row.path));
-    else if (row.kind === "drive" || row.kind === "wsl") onGoTo(row.path);
+    else if (row.kind === "drive") { const d = driveList[row.idx]; if (d) void openDevice(d); }
+    else if (row.kind === "wsl") onGoTo(row.path);
     else if (row.kind === "tree") void openTreeRow(row.path, row.isFolder);
     else if (row.kind === "tag") onTagFilter?.(row.label);
     else if (row.kind === "remote") onRemoteClick(savedRemotes[row.idx]);
@@ -790,7 +842,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
                  title={p}
                  style={{cursor:"pointer"}}>
               <span className="ic">{home && p === home ? "󰋜" : ""}</span>
-              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{basename(p) || p}</span>
+              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={basename(p) || p} /></span>
               <span className="badge"></span>
             </div>
           );
@@ -874,7 +926,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
               style={{cursor:"pointer"}}
             >{hasChildren ? (n.open ? "" : "") : ""}</span>
             <span className="ic">{n.open ? "" : ""}</span>
-            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{n.name}</span>
+            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={n.name} /></span>
             <span className="git"></span>
           </div>
         );
@@ -921,29 +973,35 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
           </div>
         )}
         {driveList.map((d, i) => {
-          const used = d.total > d.free ? d.total - d.free : 0;
-          const letter = d.letter.replace(/\\$/, "");
-          const label = d.label && d.label.length > 0 ? d.label : letter;
           const navIdx = navStart.DEVICES + i;
           const isKb = selectedIdx === navIdx;
+          const busy = deviceBusy[d.id];
+          const remove = busy ? null : removeAction(d);
+          const name = deviceName(d);
           return (
-            <div key={"d" + i}
+            <div key={d.id + "|" + d.letter}
                  data-sb-nav-idx={navIdx}
-                 className={"sb-item" + (d.letter === activePath ? " active" : "") + (isKb ? " sb-item-focused" : "")}
-                 onClick={() => onGoTo(d.letter)}
+                 data-device-kind={d.kind}
+                 className={"sb-item sb-device" + (d.mounted ? "" : " unmounted") + (d.mounted && d.letter === activePath ? " active" : "") + (isKb ? " sb-item-focused" : "")}
+                 onClick={() => void openDevice(d)}
                  onContextMenu={(e) => {
                    if (!onRowContext) return;
                    e.preventDefault();
                    e.stopPropagation();
-                   onRowContext(e, d.letter, "drive");
+                   onRowContext(e, d.letter, "drive", d);
                  }}
-                 style={{cursor:"pointer", gridTemplateColumns:"16px 1fr"}}
-                 title={d.letter}>
-              <span className="ic"></span>
-              <div>
-                <div>{label === letter ? letter : letter + " " + label}</div>
-                <div style={{color:"var(--fg-3)", fontSize:10}}>{formatSidebarBytes(used)} / {formatSidebarBytes(d.total)}{d.fs ? " · " + d.fs : ""}</div>
+                 style={{gridTemplateColumns: remove ? "16px 1fr auto" : "16px 1fr"}}
+                 title={d.mounted ? displayText(d.letter) : deviceDescription(d)}>
+              <span className="ic" aria-hidden="true">{deviceIcon(d)}</span>
+              <div className="sb-device-text">
+                <div className="sb-device-name">{name}</div>
+                <div className="sb-device-detail">{deviceDetail(d, busy)}</div>
               </div>
+              {remove && (
+                <button type="button" className="sb-eject" tabIndex={-1}
+                        aria-label={`${remove} ${name}`} title={remove}
+                        onClick={(e) => { e.stopPropagation(); takeOut(d, remove); }}>{"\uf052"}</button>
+              )}
             </div>
           );
         })}

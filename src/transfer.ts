@@ -11,8 +11,10 @@
 // docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md
 import type { ItemKind, SkippedItem, TransferPolicy, TransferReport } from "./api";
 import { pathOps } from "./paths";
+import { shownName } from "./bidi";
 import { isCancelled } from "./opStore";
 import { errText } from "./errors";
+import { count, formatCount } from "./locale";
 
 // Path rules follow the `windows` flag each entry point is given (the app
 // passes IS_WINDOWS), so both flavors can be tested on any host.
@@ -342,7 +344,7 @@ export async function runTransfer(
       } catch (err) {
         res.failed.push({
           src: s.src,
-          error: `couldn't move the existing ${basename(s.replace)} to the trash: ${errText(err)}`,
+          error: `couldn't move the existing ${shownName(basename(s.replace))} to the trash: ${errText(err)}`,
         });
         continue;
       }
@@ -376,18 +378,18 @@ export async function runTransfer(
 
 // ---------- messages ----------
 
-const countItems = (n: number) => `${n} item(s)`;
+const countItems = (n: number) => `${count(n, "item")}`;
 
 /** Text for the conflict question. */
 export function conflictMessage(names: string[], dstDir: string, windows: boolean): string {
-  const where = pathOps(windows).basename(dstDir) || dstDir;
+  const where = shownName(pathOps(windows).basename(dstDir) || dstDir);
   const trash = windows ? "Recycle Bin" : "Trash";
   if (names.length === 1) {
-    return `"${names[0]}" already exists in ${where}.\n\n` +
+    return `"${shownName(names[0])}" already exists in ${where}.\n\n` +
       `keep both: the new one gets a " (copy)" name.\n` +
       `replace: the existing one goes to the ${trash} first.`;
   }
-  const list = names.slice(0, 5).map(n => `  ${n}`);
+  const list = names.slice(0, 5).map(n => `  ${shownName(n)}`);
   if (names.length > 5) list.push(`  …and ${names.length - 5} more`);
   return `${names.length} items already exist in ${where}:\n${list.join("\n")}\n\n` +
     `keep both: the new ones get " (copy)" names.\n` +
@@ -395,13 +397,13 @@ export function conflictMessage(names: string[], dstDir: string, windows: boolea
 }
 
 const KIND_COUNT: Record<ItemKind, (n: number) => string> = {
-  link: n => `${n} link(s)`,
-  name: n => `${n} with a name not allowed there`,
-  special: n => `${n} special file(s)`,
-  error: n => `${n} that couldn't be read or written`,
+  link: n => count(n, "link"),
+  name: n => `${formatCount(n)} with a name not allowed there`,
+  special: n => count(n, "special file"),
+  error: n => `${formatCount(n)} that couldn't be read or written`,
 };
 
-/** "2 link(s), 1 with a name not allowed there": what was left out, by kind. */
+/** "2 links, 1 with a name not allowed there": what was left out, by kind. */
 export function leftByKind(left: readonly SkippedItem[]): string {
   const kinds: ItemKind[] = ["link", "name", "special", "error"];
   return kinds
@@ -422,8 +424,8 @@ export function leftDetails(res: TransferResult, op: TransferOp, cap = 20): stri
   const where = op === "move"
     ? (n === 1 ? "It is still where it was." : "They are still where they were.")
     : (n === 1 ? "The original is untouched." : "The originals are untouched.");
-  const lines = res.left.slice(0, cap).map(s => `${KIND_LABEL[s.kind]}: ${s.path}`);
-  if (n > cap) lines.push(`…and ${n - cap} more`);
+  const lines = res.left.slice(0, cap).map(s => `${KIND_LABEL[s.kind]}: ${shownName(s.path)}`);
+  if (n > cap) lines.push(`…and ${formatCount(n - cap)} more`);
   return `Skipped ${leftByKind(res.left)}. ${where}\n\n${lines.join("\n")}`;
 }
 
@@ -446,7 +448,7 @@ export function summarize(
   if (reasons("into-itself")) {
     parts.push(`skipped ${reasons("into-itself")}: a folder can't go inside itself`);
   }
-  if (res.followed) parts.push(`copied what ${res.followed} link(s) point to`);
+  if (res.followed) parts.push(`copied what ${count(res.followed, "link")} ${res.followed === 1 ? "points" : "point"} to`);
   if (res.left.length) {
     parts.push(`skipped ${leftByKind(res.left)}${op === "move" ? " (still where they were)" : ""}`);
   }
@@ -464,7 +466,7 @@ export function summarize(
 export function failureDetails(res: TransferResult, windows: boolean): string | null {
   if (res.failed.length === 0) return null;
   const { basename } = pathOps(windows);
-  const lines = res.failed.slice(0, 5).map(f => `${basename(f.src)}: ${f.error}`);
+  const lines = res.failed.slice(0, 5).map(f => `${shownName(basename(f.src))}: ${f.error}`);
   if (res.failed.length > 5) lines.push(`…and ${res.failed.length - 5} more`);
   return lines.join("\n");
 }

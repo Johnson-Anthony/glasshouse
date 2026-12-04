@@ -253,7 +253,7 @@ describe("routed commands", () => {
       expect(api.moveEntry).toHaveBeenCalledWith(`${staging}/top.txt`, "/w/top.txt", expect.anything(), {});
       expect(dialogs.showChoice).not.toHaveBeenCalled();
       expect(api.archiveDiscardStaging).toHaveBeenCalledWith(staging);
-      expect(dialogs.showToast).toHaveBeenCalledWith({ message: "extracted 2 item(s)", variant: "success" });
+      expect(dialogs.showToast).toHaveBeenCalledWith({ message: "extracted 2 items", variant: "success" });
       expect(ctx.refresh).toHaveBeenCalled();
     });
 
@@ -306,7 +306,7 @@ describe("routed commands", () => {
       listing([inStaging("top.txt")], []);
       await owner("Extract Here", ctx);
       expect(dialogs.showToast).toHaveBeenCalledWith({
-        message: "extracted 1 item(s), left out 1 archive entry",
+        message: "extracted 1 item, left out 1 archive entry",
         variant: "warning",
       });
       expect(dialogs.showAlert).toHaveBeenCalledWith(expect.objectContaining({

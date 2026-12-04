@@ -134,6 +134,27 @@ describe("the list modes: a grid", () => {
     expect(file.querySelector(".name")!.textContent).toBe("notes.md");
   });
 
+  it("isolates each name inline, and reads a name with a direction control as it's spelled", () => {
+    // "invoice" + right-to-left override + "txt.exe": drawn raw, it would
+    // look like "invoiceexe.txt".
+    // Built from code points, so no control sits in this file.
+    const hebrew = String.fromCodePoint(0x5E9, 0x5DC, 0x5D5, 0x5DD);
+    mount([row(hebrew, { ext: "txt" }), row(`invoice${String.fromCodePoint(0x202E)}txt`, { ext: "exe" })]);
+    // Latin sorts ahead of Hebrew.
+    const [spoof, rtl] = rows().map(r => r.querySelector<HTMLElement>(".name")!);
+    // The cell keeps its direction, so its alignment and ellipsis don't move.
+    for (const cell of [rtl, spoof]) {
+      expect(cell.hasAttribute("dir")).toBe(false);
+      expect(cell.querySelector("bdi")).not.toBeNull();
+    }
+    expect(rtl.textContent).toBe(hebrew + ".txt");
+    expect(rtl.querySelector(".bidi-ctl")).toBeNull();
+    // The control isn't in the page; a mark that isn't read stands for it.
+    expect(spoof.textContent).toBe("invoicetxt.exe");
+    const marks = [...spoof.querySelectorAll(".bidi-ctl")];
+    expect(marks.map(m => [m.getAttribute("data-ctl"), m.getAttribute("aria-hidden")])).toEqual([["U+202E", "true"]]);
+  });
+
   it("says which rows are selected, on those rows only", () => {
     mount(make(5));
     expect(rows().map(r => r.getAttribute("aria-selected"))).toEqual(Array(5).fill("false"));

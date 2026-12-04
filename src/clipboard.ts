@@ -18,6 +18,7 @@ import {
 } from "./api";
 import { dialogs } from "./dialogs/DialogHost";
 import { showError } from "./errorDialog";
+import { count as plural } from "./locale";
 import type { TransferItem, TransferResult } from "./transfer";
 
 /** Puts `text` on the clipboard, or throws: the OS clipboard through the
@@ -72,7 +73,7 @@ export interface Pasting {
   stamp: number;
 }
 
-const count = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
+const count = (n: number) => plural(n, "item");
 
 /** What a read of the clipboard gives Paste: the files that are there to
  *  paste, and what to say about the rest. With no files, `note` says why

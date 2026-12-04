@@ -16,6 +16,8 @@ commands.allow = [
   "path_kind",
   "real_path",
   "drives",
+  "devices_watch",
+  "devices_unwatch",
   "list_wsl_distros",
   "system_info",
   "read_text",
@@ -34,6 +36,7 @@ commands.allow = [
   "file_stat_extended",
   "path_fs_type",
   "path_space",
+  "system_locale",
   "desktop_places",
   "trash_dir",
   "trash_list",
@@ -75,6 +78,15 @@ commands.allow = [
   "create_shortcut",
   "shred",
   "change_owner",
+]
+
+[[permission]]
+identifier = "devices"
+description = "Mount a volume, unmount one, or eject a removable drive, on the user's click: through udisks2 over D-Bus on Linux (which asks polkit whether the user may) and Win32 on Windows. The id is checked to be a udisks2 block device or a drive letter; nothing reaches a shell."
+commands.allow = [
+  "device_mount",
+  "device_unmount",
+  "device_eject",
 ]
 
 [[permission]]

@@ -20,6 +20,7 @@ pub(crate) mod integration_xdg;
 mod integration_win;
 pub mod launch;
 pub mod listing;
+pub mod locale;
 pub mod open_with;
 pub mod places;
 mod recycle_bin;

@@ -6,6 +6,8 @@
 //   it's cached there is the mounting program's business.
 // docs/decisions/2026-12-04-transfers-and-cloud-cloud-flag.md
 
+import { count } from "./locale";
+
 /** The cloud mark's words: its tooltip, and what a screen reader says
  *  after the row's name. */
 export function cloudWords(windows: boolean): string {
@@ -23,7 +25,8 @@ export function cloudPreviewNote(windows: boolean): string {
 export function cloudSkippedNote(n: number, windows: boolean): string | null {
   if (n <= 0) return null;
   const one = n === 1;
+  const files = count(n, "file");
   return windows
-    ? `${n} file${one ? " that isn't" : "s that aren't"} downloaded ${one ? "wasn't" : "weren't"} searched`
-    : `${n} file${one ? "" : "s"} on a cloud mount ${one ? "wasn't" : "weren't"} searched (${one ? "it" : "they"} may need downloading)`;
+    ? `${files} that ${one ? "isn't" : "aren't"} downloaded ${one ? "wasn't" : "weren't"} searched`
+    : `${files} on a cloud mount ${one ? "wasn't" : "weren't"} searched (${one ? "it" : "they"} may need downloading)`;
 }

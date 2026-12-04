@@ -20,6 +20,7 @@ import { failureDetails, runTransfer, type TransferResult } from "../transfer";
 import { namesIn, transferDeps } from "../transferUi";
 import { pushUndo } from "../state";
 import { madeUndo, type PathPair } from "../undoActions";
+import { count } from "../locale";
 
 // Extensions the backend archive_extract command can actually unpack —
 // keep in sync with the dispatch in `extract_into` (src-tauri/src/commands/archive.rs).
@@ -174,7 +175,7 @@ export function extractSummary(
   leftOut: ArchiveSkip[],
   windows: boolean,
 ): { message: string; variant: "success" | "info" | "warning" } {
-  const parts = [`extracted ${res.done.length} item(s)`];
+  const parts = [`extracted ${count(res.done.length, "item")}`];
   if (res.replaced.length) {
     parts.push(`replaced ${res.replaced.length} (old in the ${windows ? "Recycle Bin" : "Trash"})`);
   }
@@ -262,11 +263,11 @@ export const archiveHandler: Handler = async (label, ctx) => {
         const remake = async () => {
           for (const p of made) await archiveCreate([p], p + ".zip", "zip");
         };
-        pushUndo(madeUndo(`compress ${made.length} item(s) each to .zip`, made.map(p => p + ".zip"), remake, { verb: "created" }));
+        pushUndo(madeUndo(`compress ${count(made.length, "item")} each to .zip`, made.map(p => p + ".zip"), remake, { verb: "created" }));
       }
       ctx.refresh();
       dialogs.showToast({
-        message: `compressed ${made.length}/${paths.length} file(s)`,
+        message: `compressed ${made.length} of ${count(paths.length, "file")}`,
         variant: "success",
       });
       showLeftOut(leftOut, "left out of the archives");

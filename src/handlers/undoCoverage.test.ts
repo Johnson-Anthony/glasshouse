@@ -170,10 +170,10 @@ describe("Copy, Cut and Paste use the OS clipboard", () => {
   it("Copy and Cut put the selection on it and say so", async () => {
     await run("Copy", makeCtx([entry("a.txt"), entry("b.txt")], [0, 1]));
     expect(api.clipboardWriteFiles).toHaveBeenLastCalledWith(["/w/a.txt", "/w/b.txt"], false);
-    expect(dialogs.showToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: "copied 2 item(s)" }));
+    expect(dialogs.showToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: "copied 2 items" }));
     await run("Cut", makeCtx([entry("a.txt")], [0]));
     expect(api.clipboardWriteFiles).toHaveBeenLastCalledWith(["/w/a.txt"], true);
-    expect(dialogs.showToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: "cut 1 item(s)" }));
+    expect(dialogs.showToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: "cut 1 item" }));
     expect(undoStack).toHaveLength(0);
   });
 
@@ -190,7 +190,7 @@ describe("Copy, Cut and Paste use the OS clipboard", () => {
     await run("Paste", makeCtx([], []));
     expect(disk.paths()).toEqual(["/src", "/w", "/w/a.txt", "/w/b.txt"]);
     expect(api.clipboardCutPasted).toHaveBeenCalledWith(7, true);
-    expect(await undoLast()).toEqual({ status: "done", label: "paste move 2 item(s)" });
+    expect(await undoLast()).toEqual({ status: "done", label: "paste move 2 items" });
     expect(disk.paths()).toEqual(["/src", "/src/a.txt", "/src/b.txt", "/w"]);
   });
 
@@ -200,7 +200,7 @@ describe("Copy, Cut and Paste use the OS clipboard", () => {
     await run("Paste", makeCtx([], []));
     expect(api.copyEntry).toHaveBeenCalledWith("/src/a.txt", "/w/a.txt", expect.anything(), {});
     expect(api.clipboardCutPasted).not.toHaveBeenCalled();
-    expect(top()).toBe("paste copy 1 item(s)");
+    expect(top()).toBe("paste copy 1 item");
   });
 
   it("a cut pasted onto a taken name asks, and what's skipped stays cut", async () => {
@@ -293,7 +293,7 @@ describe("commands that now push an undo entry", () => {
     const ctx = makeCtx([], [], { clipboardPaths: async () => ["/t/a", "/t/b"] });
     await run("Paste as Symlink", ctx);
     expect(disk.paths()).toEqual(["/w", "/w/a", "/w/b"]);
-    expect(await undoLast()).toEqual({ status: "done", label: "paste 2 symlink(s)" });
+    expect(await undoLast()).toEqual({ status: "done", label: "paste 2 symlinks" });
     expect(disk.paths()).toEqual(["/w"]);
     expect((await redoLast()).status).toBe("done");
     expect(disk.paths()).toEqual(["/w", "/w/a", "/w/b"]);
@@ -320,7 +320,7 @@ describe("commands that now push an undo entry", () => {
   it("ZIP (each individually): one entry for all the archives", async () => {
     const disk = useDisk({ "/w/a.txt": "A", "/w/b.txt": "B" });
     await run("ZIP (each individually)", makeCtx([entry("a.txt"), entry("b.txt")], [0, 1]));
-    expect(await undoLast()).toEqual({ status: "done", label: "compress 2 item(s) each to .zip" });
+    expect(await undoLast()).toEqual({ status: "done", label: "compress 2 items each to .zip" });
     expect(disk.paths()).toEqual(["/w", "/w/a.txt", "/w/b.txt"]);
   });
 });
@@ -418,7 +418,7 @@ describe("Screenshot Auto-sort", () => {
     expect(dialogs.showAlert).toHaveBeenCalledWith({ title: "screenshot stack", message: "moved 3 screenshots into 2 month folders", variant: "info" });
     expect(disk.paths()).toEqual(["/w", "/w/2026-10", "/w/2026-10/Screenshot_2026-10-01.png", "/w/2026-11",
       "/w/2026-11/Screenshot_2026-11-01.png", "/w/2026-11/Screenshot_2026-11-02.png"]);
-    expect(await undoLast()).toEqual({ status: "done", label: "auto-sort 3 screenshot(s)" });
+    expect(await undoLast()).toEqual({ status: "done", label: "auto-sort 3 screenshots" });
     expect(disk.paths()).toEqual(start);
     expect((await redoLast()).status).toBe("done");
     expect(disk.paths()).toContain("/w/2026-10/Screenshot_2026-10-01.png");
@@ -436,7 +436,7 @@ describe("Screenshot Auto-sort", () => {
       variant: "warning",
     });
     expect(disk.content("/w/Screenshot_2026-10-01.png")).toBe("3");
-    expect(await undoLast()).toEqual({ status: "done", label: "auto-sort 2 screenshot(s)" });
+    expect(await undoLast()).toEqual({ status: "done", label: "auto-sort 2 screenshots" });
     expect(disk.paths()).toEqual(["/w", "/w/2026-10", "/w/2026-10/Screenshot_2026-10-01.png",
       "/w/Screenshot_2026-10-01.png", "/w/Screenshot_2026-11-01.png", "/w/Screenshot_2026-11-02.png"]);
   });
@@ -465,13 +465,19 @@ describe("commands that can't be undone drop the history before them", () => {
   it("Shred, even when it fails partway", async () => {
     dialogs.showConfirm.mockResolvedValue(true);
     vi.mocked(api.shred).mockRejectedValueOnce(new Error("I/O error"));
-    await expectStop("Shred (srm)", makeCtx([entry("a.txt")], [0]), "shred a.txt");
+    await expectStop("Shred…", makeCtx([entry("a.txt")], [0]), "shred a.txt");
+    // It asked first, saying what it does and what it can't promise.
+    const asked = dialogs.showConfirm.mock.calls.at(-1)![0] as { message: string; danger?: boolean };
+    expect(asked.message).toContain("overwritten 3 times, then the file is deleted");
+    expect(asked.message).toContain("can't promise the old data is gone");
+    expect(asked.danger).toBe(true);
+    expect(vi.mocked(api.shred)).toHaveBeenCalledWith("/w/a.txt", 3);
   });
 
   it("Delete Permanently", async () => {
     useDisk({ "/w/a.txt": "A", "/w/b.txt": "B" });
     dialogs.showConfirm.mockResolvedValue(true);
-    await expectStop("Delete Permanently", makeCtx([entry("a.txt"), entry("b.txt")], [0, 1]), "delete 2 item(s) permanently");
+    await expectStop("Delete Permanently", makeCtx([entry("a.txt"), entry("b.txt")], [0, 1]), "delete 2 items permanently");
   });
 
   it("git commands that change something, but not read-only ones", async () => {
@@ -497,17 +503,17 @@ describe("commands that can't be undone drop the history before them", () => {
 
   it("Stage, Unstage and Discard", async () => {
     const files = [entry("a.txt", { git: "M" })];
-    await expectStop("Stage Selected", makeCtx(files, [0]), "git stage 1 item(s)");
-    await expectStop("Unstage Selected", makeCtx(files, [0]), "git unstage 1 item(s)");
+    await expectStop("Stage Selected", makeCtx(files, [0]), "git stage 1 item");
+    await expectStop("Unstage Selected", makeCtx(files, [0]), "git unstage 1 item");
     dialogs.showConfirm.mockResolvedValueOnce(true);
     vi.mocked(api.gitDiscard).mockResolvedValueOnce({ restored: 1, trashed: 0, skipped: [] });
-    await expectStop("Discard Changes", makeCtx(files, [0]), "git discard 1 item(s)");
+    await expectStop("Discard Changes", makeCtx(files, [0]), "git discard 1 item");
   });
 
   it("Batch Permissions where an old mode can't be read", async () => {
     // fileStatExtended answers null (the auto-mock's undefined): a dangling link.
     dialogs.showPrompt.mockResolvedValueOnce("755");
-    await expectStop("Batch Permissions…", makeCtx([entry("a.sh"), entry("b.sh")], [0, 1]), "chmod 755 on 2 item(s)");
+    await expectStop("Batch Permissions…", makeCtx([entry("a.sh"), entry("b.sh")], [0, 1]), "chmod 755 on 2 items");
   });
 
   it("Change Owner", async () => {
@@ -542,7 +548,7 @@ describe("permission changes", () => {
     dialogs.showPrompt.mockResolvedValueOnce("755");
     await run("Batch Permissions…", makeCtx([entry("a.sh"), entry("b.sh")], [0, 1]));
     expect(Object.fromEntries(modes)).toEqual({ "/w/a.sh": 0o755, "/w/b.sh": 0o755 });
-    expect(await undoLast()).toEqual({ status: "done", label: "chmod 755 on 2 item(s)" });
+    expect(await undoLast()).toEqual({ status: "done", label: "chmod 755 on 2 items" });
     expect(Object.fromEntries(modes)).toEqual({ "/w/a.sh": 0o644, "/w/b.sh": 0o600 });
   });
 
