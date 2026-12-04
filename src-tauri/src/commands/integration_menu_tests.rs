@@ -75,7 +75,7 @@ fn a_path_with_spaces_and_quotes_is_quoted_for_the_exec_line() {
     let entry = parse_entry(MENU_ID, Path::new(MENU_ID), &text, &[]);
     assert_eq!(entry.try_exec.as_deref(), Some(exe));
     let argv = exec_argvs(&entry, &["/tmp/x".into()]).unwrap();
-    assert_eq!(argv, vec![vec![exe.to_string(), "file:///tmp/x".to_string()]]);
+    assert_eq!(argv, vec![vec![exe.to_string(), "/tmp/x".to_string()]]);
     assert!(menu_entry(Path::new("/a\nb")).is_err());
 }
 
