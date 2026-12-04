@@ -495,12 +495,36 @@ describe("routed commands", () => {
     });
   });
 
-  it("Copy as UNC puts the admin-share path on the clipboard", async () => {
+  describe("Copy as UNC", () => {
     const writeText = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const ctx = { ...makeCtx([], []), firstPath: "C:\\Users\\me\\a.txt" };
-    expect(await owner("Copy as UNC", ctx)).toBe(toolsHandler);
-    expect(writeText).toHaveBeenCalledWith("\\\\localhost\\C$\\Users\\me\\a.txt");
+    beforeEach(() => {
+      writeText.mockClear();
+      dialogs.showToast.mockClear();
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("puts the path's \\\\server\\share name on the clipboard, on a mapped network drive", async () => {
+      vi.mocked(api.mappedShares).mockResolvedValue([["Z:", "\\\\nas\\media"]]);
+      const ctx = { ...makeCtx([], []), firstPath: "Z:\\music\\a.flac" };
+      expect(await owner("Copy as UNC", ctx)).toBe(toolsHandler);
+      expect(writeText).toHaveBeenCalledWith("\\\\nas\\media\\music\\a.flac");
+    });
+
+    it("names the folder when nothing is selected", async () => {
+      vi.mocked(api.mappedShares).mockResolvedValue([["Z:", "\\\\nas\\media"]]);
+      const ctx = { ...makeCtx([], []), firstPath: undefined, cwd: "Z:\\music" };
+      await owner("Copy as UNC", ctx);
+      expect(writeText).toHaveBeenCalledWith("\\\\nas\\media\\music");
+    });
+
+    it("copies nothing for a local drive (it used to make up \\\\localhost\\C$), and says why", async () => {
+      vi.mocked(api.mappedShares).mockResolvedValue([["Z:", "\\\\nas\\media"]]);
+      const ctx = { ...makeCtx([], []), firstPath: "C:\\Users\\me\\a.txt" };
+      expect(await owner("Copy as UNC", ctx)).toBe(toolsHandler);
+      expect(writeText).not.toHaveBeenCalled();
+      expect(dialogs.showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("not on a mapped network drive") }));
+    });
   });
 });
 
@@ -597,13 +621,43 @@ describe("known folders", () => {
   });
 });
 
+describe("new windows", () => {
+  it("File → New Window opens a plain one", async () => {
+    const ctx = makeCtx([], []);
+    expect(await owner("New Window", ctx)).toBe(navHandler);
+    expect(api.newWindow).toHaveBeenCalledWith();
+  });
+
+  it("Terminal → Open in New Window opens one on this tab's folder, with its terminal shown", async () => {
+    const ctx = makeCtx([], []);
+    expect(await owner("Terminal in New Window", ctx)).toBe(navHandler);
+    expect(api.newWindow).toHaveBeenCalledWith(["/w"], { terminal: true });
+  });
+
+  it("the tab a private one opens is called a tab, and is private", async () => {
+    const newTab = vi.fn();
+    const ctx = { ...makeCtx([], []), newTab };
+    expect(await owner("New Private Tab", ctx)).toBe(navHandler);
+    expect(newTab).toHaveBeenCalledWith("/w", { private: true });
+    expect(await owner("New Private Session", ctx)).toBeNull();
+  });
+});
+
+describe("commands that were cut", () => {
+  it("nothing handles them any more", async () => {
+    for (const label of ["Clipboard Stack", "File Queue", "Expand Selection to Folder", "Tree Flat", "Grid (thumbs)", "Find File by Name (fuzzy)"]) {
+      expect(await owner(label, makeCtx(["a.txt"], [0])), label).toBeNull();
+    }
+  });
+});
+
 describe("Find File by Name", () => {
   it("lists the matches under the folder searched and opens the one picked in its folder", async () => {
     dialogs.showPrompt.mockResolvedValueOnce("notes");
     vi.mocked(api.findFileByName).mockResolvedValue(["/w/a/notes.md", "/w/b/notes.txt"]);
     dialogs.showPick.mockResolvedValueOnce(1);
     const ctx = makeCtx([], []);
-    expect(await owner("Find File by Name (fuzzy)", ctx)).toBe(toolsHandler);
+    expect(await owner("Find File by Name…", ctx)).toBe(toolsHandler);
     expect(dialogs.showPick).toHaveBeenCalledWith(expect.objectContaining({
       title: "2 matches", items: ["a/notes.md", "b/notes.txt"],
     }));
@@ -615,7 +669,7 @@ describe("Find File by Name", () => {
     dialogs.showPrompt.mockResolvedValueOnce("notes");
     vi.mocked(api.findFileByName).mockResolvedValue(["/w/a/notes.md"]);
     const ctx = makeCtx([], []);
-    await owner("Find File by Name (fuzzy)", ctx);
+    await owner("Find File by Name…", ctx);
     expect(dialogs.showPick).toHaveBeenCalledOnce();
     expect(ctx.activeHandle!.actions.reveal).not.toHaveBeenCalled();
     expect(ctx.activeHandle!.actions.goTo).not.toHaveBeenCalled();

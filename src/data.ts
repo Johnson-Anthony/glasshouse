@@ -4,7 +4,7 @@ import { IS_WINDOWS } from "./platform";
 
 export const TAURI_VERSION = "2";
 
-/** Theme ids, in "Switch Theme" order. Each is a `[data-theme]` block in
+/** Theme ids, in "Next Theme" order. Each is a `[data-theme]` block in
  *  styles/themes.css; themes.ts has their names and schemes. */
 export { THEME_IDS as THEMES } from "./themes";
 
@@ -74,7 +74,7 @@ export const MENUS: MenusData = {
   File: [
     { kind: "item", ic: "", label: "New Tab",            kb: "Ctrl+T" },
     { kind: "item", ic: "", label: "New Window",         kb: "Ctrl+N" },
-    { kind: "item", ic: "", label: "New Private Session",kb: "Ctrl+Shift+N" },
+    { kind: "item", ic: "", label: "New Private Tab",    kb: "Ctrl+Shift+N" },
     { kind: "sub",  ic: "", label: "New",
       children: [
         { kind: "item", label: "Folder",         kb: "Ctrl+Shift+D" },
@@ -110,7 +110,8 @@ export const MENUS: MenusData = {
     { kind: "item", ic: "", label: "Cut",                 kb: "Ctrl+X", mutates: true },
     { kind: "item", ic: "", label: "Copy",                kb: "Ctrl+C", mutates: true },
     { kind: "item", ic: "", label: "Copy Path",           kb: "Ctrl+Shift+C" },
-    { kind: "item", ic: "", label: "Copy Path (WSL)",     kb: "Ctrl+Alt+C" },
+    // no kb hint: nothing binds Ctrl+Alt+C, which is AltGr+C on Windows
+    { kind: "item", ic: "", label: "Copy Path (WSL)" },
     { kind: "item", ic: "", label: "Copy as UNC" },
     { kind: "item", ic: "", label: "Paste",               kb: "Ctrl+V" },
     { kind: "sub",  ic: "", label: "Paste Special",
@@ -138,12 +139,11 @@ export const MENUS: MenusData = {
     { kind: "sep" },
     { kind: "item", ic: "", label: "Select by Pattern…",  kb: "*" },
     { kind: "item", ic: "", label: "Select by Regex…" },
-    { kind: "item", ic: "", label: "Select by Tag →" },
-    { kind: "item", ic: "", label: "Select by Extension →" },
+    { kind: "item", ic: "", label: "Select by Tag…" },
+    { kind: "item", ic: "", label: "Select by Extension…" },
     { kind: "item", ic: "", label: "Select Modified (Git)" },
     { kind: "item", ic: "", label: "Select Untracked" },
     { kind: "sep" },
-    { kind: "item", ic: "", label: "Expand Selection to Folder" },
     { kind: "item", ic: "", label: "Extend to Line End (Visual)" },
     // no kb hint: Ctrl+D belongs to Bookmark This Folder (Go menu)
     { kind: "item", ic: "", label: "Add Next Match" },
@@ -159,7 +159,9 @@ export const MENUS: MenusData = {
         { kind: "item", label: "Split Side by Side",      kb: "Ctrl+\\" },
         { kind: "item", label: "Split Top and Bottom" },
         { kind: "sep" },
+        // The rest need a split (SPLIT_ONLY): unsplit, they're left out.
         { kind: "item", label: "Focus Other Pane",        kb: "Ctrl+F6" },
+        { kind: "item", label: "Zoom Pane" },
         { kind: "item", label: "Swap Panes" },
         { kind: "item", label: "Close Split" },
       ] },
@@ -169,8 +171,8 @@ export const MENUS: MenusData = {
         { kind: "item", label: "Compact List",            kb: "Ctrl+2" },
         { kind: "item", label: "Icons",                   kb: "Ctrl+3" },
         { kind: "item", label: "Tiles",                   kb: "Ctrl+4" },
-        { kind: "item", label: "Grid (thumbs)",           kb: "Ctrl+5" },
-        { kind: "item", label: "Tree Flat",               kb: "Ctrl+6" },
+        // A grid of icons; thumbnails are survey-3 task 51.
+        { kind: "item", label: "Grid",                    kb: "Ctrl+5" },
         { kind: "item", label: "Miller Columns (ranger)", kb: "Ctrl+7" },
       ] },
     { kind: "sub",  ic: "", label: "Sort By",
@@ -252,9 +254,6 @@ export const MENUS: MenusData = {
     { kind: "item", ic: "", label: "Compare Files (diff)" },
     { kind: "sep" },
     { kind: "item", ic: "", label: "Screenshot → Auto-sort" },
-    // no kb hint: Ctrl+Shift+V belongs to Paste Special
-    { kind: "item", ic: "", label: "Clipboard Stack" },
-    { kind: "item", ic: "", label: "File Queue" },
     { kind: "item", ic: "", label: "Run Script on Selection…", mutates: true },
   ],
   Git: [
@@ -285,7 +284,9 @@ export const MENUS: MenusData = {
   ],
   Terminal: [
     { kind: "item", ic: "", label: "Toggle Drawer",       kb: "Ctrl+`" },
-    { kind: "item", ic: "", label: "Open in New Window" },
+    // A window on this tab's folder with the terminal shown. The action
+    // keeps it apart from the sidebar's "Open in New Window" (a folder).
+    { kind: "item", ic: "", label: "Open in New Window", action: "Terminal in New Window" },
     // "New Tab" here means a *terminal* tab; the action key keeps it from
     // colliding with the file-pane "New Tab" dispatch.
     { kind: "item", ic: "", label: "New Tab", action: "New Terminal Tab", kb: "Ctrl+Shift+`" },
@@ -294,11 +295,6 @@ export const MENUS: MenusData = {
         { kind: "dynamic", source: "terminal-profiles" },
       ] },
     { kind: "item", ic: "", label: "Follow Folder",       check: true },
-    { kind: "sep" },
-    // Split Horizontal/Vertical removed: never implemented, and their
-    // advertised shortcuts collided with Paste Special. Re-add with the
-    // real feature.
-    { kind: "item", ic: "", label: "Zoom Pane" },
   ],
   Help: [
     { kind: "item", ic: "", label: "Command Palette",     kb: "Ctrl+P" },
@@ -319,7 +315,7 @@ export const MENUS: MenusData = {
 // list, which the palette can't open: they prompt with a numbered list.
 export const PALETTE_ONLY: MenuItemDef[] = [
   { kind: "item", label: "Find in Files",             kb: "Ctrl+Shift+F" },
-  { kind: "item", label: "Find File by Name (fuzzy)" },
+  { kind: "item", label: "Find File by Name…" },
   { kind: "item", label: "Open Recent →" },
   { kind: "item", label: "Jump to Bookmark →" },
   { kind: "item", label: "Next Tab",                  kb: "Ctrl+Tab" },
@@ -327,7 +323,7 @@ export const PALETTE_ONLY: MenuItemDef[] = [
   { kind: "item", label: "Paste Special…",            kb: "Ctrl+Shift+V" },
   { kind: "item", label: "Hash SHA256 of Selection" },
   { kind: "item", label: "Git: Checkout Branch →" },
-  { kind: "item", label: "Switch Theme →" },
+  { kind: "item", label: "Next Theme" },
 ];
 
 export const CONTEXT_FILE: MenuItemDef[] = [
@@ -410,8 +406,9 @@ export const CONTEXT_SIDEBAR_FOLDER: MenuItemDef[] = [
   { kind: "item", ic: "", label: "Copy as WSL Path" },
   { kind: "item", ic: "", label: "Copy as Command" },
   { kind: "sep" },
-  { kind: "item", ic: "", label: "Rename",              kb: "F2" },
-  // no kb hint: F6 cycles panes (App.tsx)
+  // No key hints from here on: F2, Alt+Enter and Del act on the file
+  // pane's selection, never on a sidebar row (keymap.ts's `pane`).
+  { kind: "item", ic: "", label: "Rename" },
   { kind: "item", ic: "", label: "Move to…" },
   { kind: "sub",  ic: "", label: "Tag →",
     children: [
@@ -422,8 +419,8 @@ export const CONTEXT_SIDEBAR_FOLDER: MenuItemDef[] = [
   { kind: "sep" },
   { kind: "item", ic: "", label: "Pin" },
   { kind: "sep" },
-  { kind: "item", ic: "", label: "Properties",          kb: "Alt+Enter" },
-  { kind: "item", ic: "", label: "Move to Trash",       kb: "Del", danger: true },
+  { kind: "item", ic: "", label: "Properties" },
+  { kind: "item", ic: "", label: "Move to Trash",       danger: true },
 ];
 
 // A file row in the sidebar: a tree file ("Show files") or a pinned file.
@@ -460,7 +457,7 @@ export const CONTEXT_SIDEBAR_DRIVE: MenuItemDef[] = [
   { kind: "sep" },
   { kind: "item", ic: "", label: "Copy Path" },
   { kind: "sep" },
-  { kind: "item", ic: "", label: "Properties",          kb: "Alt+Enter" },
+  { kind: "item", ic: "", label: "Properties" },
 ];
 
 // What a DEVICES row can also offer, by what the device can do
@@ -489,9 +486,70 @@ export const CONTEXT_TAB: MenuItemDef[] = [
   { kind: "item", ic: "", label: "Move to New Window",  action: "Move Tab to New Window" },
 ];
 
-/** The file commands that need a split, which menus built for an unsplit
- *  window leave out. */
-export const OTHER_PANE_LABELS: ReadonlySet<string> = new Set(["Copy to Other Pane", "Move to Other Pane"]);
+// ─── Commands that need a state ────────────────────────────────────────────
+// A command that would do nothing in the window's present state is left out
+// of the menu bar, the context menus and the palette, not shown and then
+// refused. App builds the set (`hiddenCommands`) and all three filter by it
+// (`visibleItems`; the palette by its rows' `send`). Keyed by what an item
+// sends (`action ?? label`), so the tab menu's "Move to Other Pane" (which
+// sends "Move Tab to Other Pane", and splits an unsplit window) stays.
+
+/** The commands that need the view split. */
+export const SPLIT_ONLY: ReadonlySet<string> = new Set([
+  "Focus Other Pane", "Zoom Pane", "Swap Panes", "Close Split", "Copy to Other Pane", "Move to Other Pane",
+]);
+
+export interface CommandState {
+  /** The view is split. */
+  split: boolean;
+  /** The selection (with none, the folder) is on a mapped network drive,
+   *  so it has a `\\server\share` path to copy (paths.ts's `uncPath`). */
+  unc: boolean;
+}
+
+/** What the menus and the palette leave out in this state. */
+export function hiddenCommands(s: CommandState): ReadonlySet<string> {
+  const out = new Set<string>();
+  if (!s.split) for (const label of SPLIT_ONLY) out.add(label);
+  if (!s.unc) out.add("Copy as UNC");
+  return out;
+}
+
+/** Drops separators left leading, trailing or doubled by removals. */
+function tidySeparators(items: MenuItemDef[]): void {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const isSep = items[i].kind === "sep";
+    const prevSep = i > 0 && items[i - 1].kind === "sep";
+    if (isSep && (prevSep || i === 0 || i === items.length - 1)) items.splice(i, 1);
+  }
+}
+
+/** `items` without the commands in `hidden`, at any depth, and without the
+ *  submenus and separators that leaves with nothing to hold or divide. The
+ *  same array when nothing goes, so a menu that didn't change stays equal. */
+export function visibleItems(items: MenuItemDef[], hidden: ReadonlySet<string>): MenuItemDef[] {
+  if (hidden.size === 0) return items;
+  let changed = false;
+  const out: MenuItemDef[] = [];
+  for (const it of items) {
+    if (it.kind === "item" && !it.payload && hidden.has(it.action ?? it.label)) {
+      changed = true;
+      continue;
+    }
+    if (it.kind === "sub") {
+      const children = visibleItems(it.children, hidden);
+      if (children !== it.children) {
+        changed = true;
+        if (children.length > 0) out.push({ ...it, children });
+        continue;
+      }
+    }
+    out.push(it);
+  }
+  if (!changed) return items;
+  tidySeparators(out);
+  return out;
+}
 
 export const CONTEXT_BREADCRUMB: MenuItemDef[] = [
   { kind: "item", ic: "", label: "Copy Path" },
@@ -531,12 +589,15 @@ export const CONTEXT_EMPTY: MenuItemDef[] = [
 ];
 
 // ─── Platform gating ───────────────────────────────────────────────────────
-// Windows-only concepts (WSL, UNC, .lnk shortcuts, Authenticode) get stripped
-// from every menu structure on other platforms, and Windows wording gets a
-// display-label rename (dispatch key preserved via `action`). Runs once at
-// module load, mutating the exported arrays in place.
+// What only one platform has is stripped from every menu structure on the
+// other, and each platform's wording gets a display-label rename (the
+// dispatch key is kept as `action`). It runs once at module load, changing
+// the exported arrays in place, so the menu bar, the context menus, the
+// palette (palette.ts) and the cheatsheet (dialogs/Keybindings.tsx) all read
+// the stripped trees; keymap.ts drops the keys of stripped commands.
 
-const WIN_ONLY_LABELS = new Set([
+/** Windows-only concepts: WSL, UNC, .lnk shortcuts, Authenticode. */
+const WIN_ONLY_LABELS: ReadonlySet<string> = new Set([
   "Copy Path (WSL)",
   "Copy as WSL Path",
   "Copy as UNC",
@@ -545,30 +606,48 @@ const WIN_ONLY_LABELS = new Set([
   "Verify Signature…",
 ]);
 
+/** Unix-only concepts: octal modes (chmod can only flip read-only on
+ *  Windows), owners (chown always fails there), shell scripts, and one
+ *  root above every drive. */
+const UNIX_ONLY_LABELS: ReadonlySet<string> = new Set([
+  "Batch Permissions…",
+  "Change Owner (chown)…",
+  "Script (.sh)",
+  "Root  /",
+]);
+
 const NON_WIN_RENAMES: Record<string, string> = {
   "Reveal in Explorer": "Reveal in File Manager",
 };
 
-export function stripWinOnly(items: MenuItemDef[]): void {
+/** Windows calls it the Recycle Bin, as the app's dialogs there do. */
+const WIN_RENAMES: Record<string, string> = {
+  "Move to Trash": "Move to Recycle Bin",
+  "Trash": "Recycle Bin",
+};
+
+/** Makes a menu tree the one `windows` (or, false, any other platform)
+ *  shows, in place. */
+export function stripForPlatform(items: MenuItemDef[], windows: boolean): void {
+  const gone = windows ? UNIX_ONLY_LABELS : WIN_ONLY_LABELS;
+  const renames = windows ? WIN_RENAMES : NON_WIN_RENAMES;
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if ((it.kind === "item" || it.kind === "sub") && WIN_ONLY_LABELS.has(it.label)) {
+    if ((it.kind === "item" || it.kind === "sub") && gone.has(it.label)) {
       items.splice(i, 1);
       continue;
     }
-    if (it.kind === "item" && NON_WIN_RENAMES[it.label] && !it.action) {
+    if (it.kind === "item" && renames[it.label] && !it.action) {
       it.action = it.label;
-      it.label = NON_WIN_RENAMES[it.label];
+      it.label = renames[it.label];
     }
-    if (it.kind === "sub") stripWinOnly(it.children);
+    if (it.kind === "sub") stripForPlatform(it.children, windows);
   }
-  // collapse separators left dangling by removals
-  for (let i = items.length - 1; i >= 0; i--) {
-    const isSep = items[i].kind === "sep";
-    const prevSep = i > 0 && items[i - 1].kind === "sep";
-    if (isSep && (prevSep || i === 0 || i === items.length - 1)) items.splice(i, 1);
-  }
+  tidySeparators(items);
 }
+
+/** The commands this platform's menus don't have. */
+export const PLATFORM_STRIPPED: ReadonlySet<string> = IS_WINDOWS ? UNIX_ONLY_LABELS : WIN_ONLY_LABELS;
 
 const CONTEXT_MENUS: MenuItemDef[][] = [
   CONTEXT_FILE,
@@ -583,10 +662,7 @@ const CONTEXT_MENUS: MenuItemDef[][] = [
   CONTEXT_EMPTY,
 ];
 
-if (!IS_WINDOWS) {
-  Object.values(MENUS).forEach(stripWinOnly);
-  CONTEXT_MENUS.forEach(stripWinOnly);
-}
+for (const tree of [...Object.values(MENUS), ...CONTEXT_MENUS, PALETTE_ONLY]) stripForPlatform(tree, IS_WINDOWS);
 
 // ─── Derived lookups ───────────────────────────────────────────────────────
 // Built after platform gating so they see the final dispatch keys.

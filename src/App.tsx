@@ -5,6 +5,7 @@ import {
   Toolbar,
   FilePane,
   Palette,
+  useHtmlFlag,
   type TweakState,
   type ContextKind,
 } from "./components";
@@ -37,7 +38,7 @@ import { StatusBar } from "./StatusBar";
 import { STATUS_DEFAULTS, loadStatusItems } from "./statusItems";
 import { firstRunPins, mergePins } from "./places";
 import { Menubar, ContextMenu, setDynamicGitCwd, type MenuToggleState } from "./menus";
-import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_DEVICE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, OTHER_PANE_LABELS, type MenuItemDef, type DynamicPayload } from "./data";
+import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_DEVICE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, hiddenCommands, visibleItems, type MenuItemDef, type DynamicPayload } from "./data";
 import {
   undoLast,
   redoLast,
@@ -66,7 +67,7 @@ import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
 import { revealPath, showBlame } from "./handlers/helpers";
-import { DISPLAY_MODE_DEFAULT, DISPLAY_MODE_KEY, LAYOUT_KEY, slugify } from "./handlers/view";
+import { DISPLAY_MODE_KEY, LAYOUT_KEY, displayModeOf, savedDisplayMode, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
 import { LOOK_DEFAULTS, migrateLook } from "./look";
 import { useLook } from "./useLook";
@@ -75,7 +76,7 @@ import { NoticesHost } from "./NoticesScreen";
 import { MillerView } from "./Miller";
 import { viewRows } from "./viewRows";
 import { entryToRow, formatBytes } from "./rows";
-import { basename, normalizePath } from "./paths";
+import { basename, normalizePath, uncPath, type MappedShare } from "./paths";
 import { launchApp, openFile, withOpenWithPath } from "./openWith";
 import {
   homeDir,
@@ -89,6 +90,7 @@ import {
   findInFiles,
   cancelOp,
   clipboardCutPasted,
+  mappedShares,
   windowStart,
   type FileEntry,
   type BlameLine,
@@ -414,6 +416,19 @@ export function App() {
   } = tabLayout;
   const tabMoves = useTabMoves(tabLayout);
   const split = isSplit(layout);
+  // View → Split → Zoom Pane: only the focused pane shows, until it's
+  // toggled back or the split closes. The other pane keeps its tabs.
+  const [paneZoom, setPaneZoom] = useState(false);
+  const zoomed = split && paneZoom;
+  useEffect(() => {
+    if (!split) setPaneZoom(false);
+  }, [split]);
+  // Zoomed, the pane the focus moves to (Focus Other Pane) wasn't shown
+  // until this render, so it takes the keyboard here.
+  useEffect(() => {
+    if (zoomed && focusedPane === "files") paneRootRefs[layout.focus]?.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomed, layout.focus]);
   // The file list has the focus when the window opens, and gets it back when
   // splitting (or closing the split) rebuilds the panes' elements: the arrow
   // keys, and a screen reader, start in the list and stay in it.
@@ -464,18 +479,30 @@ export function App() {
   // Display mode is mostly CSS driven off <html data-display-mode>, but
   // Miller columns wraps the pane in more columns, so App mirrors the mode
   // in state (updated via the event setDisplayMode fires in handlers/view.ts).
-  const [displayMode, setDisplayModeState] = useState<string>(
-    () => localStorage.getItem(DISPLAY_MODE_KEY) ?? DISPLAY_MODE_DEFAULT,
-  );
+  const [displayMode, setDisplayModeState] = useState<string>(savedDisplayMode);
   useEffect(() => {
     const h = (e: Event) => setDisplayModeState((e as CustomEvent<string>).detail);
+    // Another window picked a mode. The setting is shared, so this window
+    // shows it too, and the menu's ✓ is on the mode the list is in.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== DISPLAY_MODE_KEY) return;
+      const mode = displayModeOf(e.newValue);
+      document.documentElement.setAttribute("data-display-mode", slugify(mode));
+      setDisplayModeState(mode);
+    };
     window.addEventListener("glasshouse:display-mode", h);
-    return () => window.removeEventListener("glasshouse:display-mode", h);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("glasshouse:display-mode", h);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   useEffect(() => {
+    // A mode saved under a name since cut or renamed opens as what it became
+    // (displayModeOf).
     const mode = localStorage.getItem(DISPLAY_MODE_KEY);
-    if (mode) document.documentElement.setAttribute("data-display-mode", slugify(mode));
+    if (mode) document.documentElement.setAttribute("data-display-mode", slugify(displayModeOf(mode)));
     const layout = localStorage.getItem(LAYOUT_KEY);
     if (layout) {
       document.documentElement.setAttribute("data-layout", slugify(layout));
@@ -537,6 +564,8 @@ export function App() {
         launchPending.current.properties = plan.properties;
         if (plan.problems.length > 0) dialogs.showToast({ message: `couldn't open ${plan.problems.join("; ")}`, variant: "warning" });
       }
+      // Terminal → Open in New Window: the window opens with its terminal.
+      if (opened.kind === "launch" && opened.terminal) setTermOpen(true);
       tabLayout.start(layoutFromSession(start, (_, i) => records[i]), owner);
       await loadRemotes();
     })();
@@ -679,11 +708,12 @@ export function App() {
         const termActive = focusedPane === "terminal" && !!termDrawer?.contains(e.target as Node);
         if (!termActive) {
           e.preventDefault();
-          // Split view's two file panes are two stops.
+          // Split view's two file panes are two stops (one while a pane is
+          // zoomed: the other isn't shown).
           const PANES: { id: FocusPaneId; pane?: number }[] = (() => {
             const ps: { id: FocusPaneId; pane?: number }[] = [];
             if (showSidebar) ps.push({ id: "sidebar" });
-            layout.panes.forEach((_, pane) => ps.push({ id: "files", pane }));
+            layout.panes.forEach((_, pane) => { if (!zoomed || pane === layout.focus) ps.push({ id: "files", pane }); });
             if (termOpen) ps.push({ id: "terminal" });
             return ps;
           })();
@@ -723,7 +753,7 @@ export function App() {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [activeHandle, focusedPane, showSidebar, showInspector, termOpen, layout]);
+  }, [activeHandle, focusedPane, showSidebar, showInspector, termOpen, layout, zoomed]);
 
   useEffect(() => {
     const h = (e: MouseEvent) => { e.preventDefault(); };
@@ -886,7 +916,8 @@ export function App() {
 
   const openCtxMenu = (e: MenuAnchor, items: MenuItemDef[]) => {
     // Raw cursor coords — ContextMenu measures itself and clamps into view.
-    setCtx({ x: e.clientX, y: e.clientY, items, keyboard: e.keyboard });
+    // Without the commands that would do nothing now (hiddenCommands).
+    setCtx({ x: e.clientX, y: e.clientY, items: visibleItems(items, hidden), keyboard: e.keyboard });
   };
 
   // `handle`: the pane's shown tab, which a right-click in the pane without
@@ -944,7 +975,6 @@ export function App() {
       if (!extractEligible) {
         items = items.filter(it => !(it.kind === "sub" && it.label === "Extract →"));
       }
-      if (!split) items = items.filter(it => !(it.kind === "item" && OTHER_PANE_LABELS.has(it.label)));
       // Swap single-rename for bulk-rename when multiple rows are selected.
       if (selCount > 1) {
         items = items.map(it => {
@@ -1054,6 +1084,24 @@ export function App() {
     : formatBytes(selectedFiles.reduce((acc, r) => acc + r.entry.size, 0), false);
 
   const currentCwd = activeHandle?.state.path ?? "";
+  // Windows: the mapped network drives and their shares, read when the
+  // window opens, when it gets the focus back (a drive is mapped outside
+  // glasshouse) and when the folder is on another drive.
+  const [shares, setShares] = useState<MappedShare[]>([]);
+  const driveLetter = IS_WINDOWS ? currentCwd.slice(0, 2).toUpperCase() : "";
+  useEffect(() => {
+    if (!IS_WINDOWS) return;
+    let live = true;
+    const load = () => { void mappedShares().then(s => { if (live) setShares(s); }); };
+    load();
+    window.addEventListener("focus", load);
+    return () => { live = false; window.removeEventListener("focus", load); };
+  }, [driveLetter]);
+  // What the menus, the context menus and the palette leave out now
+  // (data.ts): the split commands unsplit, Copy as UNC off a network drive.
+  const uncSource = activeHandle?.state.entries[activeHandle.state.selected[0]]?.path ?? currentCwd;
+  const unc = IS_WINDOWS && uncPath(uncSource, shares) !== null;
+  const hidden = useMemo(() => hiddenCommands({ split, unc }), [split, unc]);
   // Feed cwd into the module-level ref used by loadDynamic's "git-branches"
   // case so the Git > Branches submenu resolves against the active tab.
   useEffect(() => {
@@ -1109,7 +1157,12 @@ export function App() {
       const other = 1 - layout.focus;
       tabLayout.focusPane(other);
       setFocusedPane("files");
+      // Zoomed, the other pane is drawn by the render this starts: the
+      // effect on `layout.focus` below gives it the focus.
       paneRootRefs[other].current?.focus();
+    },
+    toggleZoom: () => {
+      if (split) setPaneZoom(z => !z);
     },
     transferToOther: (copy: boolean) => {
       const dst = tabLayout.shownHandle(1 - layout.focus)?.state.path;
@@ -1241,10 +1294,20 @@ export function App() {
   // Unsplit, the one pane (its tabs are in the title bar). Split, each pane
   // with its own tab bar, and a divider that sets their shares.
   const renderPanes = () => {
+    // Zoomed, the pane without the focus stays mounted (its scroll position
+    // and shells are kept) but isn't shown.
     const area = (p: number, body: React.ReactNode) => (
-      <div key={p} className={"split-pane" + (split && layout.focus === p ? " focused" : "")} data-tab-pane={p}>{body}</div>
+      <div key={p} className={"split-pane" + (split && layout.focus === p ? " focused" : "")} data-tab-pane={p} hidden={zoomed && layout.focus !== p}>{body}</div>
     );
     if (!split) return area(0, renderPane(0));
+    // The way back from Zoom Pane for the mouse, in the shown pane's tab bar.
+    const unzoom = zoomed ? (
+      <button type="button" className="tab-btn zoom-on" title="Show both panes (View → Split → Zoom Pane)" aria-label="Show both panes"
+        onClick={() => setPaneZoom(false)}>
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0.5 0.5h9v9h-9zM5 0.5v9" /></svg>
+        <span>zoomed</span>
+      </button>
+    ) : undefined;
     const strip = (p: number) => {
       const pane = layout.panes[p];
       return (
@@ -1258,17 +1321,18 @@ export function App() {
           onTabContext={onTabContext(p)}
           onTabPointerDown={tabMoves.onTabPointerDown(p)}
           tabPaths={pane.tabs.map(t => tabHandles[t.id]?.state.path)}
+          actions={unzoom}
         />
       );
     };
-    const share = `${layout.ratio}fr 5px ${1 - layout.ratio}fr`;
+    const share = zoomed ? "1fr" : `${layout.ratio}fr 5px ${1 - layout.ratio}fr`;
     return (
       <div
-        className={"split split-" + layout.dir}
+        className={"split split-" + layout.dir + (zoomed ? " zoomed" : "")}
         style={layout.dir === "row" ? { gridTemplateColumns: share } : { gridTemplateRows: share }}
       >
         {area(0, <>{strip(0)}{renderPane(0)}</>)}
-        <div
+        {!zoomed && <div
           className="split-divider"
           role="separator"
           aria-orientation={layout.dir === "row" ? "vertical" : "horizontal"}
@@ -1287,15 +1351,19 @@ export function App() {
             window.addEventListener("pointerup", up);
           }}
           onDoubleClick={() => tabLayout.update(l => setRatio(l, 0.5))}
-        />
+        />}
         {area(1, <>{strip(1)}{renderPane(1)}</>)}
       </div>
     );
   };
 
-  // What the menus' ✓ marks follow.
+  // What the menus' ✓ marks follow. Full screen is the window's own state
+  // (useLook.ts), so a window manager's shortcut for it shows too.
+  const fullScreen = useHtmlFlag("data-fullscreen");
   const menuToggles: MenuToggleState = {
     split: split ? layout.dir : null,
+    paneZoom: zoomed,
+    fullScreen,
     tweaks: state,
     sidebarVisible: showSidebar,
     statusBarVisible: showStatusBar,
@@ -1324,6 +1392,7 @@ export function App() {
         onCommand={handleMenuCommand}
         onPayload={handleMenuPayload}
         toggles={menuToggles}
+        hidden={hidden}
       />
       <Toolbar
         path={activeHandle?.state.path ?? ""}
@@ -1450,7 +1519,7 @@ export function App() {
         onToggleTerm={() => setTermOpen(v => !v)}
       />}
 
-      {palOpen && <Palette onClose={() => setPalOpen(false)} onCommand={handleMenuCommand} />}
+      {palOpen && <Palette onClose={() => setPalOpen(false)} onCommand={handleMenuCommand} hidden={hidden} />}
       {ctx && <ContextMenu items={ctx.items} x={ctx.x} y={ctx.y} keyboard={ctx.keyboard} onClose={() => { setCtx(null); cmdState.contextTarget = null; }} onCommand={handleMenuCommand} onPayload={handleMenuPayload} toggles={menuToggles} />}
       {quickLookOpen && selectedFile && (
         <QuickLook file={selectedFile} onClose={() => setQuickLookOpen(false)} />

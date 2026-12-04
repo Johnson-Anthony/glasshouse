@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { MENUS, type MenuItemDef, type DynamicPayload, type DynamicSource } from "./data";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { MENUS, visibleItems, type MenuItemDef, type DynamicPayload, type DynamicSource } from "./data";
 import { gitBranchList, listShellProfiles, openWithApps, readPins, readRecent } from "./api";
 import { openWithMenuItems } from "./openWith";
 import { getVersion } from "@tauri-apps/api/app";
 import type { TweakState } from "./components";
-import { DISPLAY_MODE_DEFAULT, DISPLAY_MODE_KEY, LAYOUT_DEFAULT, LAYOUT_KEY, SORT_KEY_OF } from "./handlers/view";
+import { LAYOUT_DEFAULT, LAYOUT_KEY, SORT_KEY_OF, savedDisplayMode } from "./handlers/view";
 import type { SortDir, SortKey } from "./state";
 import type { SplitDir } from "./tabLayout";
 import { isModalOpen } from "./dialogs/modal";
@@ -143,6 +143,10 @@ function useExpandedItems(items: MenuItemDef[], trigger: unknown): MenuItemDef[]
 export interface MenuToggleState {
   /** How the window is split, or null when it isn't. */
   split?: SplitDir | null;
+  /** Zoom Pane is on: only the focused pane of the split shows. */
+  paneZoom?: boolean;
+  /** The window is full screen. */
+  fullScreen?: boolean;
   tweaks?: TweakState;
   sidebarVisible?: boolean;
   statusBarVisible?: boolean;
@@ -165,10 +169,7 @@ export function resolveChecked(item: MenuItemDef, toggles: MenuToggleState, pare
     if (key) return key === toggles.sortKey;
     if (item.label === "Descending") return toggles.sortDir === "desc";
   }
-  if (parentLabel === "Display Mode") {
-    const stored = localStorage.getItem(DISPLAY_MODE_KEY) ?? DISPLAY_MODE_DEFAULT;
-    return item.label === stored;
-  }
+  if (parentLabel === "Display Mode") return item.label === savedDisplayMode();
   if (parentLabel === "Layout") {
     const stored = localStorage.getItem(LAYOUT_KEY) ?? LAYOUT_DEFAULT;
     return item.label === stored;
@@ -179,6 +180,10 @@ export function resolveChecked(item: MenuItemDef, toggles: MenuToggleState, pare
       return toggles.split === "row";
     case "Split Top and Bottom":
       return toggles.split === "column";
+    case "Zoom Pane":
+      return !!toggles.paneZoom;
+    case "Full Screen":
+      return !!toggles.fullScreen;
     case "Show Hidden Files":
     case "Show Hidden":
       return !!tw?.hidden;
@@ -335,7 +340,12 @@ export interface MenubarProps {
   onCommand: (label: string) => void;
   onPayload?: (payload: DynamicPayload) => void;
   toggles?: MenuToggleState;
+  /** Commands to leave out in the window's present state (data.ts's
+   *  `hiddenCommands`). Keep it the same set while that state holds. */
+  hidden?: ReadonlySet<string>;
 }
+
+const NOTHING_HIDDEN: ReadonlySet<string> = new Set();
 
 const TITLES = Object.keys(MENUS);
 /** Each title's underlined letter (an index into it). */
@@ -369,7 +379,12 @@ function MenubarDropdown({
   );
 }
 
-export function Menubar({ onOpenPalette, onCommand, onPayload, toggles }: MenubarProps) {
+export function Menubar({ onOpenPalette, onCommand, onPayload, toggles, hidden = NOTHING_HIDDEN }: MenubarProps) {
+  // Each menu as it is now: without the commands this state leaves out.
+  const menus = useMemo(
+    () => Object.fromEntries(TITLES.map(k => [k, visibleItems(MENUS[k], hidden)])) as Record<string, MenuItemDef[]>,
+    [hidden],
+  );
   const [bar, setBarState] = useState<BarState>(IDLE);
   // The key handlers read the state as of the last key, not the last render.
   const barRef = useRef(bar);
@@ -397,7 +412,7 @@ export function Menubar({ onOpenPalette, onCommand, onPayload, toggles }: Menuba
   const openMenu = (k: string, path: MenuPath) => { engage(); setBar({ open: k, hot: null, path }); };
   const highlight = (k: string) => { engage(); setBar({ open: null, hot: k, path: [] }); };
   const neighbour = (k: string, d: number) => TITLES[(TITLES.indexOf(k) + d + TITLES.length) % TITLES.length];
-  const openOnFirst = (k: string) => openMenu(k, [firstIndex(MENUS[k])]);
+  const openOnFirst = (k: string) => openMenu(k, [firstIndex(menus[k])]);
   const run = (it: ItemDef) => {
     // Focus goes back first, so a command that moves it (a field, a dialog) wins.
     leave();
@@ -519,7 +534,7 @@ export function Menubar({ onOpenPalette, onCommand, onPayload, toggles }: Menuba
         return;
       case "ArrowUp":
         e.preventDefault();
-        openMenu(hot, [lastIndex(MENUS[hot])]);
+        openMenu(hot, [lastIndex(menus[hot])]);
         return;
       case "Escape":
         e.preventDefault();
@@ -561,7 +576,7 @@ export function Menubar({ onOpenPalette, onCommand, onPayload, toggles }: Menuba
             </span>
             {bar.open === k && (
               <MenubarDropdown
-                items={MENUS[k]}
+                items={menus[k]}
                 itemsRef={itemsRef}
                 path={bar.path}
                 setPath={(path) => setBar({ ...barRef.current, path })}

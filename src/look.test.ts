@@ -1,5 +1,5 @@
 // The look's rules: loading saved settings (old and new), the theme System
-// shows, View → Switch Theme, presets, and what reaches <html>.
+// shows, Next Theme, presets, and what reaches <html>.
 import { describe, expect, it } from "vitest";
 import {
   FONT_NERD_MONO, FONT_SYSTEM, LOOK_CLASSIC, LOOK_DEFAULTS, LOOK_KEYS, LOOK_VERSION, PRESETS,

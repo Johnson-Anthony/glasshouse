@@ -123,6 +123,15 @@ describe("COMMAND_CHAIN", () => {
     expect(ctx.app!.setShowInspector).toHaveBeenCalled();
     expect(targetHandler("Inspector", ctx)).toBe(false);
   });
+
+  it("Zoom Pane toggles the split's zoom, and Full Screen the window's own full screen", () => {
+    const toggleZoom = vi.fn();
+    const ctx = makeCtx(null, [], { panes: { toggleZoom } });
+    expect(appHandler("Zoom Pane", ctx)).toBe(true);
+    expect(toggleZoom).toHaveBeenCalledOnce();
+    expect(appHandler("Full Screen", ctx)).toBe(true);
+    expect(api.winToggleFullscreen).toHaveBeenCalledOnce();
+  });
 });
 
 describe("fileOpsHandler", () => {

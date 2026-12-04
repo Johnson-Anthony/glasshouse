@@ -3,7 +3,7 @@
 // <html>. The rules are in look.ts.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { onWinMaximized, winSetTheme, winTheme } from "./api";
+import { onWinShape, winSetTheme, winTheme, type WinShape } from "./api";
 import { LOOK_APPLIED, applyLookAttrs, lookAttrs, migrateLook, resolveTheme, themeScheme, type LookState, type OsLook } from "./look";
 import { IS_WINDOWS } from "./platform";
 import { getUserThemes, installUserThemeStyles, isKnownTheme, userThemeScheme, useUserThemes, DRAFT_ID } from "./userThemes";
@@ -107,11 +107,14 @@ export function useLook(look: LookState): string {
 
   useEffect(() => { void syncWindowTheme(system, scheme); }, [system, scheme]);
 
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => onWinMaximized(setMaximized), []);
+  // Whether the window is maximized or full screen: no frame around the
+  // app then, and the title bar says how to get back (components.tsx).
+  const [shape, setShape] = useState<WinShape>({ maximized: false, fullscreen: false });
+  useEffect(() => onWinShape(setShape), []);
   useEffect(() => {
-    document.documentElement.setAttribute("data-maximized", maximized ? "on" : "off");
-  }, [maximized]);
+    document.documentElement.setAttribute("data-maximized", shape.maximized ? "on" : "off");
+    document.documentElement.setAttribute("data-fullscreen", shape.fullscreen ? "on" : "off");
+  }, [shape.maximized, shape.fullscreen]);
 
   return themeId;
 }

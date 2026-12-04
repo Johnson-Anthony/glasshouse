@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Palette } from "./components";
 import { PALETTE_ENTRIES } from "./palette";
+import { hiddenCommands } from "./data";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -88,7 +89,28 @@ describe("Palette", () => {
   it("sends the item's dispatch label, not its name", async () => {
     await type("open in new window");
     await press("Enter");
-    expect(onCommand).toHaveBeenCalledWith("New Window");
+    expect(onCommand).toHaveBeenCalledWith("Terminal in New Window");
+  });
+
+  it("leaves out the commands that would do nothing now, listed or searched for", async () => {
+    // Unsplit, as App passes it (data.ts's hiddenCommands).
+    const hidden = hiddenCommands({ split: false, unc: false });
+    await act(async () => { root.render(<Palette onClose={onClose} onCommand={onCommand} hidden={hidden} />); });
+    const names = () => rows().map(nameOf);
+    expect(names()).not.toContain("Zoom Pane");
+    expect(names()).toContain("Split Side by Side");
+    await type("zoom pane");
+    expect(names()).not.toContain("Zoom Pane");
+    await type("swap panes");
+    expect(names()).not.toContain("Swap Panes");
+    await type("copy to other pane");
+    expect(names()).not.toContain("Copy to Other Pane");
+    // Split, they're back.
+    await act(async () => { root.render(<Palette onClose={onClose} onCommand={onCommand} hidden={hiddenCommands({ split: true, unc: false })} />); });
+    await type("zoom pane");
+    expect(nameOf(rows()[0])).toBe("Zoom Pane");
+    await press("Enter");
+    expect(onCommand).toHaveBeenCalledWith("Zoom Pane");
   });
 
   it("moves the highlight down the rows as shown", async () => {

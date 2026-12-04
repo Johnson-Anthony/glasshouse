@@ -172,6 +172,10 @@ function TermPane({ profile, cwd, visible, open, follow, height, onExit }: TermP
     fitRef.current = fit;
     try { fit.fit(); } catch { /* ignore */ }
 
+    // F11 is the window's (Full Screen) here as everywhere: xterm would
+    // send it to the shell and stop it, and the keymap would never see it.
+    term.attachCustomKeyEventHandler(e => !(e.key === "F11" && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey));
+
     term.onData(d => {
       promptRef.current.input(d, term.buffer.active.type === "alternate");
       const id = sessionRef.current; if (id) void ptyWrite(id, d);
