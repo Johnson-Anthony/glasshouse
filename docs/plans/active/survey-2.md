@@ -37,7 +37,7 @@ On 2026-11-11, four read-only agents surveyed the app (at `45ea31b`): frontend b
 | 24 | tags-follow | frontend | M | merged (`festive-leakey-a10edf`, 11-13) |
 | 25 | folder-size | both | S–M | merged 12-04 (`claude/folder-size`; plan in `docs/plans/completed/folder-size.md`) |
 | **Wave 6: tests, CI and dependencies** |||||
-| 26 | test-gaps | both | S | queued |
+| 26 | test-gaps | both | S | running (12-04, release push) |
 | 27 | ci-hygiene | CI | S | merged (7bb4385) |
 | 28 | deps-bump | both | M | queued |
 | **User requests** |||||

@@ -36,7 +36,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 49 | appimage-menu-entry | both | M | running (12-04, release push; split from 35 on 11-20) |
 | 50 | split-and-tear-off | both | L | merged 11-21: phase 1 split view (11-20), phase 2 one process with many windows, phase 3 tear-off (user request 11-20: "split view for tabs" and dragging tabs into their own window "like you can with browsers"; one process with many windows, in three phases) |
 | 51 | thumbnails | both | M | running (12-04, release push; split from survey-2 task 16 on 11-23) |
-| 52 | small-fixes | both | S | queued (11-23: the long-path overflow and the screen-edge drag handoff from Found by tasks) |
+| 52 | small-fixes | both | S | running (12-04, release push; 11-23: the long-path overflow and the screen-edge drag handoff from Found by tasks) |
 | 53 | a11y-rest | frontend | M | merged 12-04 (`claude/a11y-rest`; plan in `docs/plans/completed/a11y-rest.md`) |
 | 54 | chooser-open-stutter | both | S–M | merged 12-04 (`claude/chooser-open-stutter`; plan in `docs/plans/completed/chooser-open-stutter.md`; the owner's report) |
 | 55 | archive-open | both | M–L | merged 12-04 (`claude/archive-open`; plan in `docs/plans/completed/archive-open.md`; the owner's report) |
