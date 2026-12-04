@@ -65,6 +65,7 @@ import { useTabLayout } from "./useTabLayout";
 import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
+import { isKnownInside, withoutRefused } from "./archivePlace";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_DEFAULT, DISPLAY_MODE_KEY, LAYOUT_KEY, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
@@ -951,8 +952,10 @@ export function App() {
       if (!blameEligible) {
         items = items.filter(it => !(it.kind === "item" && it.label === "Git: Blame"));
       }
-      // Extract only makes sense for a single archive the backend can unpack.
-      const extractEligible =
+      // Extract only makes sense for a single archive the backend can unpack,
+      // or inside an archive, for what's selected there.
+      const inArchive = !!st?.archive;
+      const extractEligible = inArchive ? selCount > 0 :
         selCount === 1 && !!firstEntry &&
         firstEntry.kind !== "folder" && canExtractArchive(firstEntry.name);
       if (!extractEligible) {
@@ -968,10 +971,12 @@ export function App() {
           return it;
         });
       }
+      // Inside an archive, what would write there isn't offered.
+      if (inArchive) items = withoutRefused(items);
       openCtxMenu(e, withOpenWithPath(items, firstPath));
       return;
     }
-    openCtxMenu(e, CONTEXT_EMPTY);
+    openCtxMenu(e, handle?.state.archive ? withoutRefused(CONTEXT_EMPTY) : CONTEXT_EMPTY);
   };
 
   const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind, device?: Drive) => {
@@ -1023,7 +1028,7 @@ export function App() {
         menu = CONTEXT_SIDEBAR;
         break;
     }
-    openCtxMenu(e, menu);
+    openCtxMenu(e, isKnownInside(path) ? withoutRefused(menu) : menu);
   };
 
   const onTabContext = (pane: number) => (e: React.MouseEvent, tabIndex: number) => {
@@ -1037,7 +1042,7 @@ export function App() {
 
   const onCrumbContext = (e: React.MouseEvent, path: string) => {
     cmdState.contextTarget = { kind: "breadcrumb", path };
-    openCtxMenu(e, CONTEXT_BREADCRUMB);
+    openCtxMenu(e, isKnownInside(path) ? withoutRefused(CONTEXT_BREADCRUMB) : CONTEXT_BREADCRUMB);
   };
 
   // Each pane's rows; the focused pane's drive the Inspector and status bar.

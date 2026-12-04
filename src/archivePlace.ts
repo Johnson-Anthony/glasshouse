@@ -8,6 +8,7 @@
 // See docs/decisions/2026-12-04-archive-open-*.md.
 import { archiveLocate, archiveMeasure, pathSpace, placeKind, type ArchiveInfo } from "./api";
 import { shownName } from "./bidi";
+import type { MenuItemDef } from "./data";
 import { formatSize } from "./locale";
 import { basename, normalizePath, parentPath } from "./paths";
 
@@ -104,17 +105,22 @@ const REFUSED: Record<Refusal, readonly string[]> = {
     "Batch Permissions…", "Change Owner (chown)…", "Find & Replace in Files",
     "Zip (.zip)", "ZIP (bundled)", "ZIP (each individually)", "Tar + gzip (.tar.gz)", "TAR.GZ",
     "Tar + zstd (.tar.zst)", "7-zip (.7z)", "7-Zip",
-    "Screenshot → Auto-sort",
+    "Screenshot → Auto-sort", "Compress to ZIP…",
   ],
   // They hand the file itself to another program.
-  extract: ["Verify Signature…", "Run Script on Selection…", "Choose App…", "VS Code", "Custom Command…"],
+  extract: [
+    "Verify Signature…", "Run Script on Selection…", "Choose App…", "VS Code", "Open in VS Code", "Custom Command…",
+    // A shell can't `cd` into an archive.
+    "Copy as Command",
+  ],
   git: [
     "Status", "Stage Selected", "Unstage Selected", "Commit…", "Commit Amend", "Pull", "Push", "Fetch All",
     "New Branch…", "Checkout…", "Merge…", "Rebase onto…", "Log (graph)", "Blame Selected", "Stash",
     "Discard Changes", "Clean Untracked…", "Git: Checkout Branch →",
     "Git: Stage", "Git: Unstage", "Git: Discard changes", "Git: Blame",
+    "Select Modified (Git)", "Select Untracked",
   ],
-  tags: ["Add Tag…", "Remove Tag…", "Clear All Tags"],
+  tags: ["Add Tag…", "Remove Tag…", "Clear All Tags", "Select by Tag →"],
   search: ["Find in Files"],
 };
 
@@ -129,8 +135,61 @@ export const ARCHIVE_REFUSED: ReadonlyMap<string, Refusal> = new Map(
  *  context-menu and palette command to be here or in `ARCHIVE_REFUSED`, so
  *  a new command can't reach an archive unconsidered. */
 export const ARCHIVE_OK: ReadonlySet<string> = new Set<string>([
-  // (filled in below)
+  // Reading, and copying out (a copy from an archive extracts: copy_entry).
+  "Open", "Default App", "Text Editor (.txt)", "Copy", "Copy Path", "Copy to Other Pane",
+  "Extract Here", "Extract to Folder…", "Properties", "Checksum SHA256", "Checksum (SHA256)",
+  "Hash SHA256 of Selection", "Compare Files (diff)", "Diff with Clipboard", "Find File by Name (fuzzy)",
+  "Reveal in Explorer", "Clipboard Stack", "File Queue",
+  // These go to the folder that holds the archive (realFolderOf).
+  "Open in Terminal", "Terminal", "New Terminal Tab", "Toggle Drawer", "Follow Folder", "Zoom Pane",
+  // Windows paths of the same text.
+  "Copy Path (WSL)", "Copy as WSL Path", "Copy as UNC",
+  // Selection.
+  "Select All", "Invert Selection", "Deselect", "Select by Pattern…", "Select by Regex…", "Select by Extension →",
+  "Expand Selection to Folder", "Extend to Line End (Visual)", "Add Next Match",
+  // Places: an archive and the folders inside it are places like any other.
+  "Back", "Forward", "Up", "Open Parent", "Previous Location", "Next Location", "Home", "Root  /", "Desktop",
+  "Documents", "Downloads", "Pictures", "Go to Path…", "Go to WSL Distro…", "Trash", "Open Recent →",
+  "Jump to Bookmark →", "Clear History", "Bookmark This Folder", "Bookmark Folder", "Add Bookmark", "Pin", "Unpin",
+  "Move pin up", "Move pin down", "Manage Bookmarks…", "Open in New Tab", "Open in New Window",
+  "Connect to Server…", "Manage Remotes…", "Connect", "Edit…", "Remove", "Mount", "Unmount", "Eject",
+  // Tabs, windows and panes.
+  "New Tab", "New Window", "New Private Session", "Open…", "Close Tab", "Close Other Tabs", "Duplicate Tab",
+  "Move Tab to Other Pane", "Move Tab to New Window", "Next Tab", "Prev Tab", "Quit",
+  "Tree + Pane + Inspector", "Single Pane", "Split Side by Side", "Split Top and Bottom", "Focus Other Pane",
+  "Swap Panes", "Close Split",
+  // The view.
+  "Details (rows)", "Compact List", "Icons", "Tiles", "Grid (thumbs)", "Tree Flat", "Miller Columns (ranger)",
+  "Name", "Size", "Modified", "Type", "Type / Extension", "Git Column", "Tag / Color", "Descending", "Folders First",
+  "Show Hidden Files", "Toggle Hidden Files", "Show File Extensions", "Show Git Gutters", "Sidebar", "Inspector",
+  "Status Bar", "Zoom In", "Zoom Out", "Reset Zoom", "Full Screen", "Refresh", "Switch Theme →",
+  // The app: undo and redo act on their own paths, which a write never has here.
+  "Undo", "Redo", "Preferences…", "Command Palette", "Keybindings Cheatsheet", "Documentation", "Release Notes",
+  "Report Bug…", "Open Log Folder", "Check for Updates", "About", "Third-party Notices",
+  "Export Layout (.glasshouserc)", "Import Layout (.glasshouserc)",
 ]);
+
+/** A context menu for a place inside an archive: without what it refuses
+ *  (a menu item can't be greyed out here), and without separators and
+ *  submenus that leaves empty. */
+export function withoutRefused(items: readonly MenuItemDef[]): MenuItemDef[] {
+  const kept = items.flatMap<MenuItemDef>(it => {
+    if (it.kind === "item") return ARCHIVE_REFUSED.has(it.action ?? it.label) ? [] : [it];
+    if (it.kind === "sub") {
+      const children = withoutRefused(it.children);
+      return children.some(c => c.kind === "item" || c.kind === "sub" || c.kind === "dynamic") ? [{ ...it, children }] : [];
+    }
+    return [it];
+  });
+  return kept.filter((it, i) => it.kind !== "sep" || (i > 0 && i < kept.length - 1 && kept[i - 1].kind !== "sep"));
+}
+
+/** Whether `path` is below an archive's root, by the listings so far: an
+ *  entry, not the archive file itself. */
+export function isKnownInside(path: string): boolean {
+  const file = knownArchiveOf(path);
+  return file !== null && normalizePath(file) !== normalizePath(path);
+}
 
 /** The sentence for a refused command. `archive` is the archive file. */
 export function refusalText(label: string, why: Refusal, archive: string): string {
