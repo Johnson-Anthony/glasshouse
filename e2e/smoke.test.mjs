@@ -682,6 +682,10 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
   // The trash records the real path. Undo brings the file and its tag
   // back, and Redo, which trashes by the recorded path, takes both again.
   await session.click(await row("note.txt"));
+  // The key goes by the selection the page has drawn: pressed in the same
+  // instant as the click, it found none (seen once the sidebar became a tree).
+  await waitFor("note.txt selected", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].some(n => n.textContent.trim() === "note.txt")));
   await session.chord([Keys.DELETE]);
   await listing("the row gone to the trash", names => !names.includes("note.txt"));
   assert.ok(!existsSync(join(real, "note.txt")));
