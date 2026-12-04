@@ -10,6 +10,7 @@ pub mod drag_out;
 #[cfg(windows)]
 pub(crate) mod drive_letters;
 pub mod file_info;
+pub mod folder_size;
 pub mod fs_ops;
 pub mod git;
 pub mod hash;

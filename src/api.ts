@@ -566,6 +566,31 @@ export function archiveMeasure(paths: string[]): Promise<ArchiveMeasure> {
   return safe(() => invoke<ArchiveMeasure>("archive_measure", { paths }), { files: 0, folders: 0, bytes: 0 });
 }
 
+/** A folder's size, added up from its entries' metadata
+ *  (`commands/folder_size.rs`), and what was left out of it. */
+export interface FolderSize {
+  files: number;
+  /** Folders under the ones asked about. */
+  folders: number;
+  /** Links, counted and not followed. */
+  links: number;
+  /** The files' own sizes; a file with several hard links once. */
+  bytes: number;
+  /** The space they take on the drive; null where it isn't known. */
+  on_disk: number | null;
+  unreadable: number;
+  /** Cloud folders not walked (asked with `cloud` false). */
+  cloud_left: number;
+  /** Other file systems mounted inside, not entered. */
+  other_drives: number;
+}
+
+/** Adds up `paths`. With `cloud` false, folders on a cloud place are left
+ *  out (`cloud_left`); pass true only when the person asked for them. */
+export function folderSize(paths: string[], cloud: boolean, opId?: string): Promise<FolderSize> {
+  return mustInvoke<FolderSize>("folder_size", { paths, cloud, opId });
+}
+
 /** What the Inspector shows for an archive file. */
 export interface ArchiveSummary {
   /** From the file's first bytes; null when they're no archive's. */

@@ -155,6 +155,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::archive_view::archive_measure,
             commands::archive_view::archive_summary,
             commands::archive_view::archive_read_entry,
+            commands::folder_size::folder_size,
             commands::hash::hash_sha256,
             commands::launch::open_with_default,
             commands::open_with::open_with_apps,

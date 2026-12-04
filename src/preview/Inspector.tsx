@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import type { FileRow, FileKind } from "../data";
 import { shownName } from "../bidi";
 import { FileName } from "../FileName";
+import { FolderSizeValue } from "../FolderSizeValue";
 import { archiveSummary, fileStatExtended, gitFileInfo, setPermissions, type ArchiveSummary, type FileEntry, type FileStatExt, type GitFileInfo } from "../api";
 import { isKnownInside } from "../archivePlace";
 import { formatSize } from "../locale";
@@ -376,7 +377,11 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
       <div className="insp-section">
         <h4>METADATA</h4>
         <dl className="kv">
-          <dt>size</dt><dd>{f.size}</dd>
+          {/* A folder is counted only on a click: the Inspector follows the
+              selection, and a walk per folder passed would be waste. */}
+          <dt>size</dt><dd>{f.entry.kind === "folder"
+            ? <FolderSizeValue key={f.entry.path} path={f.entry.path} name={f.entry.name} auto={false} cloud={f.entry.cloud} />
+            : f.size}</dd>
           <dt>modified</dt><dd>{f.date}</dd>
           <dt>created</dt><dd>{createdStr}</dd>
           <dt>owner</dt><dd title={ownerStr}>{ownerStr}</dd>
