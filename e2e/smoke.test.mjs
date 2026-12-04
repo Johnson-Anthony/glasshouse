@@ -1386,9 +1386,9 @@ test("thumbnails in the card modes", { timeout: 300_000 }, async () => {
     await waitFor(`a listing of ${path}`, async () => (await crumb()) === basename(path) &&
       (await session.execute(w => [...document.querySelectorAll(".pane .row .name")].some(n => n.textContent.trim() === w), want)), { timeoutMs: 45_000 });
   };
-  // Each card's name and whether its icon holds a picture.
+  // Each card's name (without a link's ↪ mark) and whether its icon holds a picture.
   const cards = () => session.execute(() => [...document.querySelectorAll(".split-pane:not([hidden]) .pane .row")].map(r => ({
-    name: r.querySelector(".name").textContent.trim(),
+    name: r.querySelector(".name").textContent.trim().replace(/\s*↪$/, ""),
     pic: r.querySelector(".ic img.thumb")?.getAttribute("src")?.slice(0, 22) ?? null,
   })));
   const pictured = async () => (await cards()).filter(c => c.pic).map(c => c.name);
@@ -1405,7 +1405,9 @@ test("thumbnails in the card modes", { timeout: 300_000 }, async () => {
   assert.equal(all.length, 300 + 2 + (IS_WINDOWS ? 0 : 1));
   assert.match(all.find(c => c.name === "pic-000.png").pic, /^data:image\/(jpeg|png);/);
   for (const name of ["aaa-broken.png", "aaa-notes.txt", ...(IS_WINDOWS ? [] : ["aaa-link-out.png"])]) {
-    assert.equal(all.find(c => c.name === name).pic, null, `${name} keeps its icon`);
+    const card = all.find(c => c.name === name);
+    assert.ok(card, `${name} is listed (first cards: ${all.slice(0, 5).map(c => c.name).join(", ")})`);
+    assert.equal(card.pic, null, `${name} keeps its icon`);
   }
   assert.ok(first.length < 300, `only the cards near the screen have pictures, not all 300 (${first.length})`);
   assert.equal(all.find(c => c.name === "pic-299.png").pic, null, "the last card, far below, has none yet");
