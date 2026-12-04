@@ -74,13 +74,22 @@ export function reportTransfer(res: TransferResult, op: TransferOp, onlyIfNotabl
   const left = leftDetails(res, op);
   if (left) {
     // What the user chose to skip, one question at a time or by "skip
-    // all": the toast counts it by kind, stays longer, and opens the list.
+    // all": the toast counts it by kind and opens the list. It stays until
+    // it's dismissed, because it's the only way to that list, and whoever
+    // answered "skip all" early in a long copy may be back much later.
+    let listOpen = false;
     dialogs.showToast({
       ...summarize(res, op, IS_WINDOWS),
-      timeout: SKIPPED_TOAST_MS,
+      sticky: true,
       action: {
         label: "show skipped",
-        run: () => { void dialogs.showAlert({ title: `skipped ${count(res.left.length, "item")}`, variant: "warning", message: left }); },
+        run: () => {
+          // The toast is above the list it opened: a second press waits.
+          if (listOpen) return;
+          listOpen = true;
+          const title = `skipped ${count(res.left.length, "item")}`;
+          void dialogs.showAlert({ title, variant: "warning", message: left }).finally(() => { listOpen = false; });
+        },
       },
     });
   } else if (!(onlyIfNotable && clean)) dialogs.showToast(summarize(res, op, IS_WINDOWS));
@@ -89,10 +98,6 @@ export function reportTransfer(res: TransferResult, op: TransferOp, onlyIfNotabl
     void dialogs.showAlert({ title: `${op} failed`, variant: "error", message: details });
   }
 }
-
-/** How long the toast of a transfer that skipped something stays: long
- *  enough to reach its "show skipped" button. */
-const SKIPPED_TOAST_MS = 15_000;
 
 /** Undo for a finished transfer: delete the new copies, or move items back
  *  (into what's left of a folder that was moved in part). Redo copies or

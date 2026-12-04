@@ -7,7 +7,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 ### New
 
 - **A folder copy or move asks about an item it can't write where it's going** (a link, a name the drive doesn't allow, a pipe or device, a file that can't be read): skip it, skip all of that kind, copy what a link points to, or cancel. The same from Paste, drops, Copy to… and Move to….
-- **A copy or move that skipped anything says how many of each kind,** with "show skipped" to list them; a move leaves them where they were. The operations tray shows the count while it runs.
+- **A copy or move that skipped anything says how many of each kind,** in a message that stays until you dismiss it, with "show skipped" to list them; a move leaves them where they were. The operations tray shows the count while it runs.
 - **Cloud files are marked.** On Windows: files that aren't downloaded. On Linux: files on rclone, onedriver, Google Drive and WebDAV mounts. Screen readers read the mark with the name.
 - **Previews of cloud files wait for "show preview".** Find in Files leaves them out and counts them, with "search them too". Find & Replace leaves them unchanged and says how many.
 - **Dates, sizes and counts follow your system's regional format.** With German formats the Modified column reads 23.11.2026, 14:05 and sizes 5,2 kB; with US formats 11/23/2026, 2:05 PM and 5.2 kB, whatever language the system is in. A system with no format set keeps 2026-11-23 14:05.
