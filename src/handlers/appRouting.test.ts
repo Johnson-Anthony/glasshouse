@@ -13,6 +13,7 @@ import { COMMAND_CHAIN, HANDLERS, type AppCommands, type Handler, type HandlerCt
 import { appHandler } from "./app";
 import { deleteConfirmText, fileOpsHandler } from "./fileOps";
 import { targetHandler } from "./target";
+import { archiveGate } from "./archiveGate";
 
 // The handlers moved out of App.tsx, routed the way App's router does. Every
 // backend call is a no-op mock and dialogs answer like a user who cancels.
@@ -100,8 +101,8 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("COMMAND_CHAIN", () => {
-  it("puts the context-menu target, app and file-op handlers before the feature handlers", () => {
-    expect(COMMAND_CHAIN).toEqual([targetHandler, appHandler, fileOpsHandler, ...HANDLERS]);
+  it("puts the archive gate, then the context-menu target, app and file-op handlers before the feature handlers", () => {
+    expect(COMMAND_CHAIN).toEqual([archiveGate, targetHandler, appHandler, fileOpsHandler, ...HANDLERS]);
   });
 
   it("routes every app.ts case to appHandler", async () => {
