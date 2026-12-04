@@ -4,7 +4,7 @@ For a release package on a real login, not a nested or headless session. [README
 
 **Where to run it.** Cover at least:
 - **Packages (L1–L2, L12):** Ubuntu 22.04 and Debian 12, the oldest releases the packages support, on x86-64 and, if you can, arm64.
-- **Desktops (L3–L11, L13, L14):** GNOME on Wayland, KDE Plasma on Wayland, and one X11 session (Xfce, Cinnamon or MATE, or GNOME's or Plasma's X11 session where the release still has one).
+- **Desktops (L3–L11, L13, L14, L17):** GNOME on Wayland, KDE Plasma on Wayland, and one X11 session (Xfce, Cinnamon or MATE, or GNOME's or Plasma's X11 session where the release still has one).
 - **Open and save dialogs (L7):** a release with xdg-desktop-portal 1.17 or newer, such as Ubuntu 24.04, Debian 13 or a current Fedora, plus Debian 12 or Ubuntu 22.04 to check that the switch stays off there.
 
 Note before you start: the distribution and release, the processor (`uname -m`), the desktop and session (`echo $XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`), the display scale, the portal's version (`/usr/libexec/xdg-desktop-portal --version`; the path varies), and for the .deb the WebKitGTK version (`dpkg -s libwebkit2gtk-4.1-0 | grep Version`).
@@ -207,3 +207,26 @@ Orca on GNOME (Super+Alt+S turns it on and off) or `orca` in a terminal elsewher
 - [ ] **L16.17** A German or Nordic keyboard layout (Settings → Keyboard): Ctrl+# (German: the key left of Enter) or Ctrl+' (Nordic) → the view splits, as Ctrl+\\ does on a US layout. Ctrl+AltGr+ß or Ctrl+AltGr++ may or may not; the menu item always does.
 - [ ] **L16.18** Settings → Accessibility → High Contrast, with glasshouse's theme on System → a high-contrast theme is used; the focused row, the selected rows and the focused tab are each clearly marked.
 - [ ] **L16.19** Settings → Accessibility → Reduce Animation, with Preferences → effects → motion on "system" → menus and dialogs appear at once, with no fade or slide.
+
+## L17. Devices in the sidebar
+
+Have a USB stick, and if you can an external USB disk with two partitions, a card reader, a disc drive and a share on another machine. Use sticks and shares of your own with nothing on them you'd miss.
+
+- [ ] **L17.1** With glasshouse open, plug in a USB stick → its row appears under DEVICES within a couple of seconds, in every open glasshouse window, with its label, how full it is and its file system. On a desktop that mounts sticks itself (GNOME, KDE) it's mounted; elsewhere (sway, Hyprland, niri) it's dimmed and says "not mounted". Pull it out → the row goes the same way.
+- [ ] **L17.2** A row that says "not mounted" → nothing mounts it while you only look: wait a minute, refocus the window, restart glasshouse, and it's still not mounted (`findmnt` agrees). Click it → it mounts and its folder opens. Right-click → Mount does the same.
+- [ ] **L17.3** The stick's row has a small eject button; click it (or right-click → Eject) → the row goes within a few seconds, a notice says the stick can be removed safely, and its light, if it has one, goes off. An external disk with two mounted partitions → Eject takes both rows at once.
+- [ ] **L17.4** Right-click a mounted stick → Unmount → the row stays, dimmed, "not mounted", and a notice says so. Click it → mounted again.
+- [ ] **L17.5** Open a terminal and `cd` into the stick, then Eject → a message that says it's in use and names the program (the shell), with no other dialog; the row stays. Leave the folder and Eject again → it goes.
+- [ ] **L17.6** With a tab showing a folder on the stick, a second pane (Ctrl+\\) on another of its folders, and a second window (Ctrl+N) on it too → Eject, or pull the stick out: each of those tabs goes to the home folder, and tabs elsewhere stay where they are. Back in such a tab shows an error for the folder that's gone, not a hang.
+- [ ] **L17.7** A volume that needs approval to mount (an internal partition that isn't mounted, such as a Windows partition on a dual-boot machine) → click it: the desktop asks for a password. Cancel → a quiet notice that it wasn't mounted, and no error dialog. On a session with no password prompt of its own (a bare sway or niri with no polkit agent) → the same quiet notice within a few seconds, and nothing hangs.
+- [ ] **L17.8** What's listed with nothing plugged in: `/`, a separate `/home` or data disk if the machine has one. Not listed: `/boot`, `/boot/efi`, snaps (`/snap/…`), Flatpak's or the portal's mounts, `/run/user/…`. Start a Docker or Podman container → no row appears for it. In the AppImage build → no row for the AppImage's own mount (`/tmp/.mount_glass…`).
+- [ ] **L17.9** Mount an NFS or SMB share under `/mnt` (as root), and an sshfs or rclone mount in a folder of your home → each appears as a row with the server icon without a restart, and opens. Unmount it → the row goes.
+- [ ] **L17.10** In GNOME's Files (or `gio mount smb://server/share`), connect to an SMB share, and plug in an Android phone set to file transfer → a row for each appears ("share on server", the phone's name) and opens; disconnecting takes it away.
+- [ ] **L17.11** With a network share's row showing, take its server off the network (or stop the sshfs server) → glasshouse keeps working. After the next device change (plug a stick in), or on coming back to the window, the list updates within a few seconds, with the dead share's row showing no numbers. Note how long a tab opened on the dead share itself takes to give up.
+- [ ] **L17.12** A disc in a CD or DVD drive → a row with the disc icon; Eject opens the tray and the row goes.
+- [ ] **L17.13** Minimize glasshouse, plug one stick in and pull another out, restore the window → DEVICES is right within a couple of seconds. The same with DEVICES collapsed (click its title), then expanded.
+- [ ] **L17.14** On a laptop, leave glasshouse open with DEVICES showing and nothing happening → `top` shows it using no CPU, and the laptop dims, locks and suspends after its usual times.
+- [ ] **L17.15** Give a stick an odd label (`sudo fatlabel /dev/sdX1 '<b>X</b>'`, or an 11-character one in another script) → it shows as that text, and the row and its menu work.
+- [ ] **L17.16** With a tab on the stick, quit glasshouse, pull the stick out, start glasshouse → that tab opens on the nearest folder that's still there (`/run/media/<you>` or the mount point's parent), with no error.
+- [ ] **L17.17** In WSL (WSLg): DEVICES lists `/` and the Windows drives (`/mnt/c`…) and not `/mnt/wsl` or `/mnt/wslg`.
+- [ ] **L17.18** In the folder picker (Move to…, with a file selected) → its drives column lists the mounted rows only, and each opens.

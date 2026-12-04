@@ -1,6 +1,6 @@
 # devices: what the sidebar lists on Linux
 
-Date: 2026-11-23 (finished 2026-12-03). Task 41 of `docs/plans/completed/survey-3.md`. Code: `src-tauri/src/devices/mounts.rs` (the rules, pure functions over the text of `/proc/self/mountinfo`), `devices/udisks.rs` (`rows`: the join with what udisks2 knows), `devices.rs` (`list`).
+Date: 2026-11-23 (finished 2026-12-03). Task 41 of `docs/plans/active/survey-3.md`. Code: `src-tauri/src/devices/mounts.rs` (the rules, pure functions over the text of `/proc/self/mountinfo`), `devices/udisks.rs` (`rows`: the join with what udisks2 knows), `devices.rs` (`list`).
 
 ## Context
 The list came from sysinfo, which keeps what it takes for a disk and drops the rest. It dropped iso9660, cifs and nfs, and everything under `/run` except `/run/media`, so a GVfs share or phone never showed; it kept anything with a block device behind it, so a snap's loop file, a bind mount and `/boot/efi` did. An AppImage's own FUSE mount showed as a drive in the AppImage build.
