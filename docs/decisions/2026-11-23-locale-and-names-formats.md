@@ -40,7 +40,7 @@ Measured with `pnpm vitest bench --run src/viewRows.bench.ts`, 100,000 rows, mea
 
 **A setting keeps ISO for those who want it:** Preferences → Files → dates: "system" (the default) or "ISO", with an example of the current choice beside it (`TweakState.dateFormat`). It applies to every date the app writes, and the status bar's clock.
 
-**Column widths come from the locale.** The pane measures the longest date and size the current formats can give (a sample of dates through the year, at both ends of the clock; sizes with the longest unit) and sets `--date-w` and `--size-w`. ISO is 16 characters, the old fixed 120px; "11/23/2026, 12:05 PM" is 20. Checked in en-US, en-GB, de, fr, ja, ko, zh, ar, ru, fi and bg in `locale.test.ts`: none is cut off. CJK characters count as two columns.
+**Column widths come from the locale.** The pane measures the longest date and size the current formats can give (a sample of dates through the year, at both ends of the clock; sizes with the longest unit) and sets `--date-w` and `--size-w`. ISO is 16 characters, the old fixed 120px; "11/23/2026, 12:05 PM" is 20. Checked in twenty locales in `locale.test.ts` (en-US, en-GB, en-CA, en-AU, de, fr, es, it, pt-BR, nl, pl, ru, sv, bg, tr, ja, zh, ko, hi, ar), each across the year and the clock: the column is never narrower than its longest date. CJK characters count as two columns.
 
 ### Counts
 `count(n, "item")` gives "1 item" / "2 items" through `Intl.PluralRules("en")`, with the number in the system's grouping ("12,345 items"). The words are English, so the plural rule is English whatever the locale.
