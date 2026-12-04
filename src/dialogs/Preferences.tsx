@@ -5,7 +5,7 @@ import {
 } from "../api";
 import type { TweakState } from "../components";
 import { dateExample, type DateStyle } from "../locale";
-import { AA_LARGE, contrast, normalizeHex } from "../contrast";
+import { AA_TEXT, contrast, normalizeHex } from "../contrast";
 import { errText } from "../errors";
 import { KEYMAP, matches } from "../keymap";
 import {
@@ -458,8 +458,8 @@ function AccentPicker({ accent, theme, onPick }: { accent: string; theme: string
           onBlur={() => setTyped(null)}
         />
       </div>
-      {ratio !== null && ratio < AA_LARGE && (
-        <p className="prefs-note warn">Low contrast on this theme’s background ({ratio.toFixed(1)}:1; 3:1 or more is easy to see).</p>
+      {ratio !== null && ratio < AA_TEXT && (
+        <p className="prefs-note warn">Low contrast on this theme’s background ({ratio.toFixed(1)}:1; links and titles drawn in it need 4.5:1 to be easy to read).</p>
       )}
     </div>
   );

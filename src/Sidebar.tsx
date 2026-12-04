@@ -1140,6 +1140,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
           keyboard={groupMenu.at.keyboard}
           onClose={() => setGroupMenu(null)}
           onCommand={(label) => runGroupAction(groupMenu.key, label)}
+          label={`${GROUP_NAMES[groupMenu.key]} group`}
         />
       )}
     </aside>

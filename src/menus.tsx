@@ -707,9 +707,11 @@ export interface ContextMenuProps {
   onCommand?: (label: string) => void;
   onPayload?: (payload: DynamicPayload) => void;
   toggles?: MenuToggleState;
+  /** What the menu is for, read when it opens ("Tree group"). */
+  label?: string;
 }
 
-export function ContextMenu({ items, x, y, keyboard, onClose, onCommand, onPayload, toggles }: ContextMenuProps) {
+export function ContextMenu({ items, x, y, keyboard, onClose, onCommand, onPayload, toggles, label }: ContextMenuProps) {
   const expanded = useExpandedItems(items, items);
   const [path, setPath] = useState<MenuPath>([]);
   // Another right-click while the menu is open starts the new menu over.
@@ -789,6 +791,7 @@ export function ContextMenu({ items, x, y, keyboard, onClose, onCommand, onPaylo
       role="menu"
       tabIndex={-1}
       aria-activedescendant={active ?? undefined}
+      aria-label={label}
       style={{left: pos.left, top: pos.top, maxHeight: pos.maxHeight, overflowY: pos.maxHeight ? "auto" : undefined}}
       onKeyDown={onKeyDown}
       onClick={(e) => e.stopPropagation()}

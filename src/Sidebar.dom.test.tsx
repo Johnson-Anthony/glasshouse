@@ -514,6 +514,7 @@ describe("the sidebar as a tree", () => {
     const menu = host.querySelector<HTMLElement>("[role=menu]")!;
     expect(menu).not.toBeNull();
     expect(document.activeElement).toBe(menu);
+    expect(menu.getAttribute("aria-label")).toBe("Tree group");
     const items = [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     expect(items.map(i => i.textContent)).toEqual(["Show hidden", "Show files", "Follow active tab", "Collapse all", "Refresh", "Change root…", "Move group up", "Move group down"]);
     expect(items[0].getAttribute("role")).toBe("menuitemcheckbox");
