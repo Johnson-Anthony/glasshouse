@@ -54,6 +54,7 @@ interface S { files: Row[]; selected: number[]; focus: number; anchor: number; t
 let set: (f: (s: S) => S) => void;
 let current: () => S;
 let onContext: (e: MenuAnchor, kind: ContextKind, rowIndex?: number) => void = () => {};
+let opened: number[] = [];
 function Host({ files }: { files: Row[] }) {
   const [s, setS] = useState<S>({ files, selected: [], focus: 0, anchor: 0, tick: 0 });
   set = setS;
@@ -63,7 +64,7 @@ function Host({ files }: { files: Row[] }) {
       focusIndex={s.focus} setFocusIndex={i => setS(p => ({ ...p, focus: i }))}
       anchorIndex={s.anchor} setAnchorIndex={i => setS(p => ({ ...p, anchor: i }))}
       paneFocused={s.paneFocused ?? true} setPaneFocused={() => {}} sortKey="name" sortDir="asc"
-      onSortChange={() => {}} onContext={(e, kind, i) => onContext(e, kind, i)} />
+      onSortChange={() => {}} onContext={(e, kind, i) => onContext(e, kind, i)} onOpen={i => opened.push(i)} />
   );
 }
 
@@ -72,6 +73,7 @@ let root: Root;
 beforeEach(() => {
   rowH = ROW_H;
   onContext = () => {};
+  opened = [];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -309,6 +311,17 @@ describe("type-ahead", () => {
     key("a", { altKey: true });
     key("a", { metaKey: true });
     expect(current().focus).toBe(4);
+  });
+
+  it("opens the focused row on Enter, and leaves Alt+Enter to the keymap's Properties", () => {
+    mount(make(3));
+    act(() => set(p => ({ ...p, focus: 1, selected: [1] })));
+    const alt = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    act(() => { host.querySelector(".pane")!.dispatchEvent(alt); });
+    expect(opened).toEqual([]);
+    expect(alt.defaultPrevented).toBe(false);
+    key("Enter");
+    expect(opened).toEqual([1]);
   });
 
   it("takes Space inside a name, so Quick Look doesn't open mid-word", () => {

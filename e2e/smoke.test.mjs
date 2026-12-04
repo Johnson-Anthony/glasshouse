@@ -12,14 +12,16 @@
 // the arrow keys in the Icons mode, Terminal → Open in New Window, and
 // F11's full screen (with a window manager; on Linux `E2E_WM=marco` starts
 // one on the Xvfb display). Flow 10 (Linux): an app started with Open gets a
-// startup ID. Flow 11 (Linux): a zip opened as a read-only folder. Linux:
+// startup ID. Flow 11 (Linux): a zip opened as a read-only folder. Flow 12:
+// a folder's size, added up in Properties and on a click in the Inspector.
+// Linux:
 // `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, afterEach, before, test } from "node:test";
@@ -1330,6 +1332,73 @@ test("a zip opened as a folder", { timeout: 180_000, skip: IS_WINDOWS && "the Wi
   await waitFor("the zip's folder, with the zip selected", () => session.execute(() =>
     document.querySelector(".breadcrumb .crumb.last")?.textContent === "archive flow" &&
     [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].map(n => n.textContent.trim()).join() === "photos.zip"));
+});
+
+test("a folder's size", { timeout: 120_000 }, async () => {
+  // 1000 + 2345 + 55 bytes in three files under two folders. On Linux also
+  // a link to a big file (counted, not followed) and a second hard link to
+  // a.bin (a file more, no bytes more).
+  const dir = join(scratch, "size flow");
+  const stuff = join(dir, "stuff");
+  mkdirSync(join(stuff, "sub", "deeper"), { recursive: true });
+  writeFileSync(join(stuff, "a.bin"), "a".repeat(1000));
+  writeFileSync(join(stuff, "sub", "b.bin"), "b".repeat(2345));
+  writeFileSync(join(stuff, "sub", "deeper", "c.txt"), "c".repeat(55));
+  if (!IS_WINDOWS) {
+    writeFileSync(join(dir, "big.bin"), "x".repeat(100_000));
+    symlinkSync(join(dir, "big.bin"), join(stuff, "link-to-big"));
+    linkSync(join(stuff, "a.bin"), join(stuff, "sub", "a-again.bin"));
+  }
+  const want = IS_WINDOWS ? /^3 files, 2 folders$/ : /^4 files, 2 folders, 1 link \(not followed\)$/;
+  // "3,400 bytes" in whatever grouping the locale has.
+  const total = /\(3\D?400 bytes\)$/;
+
+  const crumb = () => session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+  await session.chord([Keys.CONTROL, "l"]);
+  const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+    const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+    return message?.parentElement?.querySelector("input") ?? null;
+  }));
+  await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  await waitFor("the size flow's folder", async () => (await crumb()) === "size flow", { timeoutMs: 45_000 });
+  await session.click(await waitFor("stuff in the list", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === "stuff") ?? null)));
+
+  // Properties (Alt+Enter, in the file list) adds it up as it opens. The
+  // list used to take Alt+Enter as Enter and open the folder.
+  await waitFor("stuff selected", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].map(n => n.textContent.trim()).join() === "stuff"));
+  await session.chord([Keys.ALT, Keys.ENTER]);
+  const shown = await waitFor("the folder's size in Properties", () => session.execute(() => {
+    const cell = document.querySelector('[role="dialog"][aria-label="Properties"] .folder-size');
+    if (cell?.getAttribute("data-state") !== "done") return null;
+    return {
+      total: cell.querySelector(".folder-size-total")?.textContent ?? "",
+      lines: [...cell.querySelectorAll(".folder-size-line")].map(l => l.textContent),
+      left: cell.querySelector(".folder-size-left")?.textContent ?? null,
+    };
+  }), { timeoutMs: 30_000 });
+  assert.match(shown.total, total);
+  assert.match(shown.lines[0], want);
+  if (!IS_WINDOWS) assert.match(shown.lines[1] ?? "", / on disk$/);
+  assert.equal(shown.left, null, "nothing left out");
+  await session.chord([Keys.ESCAPE]);
+  await waitFor("Properties closed", () => session.execute(() => !document.querySelector('[role="dialog"][aria-label="Properties"]')));
+
+  // The Inspector counts it on a click only.
+  const inspector = () => session.execute(() => {
+    const cell = document.querySelector(".inspector .folder-size");
+    return cell ? { state: cell.getAttribute("data-state"), total: cell.querySelector(".folder-size-total")?.textContent ?? null } : null;
+  });
+  const before = await waitFor("the Inspector's size row", inspector);
+  if (before.state === "idle") {
+    await session.click(await session.execute(() => document.querySelector(".inspector .folder-size button")));
+  }
+  const after = await waitFor("the Inspector's count", async () => {
+    const now = await inspector();
+    return now?.state === "done" ? now : null;
+  }, { timeoutMs: 30_000 });
+  assert.match(after.total, total);
 });
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {

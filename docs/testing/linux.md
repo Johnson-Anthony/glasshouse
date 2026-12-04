@@ -347,3 +347,17 @@ CI checks Zoom Pane, the arrow keys in Icons and Terminal → Open in New Window
 - [ ] **L23.10** **From 0.2.0:** with 0.2.0 set to "Grid (thumbs)" or "Tree Flat" before upgrading → the new version opens in Grid or Compact List. Ctrl+6 does nothing. The menus and the palette have no Clipboard Stack, File Queue, Expand Selection to Folder or Tree Flat; File → New Private Tab is what New Private Session was.
 - [ ] **L23.11** Linux has no Copy as UNC, Copy Path (WSL) or Paste as Shortcut; it has Tools → Batch Permissions… and Change Owner (chown)…, File → New → Script (.sh) and Go → Root /.
 - [ ] **L23.12** **They say what happened:** Edit → Shred… with nothing selected → "select a file to shred". Copy two files, then Edit → Paste Special → Paste as Link (symlink) in the folder they're in → a red toast "created 0 of 2 symlinks:" and the reason. Right-click a file → Create Symlink… → the target starts as that file, and the link's name is free in this folder ("name (2)"). Select → Select Modified (Git) in a folder with no changes → "nothing here has changes in git". File → Open in Terminal with no terminal installed that glasshouse knows (a minimal VM) → an error saying so, not nothing.
+
+## L24. A folder's size
+
+CI counts a small folder in Properties and in the Inspector (e2e flow 12). These need real disks, mounts and big folders.
+
+- [ ] **L24.1** Right-click your home folder → Properties → the size row shows a growing "… so far · N files" and the tray (bottom left) shows "adding up home" with the same number and a cancel. When it ends: the total with its exact bytes, then "N files, N folders", then "… on disk". Compare with `du -sb --apparent-size ~` (the total) and `du -sB1 ~` (on disk); they agree, except for mounts inside home (below).
+- [ ] **L24.2** Properties on `/` → the walk doesn't go into `/proc`, `/sys`, `/run` or other drives: "not counted: N other drives mounted inside". Folders you can't read (`/root`) show as "N unreadable items". Close the dialog while it counts → the tray row goes at once, and the CPU use drops.
+- [ ] **L24.3** Press "stop" in the size row (and, another time, cancel in the tray) → the row says "stopped" with "count again"; that counts from the start.
+- [ ] **L24.4** **Cloud:** with an rclone (or onedriver) mount, Properties on the mount's folder → no walk starts; the row says it's on a cloud mount, with "count". Press it → it counts (slowly; each folder is a network call). Properties on a folder that holds such a mount → the mount isn't counted ("other drive"). With GNOME Online Accounts' Google Drive (under `/run/user/<uid>/gvfs/google-drive:…`) → the same "on a cloud mount" row.
+- [ ] **L24.5** A folder with a symlink to a big folder and a hard link of a big file → the link is counted as a link and not followed; the hard-linked file adds its size once (`du -sb` agrees).
+- [ ] **L24.6** **Inside a zip:** open a zip (Enter on it), Properties on a folder inside → the total and counts come at once, from the archive's index; the Inspector's size row on a folder inside has "count", which gives the same.
+- [ ] **L24.7** **The Inspector:** arrowing through folders starts no count (the tray stays empty); "count" counts the selected folder; moving to another folder while it counts stops that count.
+- [ ] **L24.8** A screen reader on the size row: "count" and "stop" are read as buttons, and the result as text.
+- [ ] **L24.9** Click a folder in the file list, then Alt+Enter → Properties opens for it (the folder doesn't open). Enter alone still opens it.
