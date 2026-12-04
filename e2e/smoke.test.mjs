@@ -8,7 +8,8 @@
 // symlink. Flow 7 (Linux, where FUSE can be used): a mount that comes and
 // goes while the app runs. Flow 8 (Linux): a folder copied and moved onto a
 // drive that can't hold its links or some of its names, with the questions
-// that asks. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
+// that asks. Flow 9 (Linux): an app started with Open gets a startup ID.
+// Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
@@ -26,6 +27,8 @@ const basename = IS_WINDOWS ? win32.basename : posixBasename;
 const samePath = (a, b) => (IS_WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 let scratch, home, fixture, fat, driver, session;
+/** The environment the app was started with (Linux: its scratch XDG folders). */
+let appVars;
 const notes = [];
 /** Every browser-log entry read so far: the driver hands each out once. */
 const browserLog = [];
@@ -62,6 +65,7 @@ before(async () => {
   scratch = makeScratch();
   const { env, home: appHome, wrap } = appEnv(scratch);
   home = appHome;
+  appVars = env;
   fixture = makeFixture(scratch);
   // A GTK bookmark, which a first run pins (Linux's scratch home makes it
   // one; on Windows the runner's profile has Quick Access instead).
@@ -962,6 +966,53 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
   assert.deepEqual(tree(things), whole);
   // The cut is over as far as later flows go.
   osClipboard.putText("flow 8 is done");
+});
+
+// Flow 9 (Linux): an app glasshouse starts. A desktop entry with
+// StartupNotify=true, set as the default for text files, records what it
+// was started with. Opening a file with it gives it a startup ID that the
+// app's GDK display made (X11 here; an activation token on Wayland), as
+// both DESKTOP_STARTUP_ID and XDG_ACTIVATION_TOKEN, and starts it in the
+// file's folder. Only a real display makes such an ID
+// (src-tauri/src/child_env.rs, app_windows.rs).
+test("an app it starts gets a startup ID", { timeout: 120_000, skip: IS_WINDOWS && "desktop entries are Linux's; Windows starts apps through the shell" }, async () => {
+  const dir = join(scratch, "launch flow");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "note.txt"), "note\n");
+  const out = join(scratch, "launched.txt");
+  const script = join(scratch, "record-launch.sh");
+  writeFileSync(script, `#!/bin/sh\n{ pwd; printf '%s\\n' "$1"; env; } > '${out}.part' && mv '${out}.part' '${out}'\n`, { mode: 0o755 });
+  const apps = join(appVars.XDG_DATA_HOME, "applications");
+  mkdirSync(apps, { recursive: true });
+  writeFileSync(join(apps, "glasshouse-e2e-record.desktop"),
+    `[Desktop Entry]\nType=Application\nName=Record launch\nExec="${script}" %f\nMimeType=text/plain;\nStartupNotify=true\n`);
+  writeFileSync(join(appVars.XDG_CONFIG_HOME, "mimeapps.list"), "[Default Applications]\ntext/plain=glasshouse-e2e-record.desktop\n");
+
+  await session.chord([Keys.CONTROL, "l"]);
+  const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+    const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+    return message?.parentElement?.querySelector("input") ?? null;
+  }));
+  await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  const row = await waitFor("the row note.txt", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name").textContent.trim() === "note.txt") ?? null));
+  await session.click(row);
+  await session.chord([Keys.ENTER]);
+
+  const text = await waitFor("the app to start", () => (existsSync(out) ? readFileSync(out, "utf8") : null), { timeoutMs: 20_000 });
+  const [cwd, arg, ...lines] = text.split("\n");
+  const vars = Object.fromEntries(lines.filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  assert.equal(arg, join(dir, "note.txt"));
+  assert.equal(cwd, dir, "it starts in the file's folder");
+  assert.ok(vars.DESKTOP_STARTUP_ID, `no startup ID: ${JSON.stringify(Object.keys(vars).sort())}`);
+  assert.equal(vars.XDG_ACTIVATION_TOKEN, vars.DESKTOP_STARTUP_ID);
+  assert.equal(vars.HOME, home);
+  // A second launch gets an ID of its own.
+  rmSync(out);
+  await session.chord([Keys.ENTER]);
+  const again = await waitFor("the app to start again", () => (existsSync(out) ? readFileSync(out, "utf8") : null), { timeoutMs: 20_000 });
+  const id = again.split("\n").find(l => l.startsWith("DESKTOP_STARTUP_ID="))?.slice("DESKTOP_STARTUP_ID=".length);
+  assert.ok(id && id !== vars.DESKTOP_STARTUP_ID, `the second ID: ${id}`);
 });
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {

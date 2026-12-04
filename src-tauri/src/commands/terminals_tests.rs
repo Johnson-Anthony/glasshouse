@@ -176,9 +176,9 @@ fn every_row_of_the_table_is_tested_and_named_once() {
 }
 
 #[test]
-fn the_command_starts_in_the_folder_too() {
-    // Real programs, so `command` finds them: `sh` stands in for a terminal
-    // that isn't in the table.
+fn a_terminal_not_in_the_table_takes_the_folder_from_the_process() {
+    // `sh` stands in for a terminal that isn't in the table: it gets no
+    // folder argument, only the process's folder (`command` sets it).
     let var = Session { terminal_var: Some("sh"), desktops: &[], installed: &|p| p == "sh" };
     let picked = pick("", &var).unwrap();
     assert_eq!(picked.args(CWD, None), Vec::<String>::new());

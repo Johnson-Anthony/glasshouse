@@ -265,3 +265,92 @@ fn a_program_started_from_an_appimage_sees_the_session() {
     got.sort();
     assert_eq!(got, shown(vars(&session)));
 }
+
+// ---------- recorded from a real AppImage ----------
+//
+// testdata/appimage-run/ holds environments read from /proc/<pid>/environ
+// in a run of a debug AppImage of this app (Tauri CLI 2.12.4, aarch64), on
+// 2026-12-04, under Xvfb and a private session bus, with scratch HOME and
+// XDG folders. Paths were then renamed (`/home/u`, `/run/user/1000`); the
+// image's mount paths are as they were.
+// - session.env: what the AppImage was started with (an `env -i` list, plus
+//   DISPLAY and XAUTHORITY from xvfb-run, DBUS_SESSION_BUS_ADDRESS from
+//   dbus-run-session, PWD and SHLVL from the bash scripts on the way).
+// - launched.env: the app's own environment, after the runtime, AppRun and
+//   the GTK hook.
+// - window-from-resident.env: a window process the resident started
+//   (FileManager1.ShowFolders); the resident was started by
+//   `--integration-on` run from the AppImage. Both went through
+//   `own_command` and `$APPIMAGE`, each with a mount of its own.
+// - drawer-shell.env: the drawer's shell in that window (`$SHELL` was a
+//   script that saved its environment), through `pty_command`.
+
+fn recorded(name: &str) -> Vec<(OsString, OsString)> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/appimage-run").join(name);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text.lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let (k, v) = l.split_once('=').unwrap_or_else(|| panic!("{name}: {l}"));
+            (k.into(), v.into())
+        })
+        .collect()
+}
+
+fn get<'a>(env: &'a [(OsString, OsString)], key: &str) -> Option<&'a str> {
+    env.iter().find(|(k, _)| k == key).and_then(|(_, v)| v.to_str())
+}
+
+/// The roots for a recorded environment's own `APPDIR`.
+fn recorded_roots(env: &[(OsString, OsString)]) -> Vec<Vec<u8>> {
+    vec![get(env, "APPDIR").expect("APPDIR").as_bytes().to_vec()]
+}
+
+#[test]
+fn a_real_appimage_environment_comes_back_as_it_was_started() {
+    let launched = recorded("launched.env");
+    let session = recorded("session.env");
+    assert!(get(&launched, "LD_LIBRARY_PATH").unwrap().contains("/tmp/.mount_"), "the recording is from inside the image");
+    assert_eq!(shown(cleaned(launched, &recorded_roots(&recorded("launched.env")))), shown(session));
+}
+
+#[test]
+fn a_window_from_the_resident_has_one_images_paths_and_comes_back_too() {
+    let window = recorded("window-from-resident.env");
+    let appdir = get(&window, "APPDIR").unwrap().to_string();
+    // own_command undid the resident's image before the AppImage ran again:
+    // every mount path in it is this process's own.
+    for (k, v) in &window {
+        let v = v.to_string_lossy();
+        for (i, _) in v.match_indices("/tmp/.mount_") {
+            assert!(v[i..].starts_with(&appdir), "{k:?} names another image: {v}");
+        }
+    }
+    let session = recorded("session.env");
+    let back = cleaned(window, &[appdir.into_bytes()]);
+    for key in ["PATH", "LD_LIBRARY_PATH", "PYTHONPATH", "XDG_DATA_DIRS", "HOME", "XDG_RUNTIME_DIR", "GDK_BACKEND"] {
+        assert_eq!(get(&back, key), get(&session, key), "{key}");
+    }
+    for key in RUNTIME_VARS.iter().chain(&OVERWRITTEN_VARS).chain(&["PYTHONHOME", "GTK_PATH", "GSETTINGS_SCHEMA_DIR", "PERLLIB"]) {
+        assert_eq!(get(&back, key), None, "{key}");
+    }
+}
+
+#[test]
+fn the_real_drawer_shell_got_the_session_and_its_terminal() {
+    let shell = recorded("drawer-shell.env");
+    let session = recorded("session.env");
+    for (k, v) in &shell {
+        assert!(!v.to_string_lossy().contains(".mount_"), "{k:?} points into the image");
+    }
+    for key in RUNTIME_VARS.iter().chain(&OVERWRITTEN_VARS).chain(&["PYTHONHOME", "GTK_PATH", "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN"]) {
+        assert_eq!(get(&shell, key), None, "{key}");
+    }
+    for key in ["PATH", "LD_LIBRARY_PATH", "PYTHONPATH", "XDG_DATA_DIRS", "HOME"] {
+        assert_eq!(get(&shell, key), get(&session, key), "{key}");
+    }
+    assert_eq!(get(&shell, "TERM"), Some("xterm-256color"));
+    assert_eq!(get(&shell, "COLORTERM"), Some("truecolor"));
+    assert_eq!(get(&shell, "TERM_PROGRAM"), Some("glasshouse"));
+    assert_eq!(get(&shell, "PWD"), Some("/home/u/repo"), "it started in the folder it was opened in");
+}

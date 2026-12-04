@@ -119,6 +119,23 @@ pub(crate) fn set_for_self(key: &str, value: Option<&OsStr>) {
     }
 }
 
+/// In an AppImage, keeps the descriptors this process was started with
+/// (past stdin, stdout and stderr) from passing to the programs it starts.
+/// The AppImage runtime leaves a pipe open that keeps the image mounted
+/// while anyone holds it, so every program started from here held
+/// glasshouse's mount after glasshouse quit, and a resident or window
+/// process kept the mount of the process that started it: one more mount
+/// per generation. Call it first thing, before anything opens a file.
+#[cfg(target_os = "linux")]
+pub(crate) fn keep_inherited_fds() {
+    if appimage::roots().is_none() {
+        return;
+    }
+    let Ok(dir) = std::fs::read_dir("/proc/self/fd") else { return };
+    let fds: Vec<i32> = dir.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).filter(|&fd| fd > 2).collect();
+    linux::close_on_exec(&fds);
+}
+
 // ---------- activation tokens ----------
 
 /// What mints a token for a launch: the running app, on its main thread
@@ -237,6 +254,21 @@ mod linux {
         }
     }
 
+    /// Marks each of `fds` close-on-exec. One that's gone (the listing's
+    /// own) is skipped.
+    pub(super) fn close_on_exec(fds: &[i32]) {
+        for &fd in fds {
+            // SAFETY: F_GETFD and F_SETFD only read and set the descriptor's
+            // flags; a closed one fails with EBADF, which is ignored.
+            unsafe {
+                let flags = libc::fcntl(fd, libc::F_GETFD);
+                if flags >= 0 && flags & libc::FD_CLOEXEC == 0 {
+                    libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+                }
+            }
+        }
+    }
+
     pub(super) fn diff(now: &[(OsString, OsString)], then: Vec<(OsString, OsString)>) -> Changes {
         let remove = now.iter().filter(|(k, _)| !then.iter().any(|(t, _)| t == k)).map(|(k, _)| k.clone()).collect();
         let set = then.into_iter().filter(|pair| !now.contains(pair)).collect();
@@ -273,6 +305,33 @@ mod linux {
             let removed: Vec<&str> = changes.remove.iter().filter_map(|k| k.to_str()).collect();
             assert_eq!(removed, ["WEBKIT_X", "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN"]);
             assert_eq!(changes.set, vars(&[("LANG", "de_DE.UTF-8"), ("GONE", "back")]));
+        }
+
+        /// A descriptor marked by `close_on_exec` doesn't reach a child; an
+        /// unmarked one does. The child lists its own descriptors.
+        #[test]
+        fn marked_descriptors_stay_with_this_process() {
+            let open_pipe = || {
+                let mut fds = [0; 2];
+                // SAFETY: pipe writes two descriptors into the array.
+                assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+                fds
+            };
+            let (marked, kept) = (open_pipe(), open_pipe());
+            close_on_exec(&marked);
+            close_on_exec(&[-1, 1_000_000]);
+            let out = super::super::command("ls").arg("/proc/self/fd").output().unwrap();
+            let seen: Vec<i32> = String::from_utf8(out.stdout).unwrap().lines().filter_map(|l| l.parse().ok()).collect();
+            for fd in marked {
+                assert!(!seen.contains(&fd), "{fd} reached the child: {seen:?}");
+            }
+            for fd in kept {
+                assert!(seen.contains(&fd), "{fd} didn't reach the child: {seen:?}");
+            }
+            for fd in marked.into_iter().chain(kept) {
+                // SAFETY: closes the descriptors this test opened.
+                unsafe { libc::close(fd) };
+            }
         }
 
         /// The changes reach a real child: `env` prints what it was given.

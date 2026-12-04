@@ -42,6 +42,8 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    child_env::keep_inherited_fds();
     let startup = startup::from_env();
     diagnostics::install_panic_hook(!matches!(startup, startup::Startup::FatalDialog(_)));
     if let startup::Startup::FatalDialog(why) = startup {
