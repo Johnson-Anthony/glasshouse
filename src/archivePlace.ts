@@ -104,10 +104,24 @@ const path0 = (path: string): string => {
 /** `realFolder` for a bare path, by the listings so far. */
 export const realFolderOf = path0;
 
+// False in the file chooser (src/chooser/), where an archive is a file the
+// app asked for, never a place: what's picked must be a real path.
+let places = true;
+
+/** The file chooser's start: no archive is a place in this page. */
+export function noArchivePlaces(): void {
+  places = false;
+}
+
+/** Whether a zip opens as a place in this page. */
+export function archivesArePlaces(): boolean {
+  return places;
+}
+
 /** `listDir` for any place: a folder inside a zip, or a zip's root, is
  *  listed there. Like listDir, it never rejects (no entries on failure). */
 export function listAnyDir(path: string, showHidden: boolean): Promise<FileEntry[]> {
-  if (!mayBeArchivePath(path)) return listDir(path, showHidden);
+  if (!places || !mayBeArchivePath(path)) return listDir(path, showHidden);
   return listPlace(path, showHidden).then(l => l.entries, () => []);
 }
 

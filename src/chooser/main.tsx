@@ -13,6 +13,10 @@ import { ErrorBoundary } from "../CrashScreen";
 import { logUncaught } from "../log";
 import { setDateStyle, validDateStyle } from "../locale";
 import { loadSystemLocale } from "../systemLocale";
+import { noArchivePlaces } from "../archivePlace";
+
+// An archive is a file here, never a place (archivePlace.ts).
+noArchivePlaces();
 import "../styles/themes.css";
 import "../styles/app.css";
 import "./chooser.css";

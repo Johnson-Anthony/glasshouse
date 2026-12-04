@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listenHere } from "./events";
 import {
   listPlace,
+  readDir,
   gitStatus,
   watchDir,
   unwatchDir,
@@ -12,7 +13,7 @@ import {
   type GitInfo,
   homeDir,
 } from "./api";
-import { knownArchiveOf, noteArchive, realFolderOf } from "./archivePlace";
+import { archivesArePlaces, knownArchiveOf, noteArchive, realFolderOf } from "./archivePlace";
 import { dialogs } from "./dialogs/DialogHost";
 import { shownName } from "./bidi";
 import { newOpId } from "./opStore";
@@ -275,7 +276,9 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     if (listOp.current) void cancelOp(listOp.current);
     const opId = listOp.current = newOpId();
     try {
-      const place = await listPlace(p, hidden, opId);
+      const place = archivesArePlaces()
+        ? await listPlace(p, hidden, opId)
+        : { archive: null, entries: await readDir(p, hidden) };
       if (listOp.current === opId) listOp.current = null;
       if (seq !== fetchSeq.current) return;
       const dir = place.entries;

@@ -280,3 +280,16 @@ Nothing here has run on Windows. Use a OneDrive folder with Files On-Demand on, 
 - [ ] **W20.6** Copy an online-only file to the Desktop, and open one with Enter → both work (Windows downloads it): asking for a file reads it.
 - [ ] **W20.7** With NVDA or Narrator, ↓ onto an online-only file → "<name>, not downloaded" is part of what's read for the row.
 - [ ] **W20.8** If you have another provider with online-only files (Dropbox, iCloud Drive, Google Drive for desktop in mirror or stream mode): note whether its online-only files get the mark. Google Drive's streamed `G:` drive may not set the attributes glasshouse reads; say what you see.
+
+## W21. A zip opened as a folder
+
+Nothing here has run on Windows; the code that marks extracted files as coming from the internet and makes links there wasn't built on Linux. Use the same test folder as L21, plus a zip downloaded with Edge (it carries "the mark of the web": Properties → General shows "This file came from another computer").
+
+- [ ] **W21.1** Double-click a zip → it opens in glasshouse, not Explorer's zip folder: the path bar ends in `photos.zip`, the line above says "Read-only: inside “photos.zip”". Back, Up (to the folder with the zip selected) and a subfolder work. Paths show with `\`.
+- [ ] **W21.2** L21.3 to L21.7 on Windows: the Inspector's CONTENTS and mime, the refused commands, Enter on a picture (Photos opens a read-only copy), Copy and Paste out, drag to the desktop and to Explorer, Extract Here and Extract to Folder… with the "already exists" question, and Ctrl+Z.
+- [ ] **W21.3** **Mark of the web:** extract from the downloaded zip, and open a file inside it with Enter → the extracted file's Properties shows "This file came from another computer", as Explorer's extraction does. A zip from your own disk → no mark.
+- [ ] **W21.4** A zip whose entries use `\` in their names (some Windows tools write them) → its folders show as folders.
+- [ ] **W21.5** Quit glasshouse → `%LOCALAPPDATA%\<app id>\archive-open\` holds no folder from that run (the copies Enter opened go). Start two glasshouse processes (the debug build and the installed one), quit one → the other's copies stay.
+- [ ] **W21.6** Preferences → files → open archives → "with the default app" → double-click opens Explorer's zip folder (or 7-Zip, if it's the default). Open With lists them in either setting.
+- [ ] **W21.7** A zip in OneDrive that's online-only (W20) → selecting it and the Inspector don't download it; Enter does.
+- [ ] **W21.8** With NVDA or Narrator: the read-only line and the refusals are read.
