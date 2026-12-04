@@ -198,7 +198,12 @@ mod imp {
     ];
 
     fn places() -> Result<Places, String> {
-        Places::from_env().ok_or_else(|| "HOME isn't set".to_string())
+        let mut p = Places::from_env().ok_or_else(|| "HOME isn't set".to_string())?;
+        // From an AppImage, the session's folders, not the image's: its
+        // launcher puts the image's share folder first, and its own
+        // glasshouse.desktop would look like an installed one.
+        p.xdg.data_dirs.retain(|d| !crate::child_env::inside_image(d));
+        Ok(p)
     }
 
     fn home_relative(p: &Path) -> String {

@@ -177,6 +177,8 @@ fn entries_other_tools_wrote_for_the_same_appimage_are_found() {
     put(&apps.join("gearlever_glasshouse_12ab.desktop"), &format!("[Desktop Entry]\nName=glasshouse\nExec=\"{me}\"\n"));
     put(&apps.join("other.desktop"), "[Desktop Entry]\nName=x\nExec=/home/u/Apps/glass %U\n");
     put(&apps.join("notes.txt"), me);
+    // Our own folders entry starts it too, and isn't another tool's.
+    put(&apps.join(xdg::DESKTOP_ID), &xdg::folders_entry(Path::new(me)).unwrap());
     on(&p, Path::new(me)).unwrap();
     assert_eq!(other_entries(&p, me), [apps.join("appimagekit_0f3e-glasshouse.desktop"), apps.join("gearlever_glasshouse_12ab.desktop")]);
     assert!(other_entries(&p, "/elsewhere.AppImage").is_empty());

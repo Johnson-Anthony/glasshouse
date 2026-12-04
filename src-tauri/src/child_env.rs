@@ -146,6 +146,15 @@ pub(crate) fn in_appimage() -> bool {
     appimage::roots().is_some()
 }
 
+/// Whether `path` is inside the folder of the AppImage this process runs
+/// from (its mount): the launcher puts `$APPDIR/usr/share` first in
+/// `XDG_DATA_DIRS`, so the image's own files look installed.
+#[cfg(target_os = "linux")]
+pub(crate) fn inside_image(path: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    appimage::roots().is_some_and(|roots| appimage::under(path.as_os_str().as_bytes(), roots).is_some())
+}
+
 // ---------- activation tokens ----------
 
 /// What mints a token for a launch: the running app, on its main thread

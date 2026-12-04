@@ -30,6 +30,8 @@ use super::xdg_apps::parse_entry;
 /// The menu entry's desktop file ID: the window's app id, as the .deb's.
 pub(crate) const MENU_ID: &str = "glasshouse.desktop";
 const MENU_MARK: &str = "X-Glasshouse-Integration=menu";
+/// What every entry of ours carries (`menu`, `folders`).
+const OUR_MARKS: &str = "X-Glasshouse-Integration=";
 /// `bundle.shortDescription` in tauri.conf.json, the .deb's `Comment`.
 const COMMENT: &str = "A file manager for Windows and Linux";
 const ICON_NAME: &str = "glasshouse.png";
@@ -190,7 +192,8 @@ pub(crate) fn other_entries(p: &Places, appimage: &str) -> Vec<PathBuf> {
         .flatten()
         .map(|e| e.path())
         .filter(|path| path.extension().is_some_and(|x| x == "desktop") && *path != entry_path(p))
-        .filter(|path| std::fs::read_to_string(path).is_ok_and(|t| starts(&t, appimage)))
+        // Not ours: the folders entry starts the AppImage too.
+        .filter(|path| std::fs::read_to_string(path).is_ok_and(|t| !t.contains(OUR_MARKS) && starts(&t, appimage)))
         .collect();
     out.sort();
     out
