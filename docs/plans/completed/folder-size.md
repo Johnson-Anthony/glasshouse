@@ -26,6 +26,8 @@ Spec (survey-2 §25): Properties shows "—" for a folder's size, and nothing ca
 - [x] demo mock (`folder_size` handler, checked in `mock.test.ts`), site build
 - [x] e2e flow 12
 - [x] decision, ARCHITECTURE, hand checks L24 and W24
-- [ ] final checks and handoff
+- [x] found on the way: Alt+Enter with the file list focused opened the focused row instead of Properties (FilePane took every Enter); fixed, with a vitest and e2e flow 12 using it
+- [x] final checks (after merging main at afd4f77): pnpm build, pnpm test 1610 passed / 2 skipped, check:wiring 0 findings, notices up to date, site:build, site:capture check 25 PASS, clippy -D warnings clean, cargo test 635 passed / 6 ignored, debug build, pnpm e2e 21 of 21
+- [x] handoff: done
 
 Not built: the Windows branches compile only on CI; they were type-checked through a scratch crate (`--target x86_64-pc-windows-msvc`). Left for later (in the decision): a "Folder Size" menu command for several selected folders, parallel walkers.
