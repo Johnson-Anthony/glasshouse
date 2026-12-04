@@ -6,7 +6,7 @@ import {
 } from "../api";
 import type { TweakState } from "../components";
 import { dateExample, type DateStyle } from "../locale";
-import { AA_LARGE, contrast, normalizeHex } from "../contrast";
+import { AA_TEXT, contrast, normalizeHex } from "../contrast";
 import { errText } from "../errors";
 import { KEYMAP, matches } from "../keymap";
 import {
@@ -182,6 +182,9 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
                 <Section title="terminal">
                   <Row label="follow folder" hint="cd to the active tab's folder">
                     <Choice label="follow folder" value={state.termFollow} options={OFF_ON} onPick={set("termFollow")} />
+                  </Row>
+                  <Row label="screen reader mode" hint="lets a screen reader read the output; a little slower" keys="accessibility orca nvda narrator">
+                    <Choice label="screen reader mode" value={state.termScreenReader} options={OFF_ON} onPick={set("termScreenReader")} />
                   </Row>
                   {terminals && (
                     <ExternalTerminalRow terminals={terminals} value={state.extTerminal} onPick={set("extTerminal")} />
@@ -462,8 +465,8 @@ function AccentPicker({ accent, theme, onPick }: { accent: string; theme: string
           onBlur={() => setTyped(null)}
         />
       </div>
-      {ratio !== null && ratio < AA_LARGE && (
-        <p className="prefs-note warn">Low contrast on this theme’s background ({ratio.toFixed(1)}:1; 3:1 or more is easy to see).</p>
+      {ratio !== null && ratio < AA_TEXT && (
+        <p className="prefs-note warn">Low contrast on this theme’s background ({ratio.toFixed(1)}:1; links and titles drawn in it need 4.5:1 to be easy to read).</p>
       )}
     </div>
   );

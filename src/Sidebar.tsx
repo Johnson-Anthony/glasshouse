@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useId, useRef, useMemo } from "react";
 import { listenHere } from "./events";
 import { FileName } from "./FileName";
 import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
@@ -11,7 +11,10 @@ import { isModalOpen } from "./dialogs/modal";
 import { RefreshGate } from "./refreshGate";
 import { dropTree, pruneUnder } from "./treeRefresh";
 import { pruneGoneTags } from "./tags";
-import { inNameOrder } from "./locale";
+import { count, inNameOrder } from "./locale";
+import { ContextMenu } from "./menus";
+import { isContextMenuKey, type MenuAnchor } from "./menuNav";
+import type { MenuItemDef } from "./data";
 
 // ============= Sidebar =============
 interface TreeNodeState {
@@ -91,7 +94,7 @@ export interface SidebarProps {
   onOpenFile?: (path: string) => void;
   /** A row was right-clicked. A DEVICES row comes with its device (whose
    *  path is "" while it isn't mounted). */
-  onRowContext?: (e: React.MouseEvent, path: string, kind: SidebarRowKind, device?: Drive) => void;
+  onRowContext?: (e: MenuAnchor, path: string, kind: SidebarRowKind, device?: Drive) => void;
   pins: string[];
   onAddPin: () => void;
   tags: Record<string, string[]>;
@@ -131,6 +134,21 @@ function loadTreePrefs(): TreePrefs {
 
 type SbGroupKey = "PINNED" | "TREE" | "TAGS" | "DEVICES" | "REMOTE";
 const SB_GROUP_DEFAULTS: SbGroupKey[] = ["PINNED", "TREE", "TAGS", "DEVICES", "REMOTE"];
+/** Each group's name, in words (the header draws it in capitals). */
+const GROUP_NAMES: Record<SbGroupKey, string> = { PINNED: "Pinned", TREE: "Tree", TAGS: "Tags", DEVICES: "Devices", REMOTE: "Remote" };
+/** What a group's menu offers. Run here, not through App's command router. */
+const GROUP_ACTIONS = {
+  pin: "Pin current folder",
+  addRemote: "Add remote server…",
+  showHidden: "Show hidden",
+  showFiles: "Show files",
+  followActive: "Follow active tab",
+  collapseAll: "Collapse all",
+  refresh: "Refresh",
+  changeRoot: "Change root…",
+  moveUp: "Move group up",
+  moveDown: "Move group down",
+} as const;
 const SB_COLLAPSED_KEY = "glasshouse.sb.collapsed";
 const SB_ORDER_KEY = "glasshouse.sb.order";
 
@@ -200,8 +218,6 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [children, setChildren] = useState<Record<string, FileEntry[]>>({});
   const [treePrefs, setTreePrefs] = useState<TreePrefs>(() => loadTreePrefs());
-  const [treeMenuOpen, setTreeMenuOpen] = useState(false);
-  const treeTitleRef = useRef<HTMLDivElement>(null);
 
   // Sidebar group collapse + reorder state. Keys are SbGroupKey ("PINNED", …)
   // so the render loop can iterate `sbOrder` and look up the matching render
@@ -458,30 +474,21 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     void applyNewRoot(picked);
   };
 
-  // Close the tree menu when clicking outside.
-  useEffect(() => {
-    if (!treeMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!treeTitleRef.current) return;
-      if (!treeTitleRef.current.contains(e.target as Node)) setTreeMenuOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [treeMenuOpen]);
-
   const treeRows = useMemo(() => {
-    const out: { path: string; name: string; depth: number; open: boolean; kind: "folder" | "file" }[] = [];
+    // `pos` and `size`: the row's place among its siblings, for a screen
+    // reader (the rows are flat in the page, so it can't count them).
+    const out: { path: string; name: string; depth: number; open: boolean; kind: "folder" | "file"; pos: number; size: number }[] = [];
     if (!rootPath) return out;
-    const walk = (p: string, depth: number, kind: "folder" | "file") => {
+    const walk = (p: string, depth: number, kind: "folder" | "file", pos: number, size: number) => {
       const name = basename(p) || p;
       const open = !!expanded[p];
-      out.push({ path: p, name, depth, open, kind });
+      out.push({ path: p, name, depth, open, kind, pos, size });
       if (open && kind === "folder") {
         const kids = children[p] ?? [];
-        for (const k of kids) walk(k.path, depth + 1, k.kind === "folder" ? "folder" : "file");
+        kids.forEach((k, i) => walk(k.path, depth + 1, k.kind === "folder" ? "folder" : "file", i + 1, kids.length));
       }
     };
-    walk(rootPath, 0, "folder");
+    walk(rootPath, 0, "folder", 1, 1);
     return out;
   }, [rootPath, expanded, children]);
 
@@ -550,20 +557,26 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     return rows;
   }, [tags, tagSet]);
 
-  // Flat list of keyboard-navigable rows in render order. Respects the
-  // user's group order and skips collapsed groups so keyboard nav stays in
-  // sync with what is actually on-screen. Tree rows keep their path+depth
-  // so ← / → can collapse/expand / hop parent.
+  // The sidebar is one tree (role "tree", named "Places"): each group's
+  // header is a level-1 item, expanded or collapsed, and its rows are below
+  // it, the folder tree's at their own levels. The keyboard walks every item
+  // in render order, headers included; the focus is on the item itself
+  // (roving tabIndex). Collapsed groups contribute their header only.
   type SbNavRow =
+    | { kind: "header"; key: SbGroupKey }
     | { kind: "pin"; path: string }
     | { kind: "tree"; path: string; depth: number; open: boolean; isFolder: boolean; hasChildren: boolean }
     | { kind: "tag"; label: string }
     | { kind: "drive"; idx: number }
     | { kind: "wsl"; path: string }
     | { kind: "remote"; idx: number };
-  const navRows: SbNavRow[] = useMemo(() => {
+  const { navRows, navStart } = useMemo(() => {
     const out: SbNavRow[] = [];
+    // Each group's header index; its rows follow it.
+    const start: Record<SbGroupKey, number> = { PINNED: 0, TREE: 0, TAGS: 0, DEVICES: 0, REMOTE: 0 };
     for (const key of sbOrder) {
+      start[key] = out.length;
+      out.push({ kind: "header", key });
       if (sbCollapsed[key]) continue;
       switch (key) {
         case "PINNED":
@@ -587,20 +600,116 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
           break;
       }
     }
-    return out;
+    return { navRows: out, navStart: start };
   }, [sbOrder, sbCollapsed, pins, treeRows, children, tagCounts, driveList, wslDistros, savedRemotes]);
 
-  // Scroll the keyboard-selected row into view after each change.
+  // The item the focus goes to when the sidebar gets it: the last one the
+  // keys or a click reached, else the shown folder's row, else the first.
+  const shownIdx = navRows.findIndex(r => (r.kind === "pin" || r.kind === "tree" || r.kind === "wsl") && r.path === activePath);
+  const curIdx = selectedIdx >= 0 && selectedIdx < navRows.length ? selectedIdx : shownIdx >= 0 ? shownIdx : 0;
+  const itemAt = (idx: number) => sidebarRef.current?.querySelector<HTMLElement>(`[data-sb-nav-idx="${idx}"]`) ?? null;
+  const focusIdx = (idx: number) => {
+    setSelectedIdx(idx);
+    const el = itemAt(idx);
+    el?.focus();
+    el?.scrollIntoView?.({ block: "nearest" });
+  };
+  /** Props of a tree item the keyboard walks. */
+  const navProps = (idx: number) => ({
+    "data-sb-nav-idx": idx,
+    tabIndex: idx === curIdx ? 0 : -1,
+    onFocus: (e: React.FocusEvent) => { if (e.target === e.currentTarget) setSelectedIdx(idx); },
+  });
+
+  // A group moved from the keyboard (Alt+Up/Down or its menu) keeps the
+  // focus on its header: moving the element in the page drops it.
+  const refocusGroup = useRef<SbGroupKey | null>(null);
   useEffect(() => {
-    if (selectedIdx < 0) return;
-    const root = sidebarRef.current;
-    if (!root) return;
-    const el = root.querySelector<HTMLElement>(`[data-sb-nav-idx="${selectedIdx}"]`);
-    el?.scrollIntoView({ block: "nearest" });
-  }, [selectedIdx]);
+    const key = refocusGroup.current;
+    if (!key) return;
+    refocusGroup.current = null;
+    focusIdx(navStart[key]);
+  });
+  const moveGroupKeepFocus = (key: SbGroupKey, delta: number) => {
+    refocusGroup.current = key;
+    moveGroup(key, delta);
+  };
+
+  // A group's menu: the header's own actions, and moving the group. The ⋯
+  // button and Shift+F10 (or the Menu key) on a header open it.
+  const [groupMenu, setGroupMenu] = useState<{ key: SbGroupKey; at: MenuAnchor } | null>(null);
+  const groupMenuItems = (key: SbGroupKey): MenuItemDef[] => {
+    const item = (label: string, check?: boolean): MenuItemDef => (check === undefined ? { kind: "item", label } : { kind: "item", label, check });
+    const items: MenuItemDef[] = [];
+    if (key === "PINNED") items.push(item(GROUP_ACTIONS.pin));
+    if (key === "REMOTE") items.push(item(GROUP_ACTIONS.addRemote));
+    if (key === "TREE") {
+      items.push(
+        item(GROUP_ACTIONS.showHidden, treePrefs.showHidden),
+        item(GROUP_ACTIONS.showFiles, treePrefs.showFiles),
+        item(GROUP_ACTIONS.followActive, treePrefs.followActive),
+        { kind: "sep" },
+        item(GROUP_ACTIONS.collapseAll),
+        item(GROUP_ACTIONS.refresh),
+        item(GROUP_ACTIONS.changeRoot),
+      );
+    }
+    const at = sbOrder.indexOf(key);
+    const moves: MenuItemDef[] = [];
+    if (at > 0) moves.push(item(GROUP_ACTIONS.moveUp));
+    if (at >= 0 && at < sbOrder.length - 1) moves.push(item(GROUP_ACTIONS.moveDown));
+    if (moves.length > 0 && items.length > 0) items.push({ kind: "sep" });
+    return [...items, ...moves];
+  };
+  const runGroupAction = (key: SbGroupKey, label: string) => {
+    switch (label) {
+      case GROUP_ACTIONS.pin: onAddPin(); return;
+      case GROUP_ACTIONS.addRemote: onOpenConnectDialog(); return;
+      case GROUP_ACTIONS.showHidden: setTreePrefs(p => ({ ...p, showHidden: !p.showHidden })); return;
+      case GROUP_ACTIONS.showFiles: setTreePrefs(p => ({ ...p, showFiles: !p.showFiles })); return;
+      case GROUP_ACTIONS.followActive: setTreePrefs(p => ({ ...p, followActive: !p.followActive })); return;
+      case GROUP_ACTIONS.collapseAll: void collapseAll(); return;
+      case GROUP_ACTIONS.refresh: void relistTree(); return;
+      case GROUP_ACTIONS.changeRoot: void changeRoot(); return;
+      case GROUP_ACTIONS.moveUp: moveGroupKeepFocus(key, -1); return;
+      case GROUP_ACTIONS.moveDown: moveGroupKeepFocus(key, 1); return;
+    }
+  };
+  // A press on ⋯ while its menu is open closes it (the menu goes on the
+  // press), and the click that follows doesn't open it again.
+  const menuOpenAtPress = useRef(false);
+  const groupMenuButton = (key: SbGroupKey) => ({
+    "data-sb-title-button": true,
+    onMouseDown: (e: React.MouseEvent) => { menuOpenAtPress.current = groupMenu?.key === key; e.preventDefault(); },
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (menuOpenAtPress.current) { menuOpenAtPress.current = false; return; }
+      const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setGroupMenu({ key, at: { clientX: box.left, clientY: box.bottom } });
+    },
+  });
+
+  // A row's menu from the keyboard, as a right-click would open it.
+  const openMenuFor = (idx: number) => {
+    const row = navRows[idx];
+    const box = itemAt(idx)?.getBoundingClientRect();
+    const at: MenuAnchor = { clientX: (box?.left ?? 0) + 24, clientY: (box?.bottom ?? 0), keyboard: true };
+    if (!row) return;
+    if (row.kind === "header") {
+      if (groupMenuItems(row.key).length > 0) setGroupMenu({ key: row.key, at });
+      return;
+    }
+    if (!onRowContext) return;
+    if (row.kind === "pin") onRowContext(at, row.path, pinFiles.has(row.path) ? "pinned-file" : "pinned");
+    else if (row.kind === "tree") onRowContext(at, row.path, row.isFolder ? "tree-folder" : "tree-file");
+    else if (row.kind === "drive") { const d = driveList[row.idx]; if (d) onRowContext(at, d.letter, "drive", d); }
+    else if (row.kind === "wsl") onRowContext(at, row.path, "wsl");
+    else if (row.kind === "remote") { const r = savedRemotes[row.idx]; if (r) onRowContext(at, r.host, "remote"); }
+  };
 
   const activateRow = (row: SbNavRow) => {
-    if (row.kind === "pin") openRow(row.path, pinFiles.has(row.path));
+    if (row.kind === "header") toggleGroupCollapse(row.key);
+    else if (row.kind === "pin") openRow(row.path, pinFiles.has(row.path));
     else if (row.kind === "drive") { const d = driveList[row.idx]; if (d) void openDevice(d); }
     else if (row.kind === "wsl") onGoTo(row.path);
     else if (row.kind === "tree") void openTreeRow(row.path, row.isFolder);
@@ -608,99 +717,91 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     else if (row.kind === "remote") onRemoteClick(savedRemotes[row.idx]);
   };
 
+  /** The header of the group the item at `idx` is in. */
+  const headerOf = (idx: number): number => {
+    for (let i = idx; i >= 0; i--) if (navRows[i].kind === "header") return i;
+    return 0;
+  };
+
   const onSidebarKeyDown = (e: React.KeyboardEvent) => {
     if (isModalOpen()) return;
-    // Ignore events that bubbled up from inside the tree-options popup, the
-    // section title (which owns Enter-to-toggle for collapsible groups from
-    // a sibling task), or any focused form input inside the sidebar.
+    // Fields and the buttons inside rows keep their own keys.
     const target = e.target as HTMLElement | null;
     if (target) {
-      if (target.closest(".sb-title")) return;
       const tag = target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON") return;
       if (target.isContentEditable) return;
     }
     if (navRows.length === 0) return;
     const key = e.key;
-    if (key !== "ArrowUp" && key !== "ArrowDown" && key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Enter" && key !== "Home" && key !== "End") {
-      return;
+    const hit = target?.closest<HTMLElement>("[data-sb-nav-idx]");
+    const cur = hit ? Math.min(Number(hit.dataset.sbNavIdx), navRows.length - 1) : curIdx;
+    const row = navRows[cur];
+    if (!row) return;
+    const menu = isContextMenuKey(e);
+    const groupMove = row.kind === "header" && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && (key === "ArrowUp" || key === "ArrowDown");
+    if (!menu && !groupMove) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const walks = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Home", "End"].includes(key);
+      if (!walks && !(key === " " && row.kind === "header")) return;
     }
     e.preventDefault();
     e.stopPropagation();
-    // React's synthetic stopPropagation doesn't block App.tsx's window-level
-    // native keydown listener. Without this, Enter here would also fire Open
-    // on the file pane.
+    // App.tsx's window-level listener must not see it either (Enter would
+    // also open the file pane's selection).
     e.nativeEvent.stopImmediatePropagation();
-    const curIdx = selectedIdx < 0 ? 0 : Math.max(0, Math.min(selectedIdx, navRows.length - 1));
-    if (key === "ArrowDown") {
-      setSelectedIdx(Math.min(navRows.length - 1, curIdx + 1));
-      return;
-    }
-    if (key === "ArrowUp") {
-      setSelectedIdx(Math.max(0, curIdx - 1));
-      return;
-    }
-    if (key === "Home") { setSelectedIdx(0); return; }
-    if (key === "End") { setSelectedIdx(navRows.length - 1); return; }
-    const row = navRows[curIdx];
-    if (!row) return;
-    if (key === "Enter") {
+    if (menu) { openMenuFor(cur); return; }
+    if (groupMove && row.kind === "header") { moveGroupKeepFocus(row.key, key === "ArrowUp" ? -1 : 1); return; }
+    if (key === "ArrowDown") { focusIdx(Math.min(navRows.length - 1, cur + 1)); return; }
+    if (key === "ArrowUp") { focusIdx(Math.max(0, cur - 1)); return; }
+    if (key === "Home") { focusIdx(0); return; }
+    if (key === "End") { focusIdx(navRows.length - 1); return; }
+    if (key === "Enter" || key === " ") {
+      setSelectedIdx(cur);
       activateRow(row);
       return;
     }
-    if (row.kind !== "tree") return;
-    if (key === "ArrowRight") {
-      if (row.isFolder && !row.open && row.hasChildren) {
-        void toggleNode(row.path);
-      } else if (row.open) {
-        // Hop to first child (depth+1) below this row.
-        for (let i = curIdx + 1; i < navRows.length; i++) {
-          const r = navRows[i];
-          if (r.kind !== "tree") break;
-          if (r.depth <= row.depth) break;
-          if (r.depth === row.depth + 1) { setSelectedIdx(i); return; }
-        }
+    if (row.kind === "header") {
+      const open = !sbCollapsed[row.key];
+      if (key === "ArrowRight") {
+        if (!open) toggleGroupCollapse(row.key);
+        else if (navRows[cur + 1] && navRows[cur + 1].kind !== "header") focusIdx(cur + 1);
+      } else if (key === "ArrowLeft" && open) {
+        toggleGroupCollapse(row.key);
       }
       return;
     }
-    if (key === "ArrowLeft") {
-      if (row.isFolder && row.open) {
-        void toggleNode(row.path);
-      } else if (row.depth > 0) {
-        // Hop to parent: nearest preceding tree row with depth - 1.
-        for (let i = curIdx - 1; i >= 0; i--) {
-          const r = navRows[i];
-          if (r.kind !== "tree") break;
-          if (r.depth === row.depth - 1) { setSelectedIdx(i); return; }
+    if (row.kind === "tree") {
+      if (key === "ArrowRight") {
+        if (row.isFolder && !row.open && row.hasChildren) {
+          void toggleNode(row.path);
+        } else if (row.open) {
+          // To the first child (depth + 1) below this row.
+          for (let i = cur + 1; i < navRows.length; i++) {
+            const r = navRows[i];
+            if (r.kind !== "tree" || r.depth <= row.depth) break;
+            if (r.depth === row.depth + 1) { focusIdx(i); return; }
+          }
         }
+        return;
+      }
+      if (key === "ArrowLeft") {
+        if (row.isFolder && row.open) { void toggleNode(row.path); return; }
+        if (row.depth > 0) {
+          // To the parent: the nearest row above with depth - 1.
+          for (let i = cur - 1; i >= 0; i--) {
+            const r = navRows[i];
+            if (r.kind !== "tree") break;
+            if (r.depth === row.depth - 1) { focusIdx(i); return; }
+          }
+        }
+        focusIdx(headerOf(cur));
       }
       return;
     }
+    // A group's own rows: Left goes up to its header.
+    if (key === "ArrowLeft") focusIdx(headerOf(cur));
   };
-
-  // Per-group nav-row starting indices. Collapsed groups contribute zero
-  // rows, so the offsets depend on both `sbOrder` and `sbCollapsed`. The
-  // render loop consults `navStart[key]` to stamp `data-sb-nav-idx` values
-  // that line up with `navRows` for keyboard nav.
-  const navStart = useMemo(() => {
-    const sizeOf = (key: SbGroupKey): number => {
-      if (sbCollapsed[key]) return 0;
-      switch (key) {
-        case "PINNED":  return pins.length;
-        case "TREE":    return treeRows.length;
-        case "TAGS":    return tagCounts.length;
-        case "DEVICES": return driveList.length + wslDistros.length;
-        case "REMOTE":  return savedRemotes.length;
-      }
-    };
-    const out: Record<SbGroupKey, number> = { PINNED: 0, TREE: 0, TAGS: 0, DEVICES: 0, REMOTE: 0 };
-    let cursor = 0;
-    for (const key of sbOrder) {
-      out[key] = cursor;
-      cursor += sizeOf(key);
-    }
-    return out;
-  }, [sbOrder, sbCollapsed, pins, treeRows, tagCounts, driveList, wslDistros, savedRemotes]);
 
   // Pointer-based drag: pressing an `.sb-title` starts tracking; while
   // dragging we compute the drop index from the mouse's y-position relative
@@ -757,331 +858,248 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
     window.addEventListener("pointerup", onUp);
   };
 
-  const onTitleKeyDown = (key: SbGroupKey) => (e: React.KeyboardEvent) => {
-    // Enter toggles collapse; Alt+Up/Down moves the group.
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      toggleGroupCollapse(key);
-      return;
-    }
-    if (e.altKey && e.key === "ArrowUp") {
-      e.preventDefault();
-      e.stopPropagation();
-      moveGroup(key, -1);
-      return;
-    }
-    if (e.altKey && e.key === "ArrowDown") {
-      e.preventDefault();
-      e.stopPropagation();
-      moveGroup(key, 1);
-      return;
-    }
+  const uid = useId();
+
+  /** A group: its header, a tree item that holds the group's rows. The
+   *  header's name is its label alone; its buttons are named in words and
+   *  stay out of the Tab order (Shift+F10 opens the same actions). */
+  const renderGroup = (key: SbGroupKey, actions: React.ReactNode, rows: React.ReactNode) => {
+    const open = !sbCollapsed[key];
+    return (
+      <div
+        key={key}
+        role="treeitem"
+        aria-level={1}
+        aria-expanded={open}
+        // A label, not the drawn text: Chromium reads the capitals CSS draws.
+        aria-label={GROUP_NAMES[key]}
+        {...navProps(navStart[key])}
+        className={"sb-group" + (sbDragging === key ? " sb-group-dragging" : "")}
+      >
+        <div
+          className="sb-title"
+          data-sb-group-title={key}
+          style={{ position: "relative", cursor: "pointer", userSelect: "none" }}
+          onClick={() => toggleGroupCollapse(key)}
+          onPointerDown={onTitlePointerDown(key)}
+        >
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span aria-hidden="true" style={{ display: "inline-block", width: 10, textAlign: "center", color: "var(--fg-3)" }}>
+              {open ? "▾" : "▸"}
+            </span>
+            <span>{GROUP_NAMES[key]}</span>
+          </span>
+          {actions && <span className="sb-title-actions">{actions}</span>}
+        </div>
+        {open && <div role="group">{rows}</div>}
+      </div>
+    );
   };
 
-  const renderChevron = (key: SbGroupKey) => (
-    <span style={{ display: "inline-block", width: 10, textAlign: "center", color: "var(--fg-3)" }}>
-      {sbCollapsed[key] ? "▸" : "▾"}
-    </span>
-  );
-
-  const renderTitle = (key: SbGroupKey, label: string, trailing?: React.ReactNode, titleRef?: React.RefObject<HTMLDivElement>) => (
-    <div
-      className="sb-title"
-      data-sb-group-title={key}
-      ref={titleRef}
-      tabIndex={0}
-      role="button"
-      aria-expanded={!sbCollapsed[key]}
-      style={{ position: "relative", cursor: "pointer", userSelect: "none" }}
-      onClick={() => toggleGroupCollapse(key)}
-      onPointerDown={onTitlePointerDown(key)}
-      onKeyDown={onTitleKeyDown(key)}
-    >
-      <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        {renderChevron(key)}
-        <span>{label}</span>
-      </span>
-      {trailing}
+  /** A row with nothing to open: "no pins yet" and the like. */
+  const emptyRow = (text: string) => (
+    <div className="sb-item" role="treeitem" aria-level={2} aria-disabled="true" style={{color:"var(--fg-3)", cursor:"default", gridTemplateColumns:"16px 1fr"}}>
+      <span className="ic" aria-hidden="true">·</span>
+      <span style={{fontStyle:"italic"}}>{text}</span>
     </div>
   );
 
-  const renderPinned = () => (
-    <div
-      key="PINNED"
-      className={"sb-group" + (sbDragging === "PINNED" ? " sb-group-dragging" : "")}
-    >
-      {renderTitle("PINNED", "PINNED", (
+  const renderPinned = () => renderGroup("PINNED", (
+    <button type="button" tabIndex={-1} className="sb-title-btn" data-sb-title-button
+      title="Pin current folder" aria-label="Pin current folder"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.stopPropagation(); onAddPin(); }}>+</button>
+  ), (<>
+    {pins.length === 0 && emptyRow("no pins yet")}
+    {pins.map((p, i) => {
+      const navIdx = navStart.PINNED + 1 + i;
+      return (
+        <div key={i}
+             role="treeitem"
+             aria-level={2}
+             aria-current={p === activePath ? "location" : undefined}
+             {...navProps(navIdx)}
+             data-drop-path={pinFiles.has(p) ? undefined : p}
+             className={"sb-item" + (p === activePath ? " active" : "")}
+             onClick={() => openRow(p, pinFiles.has(p))}
+             onContextMenu={(e) => {
+               if (!onRowContext) return;
+               e.preventDefault();
+               e.stopPropagation();
+               onRowContext(e, p, pinFiles.has(p) ? "pinned-file" : "pinned");
+             }}
+             title={p}
+             style={{cursor:"pointer"}}>
+          <span className="ic" aria-hidden="true">{home && p === home ? "󰋜" : ""}</span>
+          <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={basename(p) || p} /></span>
+          <span className="badge" aria-hidden="true"></span>
+        </div>
+      );
+    })}
+  </>));
+
+  const renderTree = () => renderGroup("TREE", (
+    <button type="button" tabIndex={-1} className="sb-title-btn" title="Tree options" aria-label="Tree options"
+      aria-haspopup="menu" aria-expanded={groupMenu?.key === "TREE"} {...groupMenuButton("TREE")}>⋯</button>
+  ), treeRows.map((n, ti) => {
+    const hasChildren = (children[n.path]?.length ?? 0) > 0 || !(n.path in children);
+    const navIdx = navStart.TREE + 1 + ti;
+    return (
+      <div key={n.path}
+           role="treeitem"
+           aria-level={2 + n.depth}
+           aria-setsize={n.size}
+           aria-posinset={n.pos}
+           aria-expanded={n.kind === "folder" && hasChildren ? n.open : undefined}
+           aria-current={n.path === activePath ? "location" : undefined}
+           {...navProps(navIdx)}
+           data-drop-path={n.kind === "folder" ? n.path : undefined}
+           className={"tree-row" + (n.path === activePath ? " active" : "")}
+           style={{paddingLeft: 12 + n.depth * 10, cursor:"pointer"}}
+           onClick={() => void openTreeRow(n.path, n.kind === "folder")}
+           onContextMenu={(e) => {
+             if (!onRowContext) return;
+             e.preventDefault();
+             e.stopPropagation();
+             onRowContext(e, n.path, n.kind === "folder" ? "tree-folder" : "tree-file");
+           }}
+           title={n.path}>
         <span
-          data-sb-title-button
-          style={{color:"var(--fg-3)", cursor:"pointer"}}
-          title="Pin current folder"
-          onClick={(e) => { e.stopPropagation(); onAddPin(); }}
-        >+</span>
-      ))}
-      {!sbCollapsed["PINNED"] && (<>
-        {pins.length === 0 && (
-          <div className="sb-item" style={{color:"var(--fg-3)", cursor:"default"}}>
-            <span className="ic">·</span>
-            <span style={{fontStyle:"italic"}}>no pins yet</span>
-            <span className="badge"></span>
-          </div>
-        )}
-        {pins.map((p, i) => {
-          const navIdx = navStart.PINNED + i;
-          const isKb = selectedIdx === navIdx;
-          return (
-            <div key={i}
-                 data-drop-path={pinFiles.has(p) ? undefined : p}
-                 data-sb-nav-idx={navIdx}
-                 className={"sb-item" + (p === activePath ? " active" : "") + (isKb ? " sb-item-focused" : "")}
-                 onClick={() => openRow(p, pinFiles.has(p))}
-                 onContextMenu={(e) => {
-                   if (!onRowContext) return;
-                   e.preventDefault();
-                   e.stopPropagation();
-                   onRowContext(e, p, pinFiles.has(p) ? "pinned-file" : "pinned");
-                 }}
-                 title={p}
-                 style={{cursor:"pointer"}}>
-              <span className="ic">{home && p === home ? "󰋜" : ""}</span>
-              <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={basename(p) || p} /></span>
-              <span className="badge"></span>
-            </div>
-          );
-        })}
-      </>)}
-    </div>
-  );
+          className="chev"
+          aria-hidden="true"
+          onClick={(e) => { e.stopPropagation(); void toggleNode(n.path); }}
+          style={{cursor:"pointer"}}
+        >{hasChildren ? (n.open ? "" : "") : ""}</span>
+        <span className="ic" aria-hidden="true">{n.open ? "" : ""}</span>
+        <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={n.name} /></span>
+        <span className="git" aria-hidden="true"></span>
+      </div>
+    );
+  }));
 
-  const renderTree = () => (
-    <div
-      key="TREE"
-      className={"sb-group" + (sbDragging === "TREE" ? " sb-group-dragging" : "")}
-    >
-      {renderTitle("TREE", "TREE", (
-        <>
-          <span
-            data-sb-title-button
-            style={{ color: "var(--fg-3)", cursor: "pointer", userSelect: "none" }}
-            title="Tree options"
-            onClick={(e) => { e.stopPropagation(); setTreeMenuOpen(v => !v); }}
-          >⋯</span>
-          {treeMenuOpen && (
-            <div
-              data-sb-title-button
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                position: "absolute", top: "100%", right: 4, zIndex: 60,
-                minWidth: 200, background: "var(--bg-1, #1a1b26)",
-                border: "1px solid var(--fg-3)", borderRadius: 3,
-                boxShadow: "0 4px 14px rgba(0,0,0,0.45)",
-                padding: "4px 0", fontFamily: "var(--font-mono)",
-                color: "var(--fg-1)", fontSize: 12,
-              }}
-            >
-              {([
-                { k: "showHidden" as const, label: "Show hidden" },
-                { k: "showFiles" as const,  label: "Show files" },
-                { k: "followActive" as const, label: "Follow active tab" },
-              ]).map(row => (
-                <div
-                  key={row.k}
-                  onClick={() => setTreePrefs(p => ({ ...p, [row.k]: !p[row.k] }))}
-                  style={{ padding: "4px 10px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}
-                >
-                  <span style={{ width: 12, textAlign: "center" }}>{treePrefs[row.k] ? "✓" : ""}</span>
-                  <span>{row.label}</span>
-                </div>
-              ))}
-              <div style={{ borderTop: "1px solid var(--fg-3)", margin: "4px 0" }} />
-              <div onClick={() => { void collapseAll(); setTreeMenuOpen(false); }}
-                   style={{ padding: "4px 10px", cursor: "pointer", paddingLeft: 30 }}>Collapse all</div>
-              <div onClick={() => { void relistTree(); setTreeMenuOpen(false); }}
-                   style={{ padding: "4px 10px", cursor: "pointer", paddingLeft: 30 }}>Refresh</div>
-              <div onClick={() => { void changeRoot(); setTreeMenuOpen(false); }}
-                   style={{ padding: "4px 10px", cursor: "pointer", paddingLeft: 30 }}>Change root…</div>
-            </div>
+  const renderTags = () => renderGroup("TAGS", null, tagCounts.map((t, i) => {
+    const navIdx = navStart.TAGS + 1 + i;
+    return (
+      <div key={i}
+           role="treeitem"
+           aria-level={2}
+           aria-label={`${t.label}, ${count(t.count, "item")}`}
+           aria-current={activeTagFilter === t.label ? "true" : undefined}
+           {...navProps(navIdx)}
+           className={"sb-item" + (activeTagFilter === t.label ? " active" : "")}
+           title={`filter by tag: ${t.label}`}
+           style={{cursor:"pointer"}}
+           onClick={() => onTagFilter && onTagFilter(t.label)}>
+        <span className="ic" aria-hidden="true" style={{color: t.color}}></span>
+        <span>{t.label}</span>
+        <span className="badge">{t.count}</span>
+      </div>
+    );
+  }));
+
+  const renderDevices = () => renderGroup("DEVICES", null, (<>
+    {driveList.length === 0 && emptyRow("no drives")}
+    {driveList.map((d, i) => {
+      const navIdx = navStart.DEVICES + 1 + i;
+      const busy = deviceBusy[d.id];
+      const remove = busy ? null : removeAction(d);
+      const name = deviceName(d);
+      const nameId = `${uid}-dev${i}`;
+      return (
+        <div key={d.id + "|" + d.letter}
+             role="treeitem"
+             aria-level={2}
+             aria-labelledby={nameId}
+             aria-describedby={`${nameId}-detail`}
+             aria-current={d.mounted && d.letter === activePath ? "location" : undefined}
+             {...navProps(navIdx)}
+             data-device-kind={d.kind}
+             className={"sb-item sb-device" + (d.mounted ? "" : " unmounted") + (d.mounted && d.letter === activePath ? " active" : "")}
+             onClick={() => void openDevice(d)}
+             onContextMenu={(e) => {
+               if (!onRowContext) return;
+               e.preventDefault();
+               e.stopPropagation();
+               onRowContext(e, d.letter, "drive", d);
+             }}
+             style={{gridTemplateColumns: remove ? "16px 1fr auto" : "16px 1fr"}}
+             title={d.mounted ? displayText(d.letter) : deviceDescription(d)}>
+          <span className="ic" aria-hidden="true">{deviceIcon(d)}</span>
+          <div className="sb-device-text">
+            <div className="sb-device-name" id={nameId}>{name}</div>
+            <div className="sb-device-detail" id={`${nameId}-detail`}>{deviceDetail(d, busy)}</div>
+          </div>
+          {/* Out of the Tab order, like the tab close buttons: the row's
+              menu (Shift+F10 or the Menu key) has the same action. */}
+          {remove && (
+            <button type="button" className="sb-eject" tabIndex={-1}
+                    aria-label={`${remove} ${name}`} title={remove}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => { e.stopPropagation(); takeOut(d, remove); }}>{""}</button>
           )}
-        </>
-      ), treeTitleRef)}
-      {!sbCollapsed["TREE"] && treeRows.map((n, ti) => {
-        const hasChildren = (children[n.path]?.length ?? 0) > 0 || !(n.path in children);
-        const navIdx = navStart.TREE + ti;
-        const isKb = selectedIdx === navIdx;
-        return (
-          <div key={n.path}
-               data-drop-path={n.kind === "folder" ? n.path : undefined}
-               data-sb-nav-idx={navIdx}
-               className={"tree-row" + (n.path === activePath ? " active" : "") + (isKb ? " sb-item-focused" : "")}
-               style={{paddingLeft: 12 + n.depth * 10, cursor:"pointer"}}
-               onClick={() => void openTreeRow(n.path, n.kind === "folder")}
-               onContextMenu={(e) => {
-                 if (!onRowContext) return;
-                 e.preventDefault();
-                 e.stopPropagation();
-                 onRowContext(e, n.path, n.kind === "folder" ? "tree-folder" : "tree-file");
-               }}
-               title={n.path}>
-            <span
-              className="chev"
-              onClick={(e) => { e.stopPropagation(); void toggleNode(n.path); }}
-              style={{cursor:"pointer"}}
-            >{hasChildren ? (n.open ? "" : "") : ""}</span>
-            <span className="ic">{n.open ? "" : ""}</span>
-            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}><FileName name={n.name} /></span>
-            <span className="git"></span>
+        </div>
+      );
+    })}
+    {wslDistros.map((w, i) => {
+      const navIdx = navStart.DEVICES + 1 + driveList.length + i;
+      return (
+        <div key={"w" + i}
+             role="treeitem"
+             aria-level={2}
+             aria-current={w.path === activePath ? "location" : undefined}
+             {...navProps(navIdx)}
+             className={"sb-item" + (w.path === activePath ? " active" : "")}
+             onClick={() => onGoTo(w.path)}
+             onContextMenu={(e) => {
+               if (!onRowContext) return;
+               e.preventDefault();
+               e.stopPropagation();
+               onRowContext(e, w.path, "wsl");
+             }}
+             style={{cursor:"pointer", gridTemplateColumns:"16px 1fr"}}
+             title={w.path}>
+          <span className="ic" aria-hidden="true"></span>
+          <div>
+            <div>{w.name}</div>
+            <div style={{color:"var(--fg-3)", fontSize:10}}>wsl · {w.path}</div>
           </div>
-        );
-      })}
-    </div>
-  );
+        </div>
+      );
+    })}
+  </>));
 
-  const renderTags = () => (
-    <div
-      key="TAGS"
-      className={"sb-group" + (sbDragging === "TAGS" ? " sb-group-dragging" : "")}
-    >
-      {renderTitle("TAGS", "TAGS")}
-      {!sbCollapsed["TAGS"] && tagCounts.map((t, i) => {
-        const navIdx = navStart.TAGS + i;
-        const isKb = selectedIdx === navIdx;
-        return (
-          <div key={i}
-               data-sb-nav-idx={navIdx}
-               className={"sb-item" + (activeTagFilter === t.label ? " active" : "") + (isKb ? " sb-item-focused" : "")}
-               title={`filter by tag: ${t.label}`}
-               style={{cursor:"pointer"}}
-               onClick={() => onTagFilter && onTagFilter(t.label)}>
-            <span className="ic" style={{color: t.color}}></span>
-            <span>{t.label}</span>
-            <span className="badge">{t.count}</span>
+  const renderRemote = () => renderGroup("REMOTE", (
+    <button type="button" tabIndex={-1} className="sb-title-btn" data-sb-title-button
+      title="Add remote server" aria-label="Add remote server"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.stopPropagation(); onOpenConnectDialog(); }}>+</button>
+  ), (<>
+    {savedRemotes.length === 0 && emptyRow("no saved remotes")}
+    {savedRemotes.map((r, i) => {
+      const navIdx = navStart.REMOTE + 1 + i;
+      return (
+        <div key={"r" + i}
+             role="treeitem"
+             aria-level={2}
+             {...navProps(navIdx)}
+             className="sb-item"
+             style={{gridTemplateColumns: "16px 1fr", cursor:"pointer"}}
+             title={`ssh ${r.host}${r.path ? " — " + r.path : ""}`}
+             onClick={() => onRemoteClick(r)}
+             onContextMenu={(e) => {
+               if (!onRowContext) return;
+               e.preventDefault();
+               onRowContext(e, r.host, "remote");
+             }}>
+          <span className="ic" aria-hidden="true"></span>
+          <div>
+            <div>{r.label}</div>
+            <div style={{color:"var(--fg-3)", fontSize:10}}>{r.host}{r.path ? " · " + r.path : ""}</div>
           </div>
-        );
-      })}
-    </div>
-  );
-
-  const renderDevices = () => (
-    <div
-      key="DEVICES"
-      className={"sb-group" + (sbDragging === "DEVICES" ? " sb-group-dragging" : "")}
-    >
-      {renderTitle("DEVICES", "DEVICES")}
-      {!sbCollapsed["DEVICES"] && (<>
-        {driveList.length === 0 && (
-          <div className="sb-item" style={{color:"var(--fg-3)", cursor:"default", gridTemplateColumns:"16px 1fr"}}>
-            <span className="ic">·</span>
-            <div style={{fontStyle:"italic"}}>no drives</div>
-          </div>
-        )}
-        {driveList.map((d, i) => {
-          const navIdx = navStart.DEVICES + i;
-          const isKb = selectedIdx === navIdx;
-          const busy = deviceBusy[d.id];
-          const remove = busy ? null : removeAction(d);
-          const name = deviceName(d);
-          return (
-            <div key={d.id + "|" + d.letter}
-                 data-sb-nav-idx={navIdx}
-                 data-device-kind={d.kind}
-                 className={"sb-item sb-device" + (d.mounted ? "" : " unmounted") + (d.mounted && d.letter === activePath ? " active" : "") + (isKb ? " sb-item-focused" : "")}
-                 onClick={() => void openDevice(d)}
-                 onContextMenu={(e) => {
-                   if (!onRowContext) return;
-                   e.preventDefault();
-                   e.stopPropagation();
-                   onRowContext(e, d.letter, "drive", d);
-                 }}
-                 style={{gridTemplateColumns: remove ? "16px 1fr auto" : "16px 1fr"}}
-                 title={d.mounted ? displayText(d.letter) : deviceDescription(d)}>
-              <span className="ic" aria-hidden="true">{deviceIcon(d)}</span>
-              <div className="sb-device-text">
-                <div className="sb-device-name">{name}</div>
-                <div className="sb-device-detail">{deviceDetail(d, busy)}</div>
-              </div>
-              {remove && (
-                <button type="button" className="sb-eject" tabIndex={-1}
-                        aria-label={`${remove} ${name}`} title={remove}
-                        onClick={(e) => { e.stopPropagation(); takeOut(d, remove); }}>{"\uf052"}</button>
-              )}
-            </div>
-          );
-        })}
-        {wslDistros.map((w, i) => {
-          const navIdx = navStart.DEVICES + driveList.length + i;
-          const isKb = selectedIdx === navIdx;
-          return (
-            <div key={"w" + i}
-                 data-sb-nav-idx={navIdx}
-                 className={"sb-item" + (w.path === activePath ? " active" : "") + (isKb ? " sb-item-focused" : "")}
-                 onClick={() => onGoTo(w.path)}
-                 onContextMenu={(e) => {
-                   if (!onRowContext) return;
-                   e.preventDefault();
-                   e.stopPropagation();
-                   onRowContext(e, w.path, "wsl");
-                 }}
-                 style={{cursor:"pointer", gridTemplateColumns:"16px 1fr"}}
-                 title={w.path}>
-              <span className="ic"></span>
-              <div>
-                <div>{w.name}</div>
-                <div style={{color:"var(--fg-3)", fontSize:10}}>wsl · {w.path}</div>
-              </div>
-            </div>
-          );
-        })}
-      </>)}
-    </div>
-  );
-
-  const renderRemote = () => (
-    <div
-      key="REMOTE"
-      className={"sb-group" + (sbDragging === "REMOTE" ? " sb-group-dragging" : "")}
-    >
-      {renderTitle("REMOTE", "REMOTE", (
-        <span
-          data-sb-title-button
-          style={{color:"var(--fg-3)", cursor:"pointer"}}
-          title="Add remote server"
-          onClick={(e) => { e.stopPropagation(); onOpenConnectDialog(); }}
-        >+</span>
-      ))}
-      {!sbCollapsed["REMOTE"] && (<>
-        {savedRemotes.length === 0 && (
-          <div className="sb-item" style={{color:"var(--fg-3)", cursor:"default"}}>
-            <span className="ic">·</span>
-            <span style={{fontStyle:"italic"}}>no saved remotes</span>
-            <span className="badge"></span>
-          </div>
-        )}
-        {savedRemotes.map((r, i) => {
-          const navIdx = navStart.REMOTE + i;
-          const isKb = selectedIdx === navIdx;
-          return (
-            <div key={"r" + i}
-                 data-sb-nav-idx={navIdx}
-                 className={"sb-item" + (isKb ? " sb-item-focused" : "")}
-                 style={{gridTemplateColumns: "16px 1fr", cursor:"pointer"}}
-                 title={`ssh ${r.host}${r.path ? " — " + r.path : ""}`}
-                 onClick={() => onRemoteClick(r)}
-                 onContextMenu={(e) => {
-                   if (!onRowContext) return;
-                   e.preventDefault();
-                   onRowContext(e, r.host, "remote");
-                 }}>
-              <span className="ic"></span>
-              <div>
-                <div>{r.label}</div>
-                <div style={{color:"var(--fg-3)", fontSize:10}}>{r.host}{r.path ? " · " + r.path : ""}</div>
-              </div>
-            </div>
-          );
-        })}
-      </>)}
-    </div>
-  );
+        </div>
+      );
+    })}
+  </>));
 
   const groupRenderers: Record<SbGroupKey, () => React.ReactNode> = {
     PINNED: renderPinned,
@@ -1096,18 +1114,37 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
       ref={sidebarRef}
       className="sidebar"
       aria-label="Sidebar"
+      data-region="sidebar"
       tabIndex={-1}
       onMouseDown={() => { if (onActivate) onActivate(); }}
-      onFocus={() => { if (onActivate) onActivate(); }}
+      onFocus={(e) => {
+        if (onActivate) onActivate();
+        // The sidebar itself was given the focus (F6, Tab): it goes on to
+        // the item the keys last reached.
+        if (e.target === e.currentTarget && navRows.length > 0) focusIdx(curIdx);
+      }}
       onKeyDown={onSidebarKeyDown}
     >
-      {sbOrder.map((key, idx) => (
-        <React.Fragment key={key}>
-          {sbDragging && sbDropIdx === idx && <div className="sb-drop-indicator" />}
-          {groupRenderers[key]()}
-        </React.Fragment>
-      ))}
-      {sbDragging && sbDropIdx === sbOrder.length && <div className="sb-drop-indicator" />}
+      <div role="tree" aria-label="Places">
+        {sbOrder.map((key, idx) => (
+          <React.Fragment key={key}>
+            {sbDragging && sbDropIdx === idx && <div className="sb-drop-indicator" aria-hidden="true" />}
+            {groupRenderers[key]()}
+          </React.Fragment>
+        ))}
+        {sbDragging && sbDropIdx === sbOrder.length && <div className="sb-drop-indicator" aria-hidden="true" />}
+      </div>
+      {groupMenu && (
+        <ContextMenu
+          items={groupMenuItems(groupMenu.key)}
+          x={groupMenu.at.clientX}
+          y={groupMenu.at.clientY}
+          keyboard={groupMenu.at.keyboard}
+          onClose={() => setGroupMenu(null)}
+          onCommand={(label) => runGroupAction(groupMenu.key, label)}
+          label={`${GROUP_NAMES[groupMenu.key]} group`}
+        />
+      )}
     </aside>
   );
 }

@@ -5,12 +5,20 @@
 // hidden-files setting, their rows navigate, and each column and folder row
 // takes drops and has the per-path menu of the folder or file it shows.
 // See docs/decisions/2026-11-13-miller-parity-design.md.
+//
+// To a screen reader the parent column is a list named for the parent folder,
+// with the current folder's row marked current. The right column is a list
+// named "Contents of <folder>" for a focused folder, or a group named
+// "Details of <file>" for a focused file. The outer columns don't take the
+// focus: the keys move in the middle column, and a click (or a screen
+// reader's own activation) on an outer row navigates. At the root there's no
+// parent column to read, so it's hidden from assistive technology.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileName } from "./FileName";
 import { listenHere } from "./events";
 import { unwatchDir, watchDir, type FileEntry } from "./api";
 import { listAnyDir, realFolderOf } from "./archivePlace";
-import { normalizePath, parentPath } from "./paths";
+import { normalizePath, parentPath, splitBreadcrumb } from "./paths";
 import { RefreshGate } from "./refreshGate";
 import { CloudMark, LinkMark } from "./components";
 import { formatDateLong, formatSize, inNameOrder } from "./locale";
@@ -55,6 +63,14 @@ export function columnOrder(
 function rowIcon(e: FileEntry): string {
   return e.kind === "folder" ? "▸" : "·";
 }
+
+/** A folder's name as the breadcrumb shows it; the root is its path. */
+function folderLabel(path: string): string {
+  return splitBreadcrumb(path).pop()?.label ?? path;
+}
+
+/** What a git status letter means, in a focused file's details. */
+const GIT_WORDS: Record<string, string> = { M: "modified", A: "added", D: "deleted", U: "conflicted", "?": "untracked" };
 
 /** A folder's entries, tagged with the folder, so a column never shows one
  *  folder's rows under another's path while the new listing is on its way. */
@@ -131,14 +147,17 @@ export function MillerView({
   };
 
   const cwdNorm = normalizePath(cwd);
-  const row = (e: FileEntry, onClick: () => void, extra = "") => (
+  const row = (e: FileEntry, onClick: () => void, current = false) => (
     <div key={e.path}
-         className={"mrow" + extra + (e.hidden ? " dim" : "")}
+         role="listitem"
+         aria-current={current || undefined}
+         className={"mrow" + (current ? " hilite" : "") + (e.hidden ? " dim" : "")}
          data-drop-path={e.kind === "folder" ? e.path : undefined}
          onClick={onClick}
          onContextMenu={ev => menu(ev, e.path, e.kind === "folder")}>
-      <span className="mic">{rowIcon(e)}</span>
+      <span className="mic" aria-hidden="true">{rowIcon(e)}</span>
       <span className="mname"><FileName name={e.name} /></span>
+      {e.kind === "folder" && <span className="sr-only">, folder</span>}
       {e.is_symlink && <LinkMark />}
       {e.cloud && <CloudMark />}
     </div>
@@ -147,6 +166,10 @@ export function MillerView({
   return (
     <section className="miller">
       <div className="mcol"
+           role={atRoot ? undefined : "list"}
+           aria-label={atRoot ? undefined : `Parent folder, ${folderLabel(parent)}`}
+           aria-busy={!atRoot && parentEntries === null ? true : undefined}
+           aria-hidden={atRoot || undefined}
            data-drop-path={atRoot ? undefined : parent}
            onContextMenu={e => { if (!atRoot) menu(e, parent, true); }}>
         {atRoot
@@ -154,11 +177,14 @@ export function MillerView({
           : parentView.map(e => row(
               e,
               () => { if (e.kind === "folder") onNavigate(e.path); },
-              normalizePath(e.path) === cwdNorm ? " hilite" : "",
+              normalizePath(e.path) === cwdNorm,
             ))}
       </div>
       {children}
       <div className="mcol"
+           role={folder ? (childView && childView.length > 0 ? "list" : "group") : focused ? "group" : undefined}
+           aria-label={folder ? `Contents of ${folder.name}` : focused ? `Details of ${focused.name}` : undefined}
+           aria-busy={folder && !childView ? true : undefined}
            data-drop-path={folder?.path}
            onContextMenu={e => { if (folder) menu(e, folder.path, true); }}>
         {folder && childView && (
@@ -172,7 +198,7 @@ export function MillerView({
             <div className="mp-line">kind <span>{focused.kind}</span></div>
             <div className="mp-line">size <span>{formatSize(focused.size)}</span></div>
             <div className="mp-line">modified <span>{formatDateLong(focused.modified_ms)}</span></div>
-            {focused.git && <div className="mp-line">git <span>{focused.git}</span></div>}
+            {focused.git && <div className="mp-line">git <span>{GIT_WORDS[focused.git] ?? focused.git}</span></div>}
           </div>
         )}
       </div>
