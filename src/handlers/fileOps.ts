@@ -343,7 +343,11 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       return true;
     }
     case "Open in Terminal": {
-      await spawnTerminal(cwd);
+      try {
+        await spawnTerminal(cwd);
+      } catch (err) {
+        void showError({ title: "open in terminal failed", err });
+      }
       return true;
     }
     case "Open in VS Code": {

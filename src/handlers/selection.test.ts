@@ -98,9 +98,22 @@ describe("selection commands use only the visible rows", () => {
     let t = makeCtx([]);
     await selectionHandler("Select Modified (Git)", t.ctx);
     expect(t.picked()).toEqual(["a.ts"]);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "selected 1 changed item", variant: "success" });
     t = makeCtx([]);
     await selectionHandler("Select Untracked", t.ctx);
     expect(t.picked()).toEqual(["c.md"]);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "selected 1 untracked item", variant: "success" });
+  });
+
+  it("Select Modified (Git) and Select Untracked say so when nothing matches", async () => {
+    // Only the clean files shown: d.ts and e.md.
+    const t = makeCtx([]);
+    (t.ctx as { visibleRows: () => number[] }).visibleRows = () => [3, 5];
+    await selectionHandler("Select Modified (Git)", t.ctx);
+    expect(t.picked()).toEqual([]);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "nothing here has changes in git", variant: "info" });
+    await selectionHandler("Select Untracked", t.ctx);
+    expect(dialogs.showToast).toHaveBeenLastCalledWith({ message: "nothing here is untracked in git", variant: "info" });
   });
 
   it("Extend to Line End runs from the anchor to the last row on screen", async () => {

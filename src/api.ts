@@ -742,8 +742,10 @@ export function tabToNewWindow(record: TabTransfer): Promise<void> {
   return mustInvoke<void>("tab_to_new_window", { record });
 }
 
+/** Open the desktop's terminal at `path`. Throws when none could be
+ *  started, so the menu item can say why. */
 export function spawnTerminal(path: string): Promise<void> {
-  return safe(() => invoke<void>("spawn_terminal", { path }), undefined);
+  return mustInvoke<void>("spawn_terminal", { path });
 }
 
 /** Throws on failure so callers can surface the error (e.g. alert on missing VS Code). */

@@ -138,11 +138,19 @@ export const selectionHandler: Handler = async (label, ctx) => {
     }
     case "Select Modified (Git)": {
       const modified = new Set(["M", "A", "D", "R", "U"]);
-      setSelected(pick(e => !!e.git && modified.has(e.git)));
+      const next = pick(e => !!e.git && modified.has(e.git));
+      setSelected(next);
+      dialogs.showToast(next.length > 0
+        ? { message: `selected ${count(next.length, "changed item")}`, variant: "success" }
+        : { message: "nothing here has changes in git", variant: "info" });
       return true;
     }
     case "Select Untracked": {
-      setSelected(pick(e => e.git === "?"));
+      const next = pick(e => e.git === "?");
+      setSelected(next);
+      dialogs.showToast(next.length > 0
+        ? { message: `selected ${count(next.length, "untracked item")}`, variant: "success" }
+        : { message: "nothing here is untracked in git", variant: "info" });
       return true;
     }
     case "Extend to Line End (Visual)": {
