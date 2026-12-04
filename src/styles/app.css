@@ -363,9 +363,16 @@ html, body {
   color: var(--fg-1);
   user-select: none;
 }
-/* The menubar, a dropdown's items and a context menu take focus for their
-   keys; the highlighted title or item shows where it is. */
-.menubar:focus-visible, .ctx-menu:focus-visible { outline: none; }
+/* The titles, in the element with role="menubar"; the palette button and the
+   version sit beside it. */
+.menubar-menus {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* The menubar and a context menu take focus for their keys; the highlighted
+   title or item shows where it is. */
+.menubar-menus:focus-visible, .ctx-menu:focus-visible { outline: none; }
 .menubar-item {
   padding: 4px 10px;
   border-radius: calc(4px * var(--rk, 1));
