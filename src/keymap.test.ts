@@ -420,6 +420,7 @@ describe("CHEATSHEET", () => {
       "Menu or Shift+F10 Context menu of the selection",
       "Menu or Shift+F10 Sidebar: a row's or a group's menu",
       "Shift+Del Delete permanently",
+      "Shift+F6 Leave the terminal for the previous part (F6 there is the program's)",
       "Tab Next control in the toolbar, a tab bar, the Inspector, the status bar or a notification",
       "Tab or Shift+Tab Sidebar, file panes and terminal in turn",
       "Type its first letters Jump to a file by name",

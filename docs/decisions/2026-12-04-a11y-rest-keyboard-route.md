@@ -9,7 +9,7 @@ The sidebar's rows were `div`s the arrow keys walked while the focus sat on the 
 
 ## Chosen
 
-**F6 and Shift+F6 go to the next or previous region, in screen order.** The regions: the tab bar (in the title bar, or each pane's in split view), the toolbar, the sidebar, each file pane, the Inspector, the terminal, the status bar, and the notifications while one is on screen. Hidden ones are skipped (a closed terminal, a hidden Inspector, no toasts). F6 works from anywhere outside a dialog or a menu, text fields and the terminal included.
+**F6 and Shift+F6 go to the next or previous region, in screen order.** The regions: the tab bar (in the title bar, or each pane's in split view), the toolbar, the sidebar, each file pane, the Inspector, the terminal, the status bar, and the notifications while one is on screen. Hidden ones are skipped (a closed terminal, a hidden Inspector, no toasts). F6 works from anywhere outside a dialog or a menu, text fields included; in the terminal only Shift+F6 does (below).
 - Each region is an element marked `data-region="<kind>"`; the order is the page's order, so a new layout needs no list kept in step.
 - A region gets back the control it had last (a `focusin` listener notes it). The first time: the shown tab, the file list, the sidebar's current item, the open terminal, else the region's first control, else the region itself.
 - The notifications land on the newest toast's first button.
@@ -18,7 +18,7 @@ The sidebar's rows were `div`s the arrow keys walked while the focus sat on the 
 
 **Tab in the sidebar, the file lists and the terminal keeps its job.** From the sidebar or a file list it goes to the next pane (sidebar → pane 1 → pane 2 → terminal), as before; in the terminal it's the shell's. So the arrow keys stay the list's, and one Tab still switches panes in split view.
 
-**F6 leaves the terminal.** xterm now passes F6 and Shift+F6 to the window, as VS Code's terminal does by default. Programs that read F6 lose it there: Midnight Commander's Move (Esc 6 still works) and htop's Sort (`>` still works). Tab stays the shell's.
+**In the terminal, F6 is the program's; Shift+F6 leaves.** Plain F6 goes to the program running there, as before this task: Midnight Commander's Move and htop's Sort use it. xterm passes only Shift+F6 to the window, which moves to the previous region, and Ctrl+` still closes the drawer, so the keyboard is never shut in. Closing the drawer while it has the focus now puts the focus back on the file list; before, it stayed on the hidden screen. F6 from any other region still visits the terminal in its place. Tab stays the shell's. (First built as "F6 leaves the terminal" too, as VS Code's terminal does; the lead changed it the same day so those programs keep their key.)
 
 **Toasts.** A toast with the focus in it doesn't time out; it goes at its next look after the focus leaves. A toast that goes while it has the focus hands it to the next toast's first button, or back to the file list. The region is named "Notifications" and stays a polite live region, so messages are still read without moving the focus.
 
@@ -33,9 +33,10 @@ The sidebar's rows were `div`s the arrow keys walked while the focus sat on the 
 - **Tab as on a web page** (every control in page order). The file list would lose Tab between panes, and the Tab key would walk dozens of stops to get anywhere.
 - **Tab stops for the sidebar's header buttons and eject buttons.** Tab in the sidebar would then stay in it, and leaving it would take several presses; the menus give the same actions on one key, as Explorer's navigation pane does.
 - **Arrow keys inside the toolbar** (the ARIA toolbar pattern). The toolbar holds a text field and a breadcrumb; Tab inside the region is simpler and is what the other regions do.
-- **A key other than F6 in the terminal** (Ctrl+F6 is Focus Other Pane). F6 is the one documented everywhere for this.
+- **F6 and Shift+F6 both leaving the terminal** (VS Code's default). Midnight Commander and htop would lose F6, with only their other keys (Esc 6, `>`) left.
+- **A key other than Shift+F6 to leave the terminal** (Ctrl+F6 is Focus Other Pane). Shift+F6 is the previous-region key everywhere else, and few programs read it.
 
 ## Checked with
-- happy-dom: `src/regions.dom.test.ts` (order, skipping, landing places, Tab inside), `src/a11y.dom.test.tsx` (toasts), `src/Sidebar.dom.test.tsx` (the tree, keys, menus, device rows).
-- `pnpm site:capture a11y` in Chromium: the tree's names and levels, F6 round the regions in order, Shift+F6 into the sidebar, its keys and menus, Tab inside the toolbar and Escape back, a toast that stays while focused, the menubar, Miller Columns.
+- happy-dom: `src/regions.dom.test.ts` (order, skipping, landing places, plain F6 kept in the terminal, Tab inside), `src/Terminal.dom.test.tsx` (which keys xterm hands to the window), `src/a11y.dom.test.tsx` (toasts), `src/Sidebar.dom.test.tsx` (the tree, keys, menus, device rows).
+- `pnpm site:capture a11y` in Chromium: the tree's names and levels, F6 round the regions in order, Shift+F6 into the sidebar, its keys and menus, Tab inside the toolbar and Escape back, a toast that stays while focused, plain F6 kept in the terminal and Shift+F6 out of it, the menubar, Miller Columns.
 - Not checked: any real screen reader, WebKitGTK's tree and WebView2 itself (hand checks L16.20 on, W17.21 on).

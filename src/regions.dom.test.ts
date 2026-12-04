@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The window's regions for F6, and Tab inside a control region (regions.ts).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { nextInRegion, nextRegion, noteFocus, PANE_REGIONS, regionKind, regions, regionTarget } from "./regions";
+import { f6Moves, nextInRegion, nextRegion, noteFocus, PANE_REGIONS, regionKind, regions, regionTarget } from "./regions";
 
 let host: HTMLDivElement;
 const $ = (sel: string) => host.querySelector<HTMLElement>(sel)!;
@@ -16,7 +16,7 @@ beforeEach(() => {
     <aside data-region="sidebar" tabindex="-1" id="side"></aside>
     <section data-region="files" tabindex="0" id="files"></section>
     <aside data-region="inspector" tabindex="-1" id="insp"></aside>
-    <div data-region="terminal" class="term-drawer" id="term"><div class="term-body hidden"></div><div class="term-body" id="tb" tabindex="0"></div></div>
+    <div data-region="terminal" class="term-drawer" id="term"><div class="term-body hidden"></div><div class="term-body" id="tb" tabindex="0"><div class="xterm"><textarea id="xta"></textarea></div></div><div class="ttabs"><button id="ttab">bash</button></div></div>
     <div data-region="status" tabindex="-1" id="status"><button id="termbtn">term</button></div>
     <div data-region="toasts" id="toasts"></div>`;
   document.body.appendChild(host);
@@ -49,6 +49,18 @@ describe("F6", () => {
     expect(regionTarget($("[data-region=toolbar]")).id).toBe("up");
     // A region with nothing to Tab to takes the focus itself.
     expect(regionTarget($("#insp")).id).toBe("insp");
+  });
+
+  it("leaves plain F6 to the program in the terminal; Shift+F6 leaves it", () => {
+    $("#term").classList.add("open");
+    expect(f6Moves($("#xta"), false)).toBe(false);
+    expect(f6Moves($("#xta"), true)).toBe(true);
+    expect(regionKind(nextRegion($("#xta"), true))).toBe("inspector");
+    // Outside the terminal's screen F6 moves as everywhere, and visits the terminal.
+    expect(f6Moves($("#ttab"), false)).toBe(true);
+    expect(f6Moves($("#files"), false)).toBe(true);
+    expect(f6Moves(null, false)).toBe(true);
+    expect(regionKind(nextRegion($("#insp"), false))).toBe("terminal");
   });
 
   it("gives a region back the control it had", () => {

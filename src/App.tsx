@@ -116,7 +116,7 @@ import { cloudSkippedNote } from "./cloud";
 import { dropPaths, dropTargetAt, swallowHandOffClicks } from "./dragDrop";
 import { OsDrop } from "./OsDrop";
 import { count, setDateStyle, validDateStyle } from "./locale";
-import { goHome, nextInRegion, nextRegion, noteFocus, PANE_REGIONS, regionKind, regionOf, regionTarget, setRegionHome } from "./regions";
+import { f6Moves, goHome, nextInRegion, nextRegion, noteFocus, PANE_REGIONS, regionKind, regionOf, regionTarget, setRegionHome } from "./regions";
 
 // xterm is most of the terminal's weight, so the drawer is its own chunk,
 // loaded the first time the terminal opens.
@@ -673,6 +673,13 @@ export function App() {
     return () => setRegionHome(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.focus]);
+  // The terminal closed (Ctrl+`, ×) while it had the focus: back to the list,
+  // so the keyboard isn't left on a hidden screen.
+  useEffect(() => {
+    if (termOpen || regionKind(regionOf(document.activeElement)) !== "terminal") return;
+    setFocusedPane("files");
+    goHome();
+  }, [termOpen]);
 
   // Mirror focusedPane to the html element so CSS can highlight the active
   // pane border. Effect runs whenever focusedPane changes.
@@ -753,11 +760,13 @@ export function App() {
       }
 
       // ── Regions (regions.ts) ────────────────────────────────────────────
-      // F6 / Shift+F6: the next or previous region, from anywhere, the
-      // terminal and text fields included. Tab inside the toolbar, a tab
-      // bar, the Inspector, the status bar or the notifications moves
-      // between that region's controls; Escape there goes back to the list.
+      // F6 / Shift+F6: the next or previous region, from anywhere, text
+      // fields included; in the terminal plain F6 is the program's, and
+      // Shift+F6 leaves. Tab inside the toolbar, a tab bar, the Inspector,
+      // the status bar or the notifications moves between that region's
+      // controls; Escape there goes back to the list.
       if (e.key === "F6" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!f6Moves(e.target as Element | null, e.shiftKey)) return;
         const next = nextRegion(e.target as Element | null, e.shiftKey);
         if (next) {
           e.preventDefault();

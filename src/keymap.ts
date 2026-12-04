@@ -180,6 +180,7 @@ const CODE_CHEATS: CheatEntry[] = [
   { label: "Clear the selection", keys: "Esc", group: "Edit" },
   // Regions (regions.ts, App.tsx).
   { label: "Next or previous part of the window (tab bar, toolbar, sidebar, files, Inspector, terminal, status bar, notifications)", keys: "F6 or Shift+F6", group: "Navigate" },
+  { label: "Leave the terminal for the previous part (F6 there is the program's)", keys: "Shift+F6", group: "Navigate" },
   { label: "Sidebar, file panes and terminal in turn", keys: "Tab or Shift+Tab", group: "Navigate" },
   { label: "Next control in the toolbar, a tab bar, the Inspector, the status bar or a notification", keys: "Tab", group: "Navigate" },
   { label: "Back to the file list from the toolbar, a tab bar, the Inspector or the status bar", keys: "Esc", group: "Navigate" },
