@@ -28,4 +28,11 @@ Branch `claude/appimage-menu-entry`, from local `main` at a401efc. Scope: "## 49
 8. Checks, handoff.
 
 ## Status
-- 2026-12-04: started.
+- 2026-12-04: started. Code and docs written (commits ebbb9e1, then the enum rename); main merged at 23ea3ac. The session restarted mid-task and lost the scratchpad; the scripts are now kept in `src-tauri/target/t49-run/scripts/` (outside git, on disk).
+
+### Baseline (main at a401efc, debug AppImage, before this branch's changes)
+Run under Xvfb on a private bus with a scratch home (`env -i`), the AppImage at `~/Apps/glasshouse.AppImage`:
+- `--integration-on folders file-manager` wrote both files naming the AppImage, and started the resident from its own mount. A `ShowFolders` call opened a window in 519 ms.
+- The AppImage moved to `~/Moved/gh.AppImage` while the resident ran: `ShowFolders` failed with `starting a window: No such file or directory (os error 2)`, and no window opened.
+- Starting the moved AppImage by hand opened a window, but changed nothing: both files still named the old place, and the resident's next `ShowFolders` failed the same way. Only turning the settings off (and on) fixed it.
+- The AppImage runtime that serves a mount isn't a child of the app: it runs outside the app's session (the resident's parent was the user's service manager), so the image's current path can't be read from a child process; hence the `O_PATH` descriptor.
