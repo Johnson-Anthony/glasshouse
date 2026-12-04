@@ -74,6 +74,7 @@ import { useLook } from "./useLook";
 import { IS_WINDOWS } from "./platform";
 import { NoticesHost } from "./NoticesScreen";
 import { MillerView } from "./Miller";
+import { ArchiveBanner } from "./ArchiveBanner";
 import { viewRows } from "./viewRows";
 import { entryToRow, formatBytes } from "./rows";
 import { basename, normalizePath } from "./paths";
@@ -91,6 +92,7 @@ import {
   cancelOp,
   readable,
   placeKind,
+  archiveReadEntry,
   clipboardCutPasted,
   windowStart,
   type FileEntry,
@@ -1251,18 +1253,28 @@ export function App() {
             .map(i => rows[i]?.entry.path)
             .filter((p): p is string => !!p);
           const stopSwallowing = swallowHandOffClicks();
-          startDragOut(paths, copy).catch(e => {
-            stopSwallowing();
-            dialogs.showToast({ message: `couldn't drag out: ${errText(e)}`, variant: "error" });
-          });
+          // Out of an archive, other apps get copies from the cache, and a
+          // copy, since the archive keeps its files (archivePlace.ts).
+          const inArchive = !!handle?.state.archive;
+          (inArchive ? Promise.all(paths.map(p => archiveReadEntry(p))) : Promise.resolve(paths))
+            .then(out => startDragOut(out, copy || inArchive))
+            .catch(e => {
+              stopSwallowing();
+              dialogs.showToast({ message: `couldn't drag out: ${errText(e)}`, variant: "error" });
+            });
         }}
       />
     );
-    if (!miller) return pane;
+    // Inside an archive: the read-only line above the files.
+    const archive = handle?.state.archive;
+    const banner = archive ? (
+      <ArchiveBanner info={archive} onExtract={() => { tabLayout.focusPane(p); handleMenuCommandRef.current("Extract to Folder…"); }} />
+    ) : null;
+    if (!miller) return banner ? <>{banner}{pane}</> : pane;
     // Miller columns: the pane is the middle column, between its folder's
     // parent and the focused row's preview.
     return (
-      <MillerView
+      <>{banner}<MillerView
         cwd={handle?.state.path ?? ""}
         focused={handle?.state.entries[handle.state.focusIndex]}
         showHidden={handle?.state.showHidden ?? false}
@@ -1274,7 +1286,7 @@ export function App() {
         onPathContext={(e, path, isFolder) => onSidebarContext(e, path, isFolder ? "tree-folder" : "tree-file")}
       >
         {pane}
-      </MillerView>
+      </MillerView></>
     );
   };
 

@@ -1,8 +1,8 @@
 import { dialogs } from "../dialogs/DialogHost";
-import { spawnTerminal, spawnVscodeStrict, homeDir, listDir, newWindow } from "../api";
+import { spawnTerminal, spawnVscodeStrict, homeDir, newWindow } from "../api";
 import { shownName } from "../bidi";
 import { openFile } from "../openWith";
-import { realFolderOf } from "../archivePlace";
+import { listAnyDir, realFolderOf } from "../archivePlace";
 import { renamePath } from "../tags";
 import { basename, parentPath, joinPath, normalizePath } from "../paths";
 import { namesIn, unlessTaken, transferDeps, pushTransferUndo, reportTransfer } from "../transferUi";
@@ -236,7 +236,8 @@ export const targetHandler: Handler = (label, ctx) => {
           // sidebar/breadcrumb row that was right-clicked.
           cmdState.contextTarget = null;
           void (async () => {
-            const siblings = await listDir(parentPath(target), true);
+            // A row inside a zip is listed there (archivePlace.ts).
+            const siblings = await listAnyDir(parentPath(target), true);
             const norm = normalizePath(target);
             const entry = siblings.find(e => normalizePath(e.path) === norm) ?? {
               name: basename(target) || target,

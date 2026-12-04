@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { listenHere } from "./events";
 import { FileName } from "./FileName";
-import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listPlace, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
+import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
+import { listAnyDir } from "./archivePlace";
 import { checkedDrives, deviceActions, deviceDescription, deviceDetail, deviceIcon, deviceName, displayText, removeAction, wantsDevices, type DeviceAction } from "./devices";
 import { mountDevice, removeDevice } from "./deviceActions";
 import { usePageVisible } from "./usePageVisible";
@@ -186,7 +187,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
   useEffect(() => {
     let cancelled = false;
     // A pin inside a zip is told from its listing there (archivePlace.ts).
-    void pinnedFiles(pins, d => listPlace(d, true).then(l => l.entries)).then(s => { if (!cancelled) setPinFiles(s); });
+    void pinnedFiles(pins, d => listAnyDir(d, true)).then(s => { if (!cancelled) setPinFiles(s); });
     return () => { cancelled = true; };
   }, [pins]);
   const openRow = (path: string, isFile: boolean) => {

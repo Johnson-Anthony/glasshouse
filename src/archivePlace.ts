@@ -6,7 +6,7 @@
 // decides: which commands an archive refuses and in what words, where the
 // commands that need a real folder go, and what opening an entry does.
 // See docs/decisions/2026-12-04-archive-open-*.md.
-import { archiveLocate, archiveMeasure, pathSpace, placeKind, type ArchiveInfo } from "./api";
+import { archiveLocate, archiveMeasure, listDir, listPlace, mayBeArchivePath, pathSpace, placeKind, type ArchiveInfo, type FileEntry } from "./api";
 import { shownName } from "./bidi";
 import type { MenuItemDef } from "./data";
 import { formatSize } from "./locale";
@@ -104,12 +104,35 @@ const path0 = (path: string): string => {
 /** `realFolder` for a bare path, by the listings so far. */
 export const realFolderOf = path0;
 
+/** `listDir` for any place: a folder inside a zip, or a zip's root, is
+ *  listed there. Like listDir, it never rejects (no entries on failure). */
+export function listAnyDir(path: string, showHidden: boolean): Promise<FileEntry[]> {
+  if (!mayBeArchivePath(path)) return listDir(path, showHidden);
+  return listPlace(path, showHidden).then(l => l.entries, () => []);
+}
+
 /** What a path is, for the session, pins, recents and typed paths: as
  *  `pathKind`, with a zip (and a folder inside one) a "folder". `explicit`:
  *  the person asked for this path now; without it a cloud archive is left
  *  unread and counts as a file. */
 export function placeKindOf(path: string, explicit: boolean): Promise<"folder" | "file" | "unknown" | null> {
   return placeKind(path, explicit);
+}
+
+// ---------- the pane's banner ----------
+
+/** What the banner over a pane inside an archive says: that it's
+ *  read-only, and what its listing left out. */
+export function bannerLines(info: ArchiveInfo): { title: string; notes: string[] } {
+  const notes: string[] = [];
+  const entries = (n: number) => `${n.toLocaleString()} ${n === 1 ? "entry" : "entries"}`;
+  if (info.leftOut > 0) notes.push(`${entries(info.leftOut)} left out: ${info.leftOut === 1 ? "its name leads" : "their names lead"} outside the archive.`);
+  if (info.duplicates) notes.push("Some names are used by more than one entry: one of each is shown.");
+  if (info.encrypted > 0) notes.push(`${entries(info.encrypted)} protected with a password, which glasshouse can't open.`);
+  return {
+    title: `Read-only: inside “${shownName(basename(info.file))}”. Copy, drag or extract files to use them.`,
+    notes,
+  };
 }
 
 // ---------- which commands an archive refuses ----------
