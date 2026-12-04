@@ -6,8 +6,9 @@
 // the GPU unless WEBKIT_DISABLE_DMABUF_RENDERER was already set. No time
 // limit: CI runners are slow, and the GPU's waits this guards against only
 // happen on real GPUs (docs/testing/linux.md L7.12 is the hand check).
-// Runs after e2e/smoke.test.mjs (`pnpm e2e`), whose start empties the
-// artifacts folder.
+// It must run after e2e/smoke.test.mjs, whose start empties the artifacts
+// folder: `pnpm e2e` runs one file at a time, and node's test runner runs
+// them in name order, hence the name.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
