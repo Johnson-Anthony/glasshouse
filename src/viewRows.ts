@@ -5,6 +5,7 @@
 import type { FileRow } from "./data";
 import type { SortDir, SortKey } from "./state";
 import { fuzzyFilter } from "./fuzzy";
+import { names } from "./locale";
 
 export interface ViewOptions {
   searchQuery?: string;
@@ -67,13 +68,15 @@ export function viewRows<T extends FileRow>(files: T[], opts: ViewOptions): View
       })
     : afterSearch;
 
-  // Each row's sort key is computed once, not inside the comparator: at
-  // 100k rows the comparator runs about 1.7M times, and lower-casing two
-  // names per call was most of the sort's time.
+  // Names sort in the locale's order (locale.ts): natural, and ignoring case
+  // and accents until the names are otherwise equal. Each row's sort key is
+  // computed once, not inside the comparator: at 100k rows the comparator
+  // runs about 1.7M times.
+  const order = names();
   const primary = (f: T): string | number => {
     switch (sortKey) {
-      case "type": return (f.ext ?? "").toLowerCase();
-      case "name": return (f.name + (f.ext ? "." + f.ext : "")).toLowerCase();
+      case "type": return f.ext ?? "";
+      case "name": return f.name + (f.ext ? "." + f.ext : "");
       case "size": return entryOf(f)?.size ?? 0;
       case "tag": {
         const path = entryOf(f)?.path;
@@ -85,13 +88,21 @@ export function viewRows<T extends FileRow>(files: T[], opts: ViewOptions): View
       case "modified": return entryOf(f)?.modified_ms ?? 0;
     }
   };
-  const keyed = filtered.map(x => ({
-    x,
-    folder: foldersFirst && x.file.kind !== "folder" ? 1 : 0,
-    key: primary(x.file),
+  const byName = sortKey === "name" || sortKey === "type";
+  const keyed = filtered.map(x => {
+    const key = primary(x.file);
     // Only "type" has a second key: the name, within one extension.
-    name: sortKey === "type" ? x.file.name.toLowerCase() : "",
-  }));
+    const name = sortKey === "type" ? x.file.name : "";
+    return {
+      x,
+      folder: foldersFirst && x.file.kind !== "folder" ? 1 : 0,
+      key,
+      // The name order's own sort keys, for the keys that are names.
+      ck: byName ? order.key(key as string) : null,
+      name,
+      nk: sortKey === "type" ? order.key(name) : null,
+    };
+  });
   const cmp = (a: string | number, b: string | number): number => (a < b ? -1 : a > b ? 1 : 0);
 
   const dir = sortDir === "asc" ? 1 : -1;
@@ -103,7 +114,13 @@ export function viewRows<T extends FileRow>(files: T[], opts: ViewOptions): View
       if (b.key === "" && a.key !== "") return -1;
     }
     if (sortKey === "size" || sortKey === "modified") return ((a.key as number) - (b.key as number)) * dir;
-    return (cmp(a.key, b.key) || cmp(a.name, b.name)) * dir;
+    if (sortKey === "name") return order.compareKeyed(a.key as string, a.ck, b.key as string, b.ck) * dir;
+    // One extension whatever its case, then by name.
+    if (sortKey === "type") {
+      return (order.primary(a.key as string, a.ck, b.key as string, b.ck)
+        || order.compareKeyed(a.name, a.nk, b.name, b.nk)) * dir;
+    }
+    return cmp(a.key, b.key) * dir;
   });
   return keyed.map(k => k.x);
 }

@@ -37,7 +37,7 @@ describe("gitTargets", () => {
 describe("discardReport", () => {
   it("is a toast when nothing was left alone", () => {
     expect(discardReport({ restored: 2, trashed: 1, skipped: [] })).toEqual({
-      message: "restored 2 file(s) from the last commit, moved 1 untracked item(s) to the trash",
+      message: "restored 2 files from the last commit, moved 1 untracked item to the trash",
       leftAlone: false,
     });
   });

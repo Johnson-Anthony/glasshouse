@@ -154,9 +154,11 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, AppEr
             }
         }
     }
-    // Folders first, then by name ignoring ASCII case. The sidebar tree and
-    // the folder picker show this order as it is. Each key is built once,
-    // not twice per comparison, and the sort is stable.
+    // Folders first, then by name ignoring ASCII case: a fixed order for the
+    // rows a selection indexes, not the order shown. The page sorts what it
+    // shows with the locale's collator (src/locale.ts `compareNames`), the
+    // one source of that order. Each key is built once, not twice per
+    // comparison, and the sort is stable.
     out.sort_by_cached_key(|e| (e.kind != "folder", e.name.to_ascii_lowercase()));
     Ok(out)
 }

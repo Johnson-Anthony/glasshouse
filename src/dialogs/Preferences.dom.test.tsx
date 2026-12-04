@@ -22,6 +22,7 @@ const START: TweakState = {
   showExtensions: true,
   showGitGutters: true,
   foldersFirst: true,
+  dateFormat: "system",
   termFollow: true,
   zoom: 1,
   showSidebar: true,
@@ -98,7 +99,7 @@ describe("PreferencesDialog", () => {
     await category("text");
     expect(labels()).toEqual(["interface font", "file list font", "code font", "text size", "line spacing", "zoom"]);
     await category("files");
-    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters"]);
+    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates"]);
     expect(host.querySelector(".prefs-nav [aria-current=page]")?.textContent).toBe("files");
   });
 

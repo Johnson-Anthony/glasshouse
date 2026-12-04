@@ -4,6 +4,7 @@ import { dialogs } from "./DialogHost";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { count } from "../locale";
 
 // ============= ManageRemotesDialog =============
 export interface ManageRemotesDialogProps {
@@ -87,7 +88,7 @@ export function ManageRemotesDialog({ remotes, onClose, onRemove, onEdit, onAdd 
           }}>×</button>
         </div>
         <div style={{ padding: "6px 12px", borderBottom: "1px solid var(--fg-3)", fontSize: 11, color: "var(--fg-3)" }}>
-          {remotes.length} remote{remotes.length === 1 ? "" : "s"}
+          {count(remotes.length, "remote")}
         </div>
         <div style={{ overflow: "auto", flex: 1, padding: "6px 6px", display: "flex", flexDirection: "column", gap: 2 }}>
           {remotes.length === 0 && (

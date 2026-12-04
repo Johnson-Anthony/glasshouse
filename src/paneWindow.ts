@@ -19,9 +19,14 @@ export interface RowWindow {
 /** The positions to render for a viewport `viewH` high scrolled to `scrollTop`. */
 export function rowWindow(count: number, rowH: number, scrollTop: number, viewH: number): RowWindow {
   if (count <= 0 || rowH <= 0) return { start: 0, end: 0 };
-  const first = Math.floor(Math.max(0, scrollTop) / rowH);
-  const last = Math.ceil((Math.max(0, scrollTop) + Math.max(0, viewH)) / rowH);
-  // Clamped too, for a scrollTop left over from a longer list.
+  // A scrollTop left over from a longer list (the folder lost rows while
+  // scrolled down, and the browser moved the view up without a scroll event)
+  // can't be past where this list ends: without this, a folder that shrank
+  // to a few rows drew its last ones under a blank spacer.
+  const view = Math.max(0, viewH);
+  const top = Math.min(Math.max(0, scrollTop), Math.max(0, count * rowH - view));
+  const first = Math.floor(top / rowH);
+  const last = Math.ceil((top + view) / rowH);
   let start = Math.min(Math.max(0, first - OVERSCAN), count - 1);
   start -= start % 2;
   return { start, end: Math.min(count, Math.max(last + OVERSCAN, start + 1)) };

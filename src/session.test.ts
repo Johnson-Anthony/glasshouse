@@ -179,6 +179,14 @@ describe("restorePath", () => {
     expect(await restorePath("/home/me/x", "/home/me", fs(["/home/me"], ["/home/me/x"]))).toBe("/home/me");
   });
 
+  it("a folder on a device that's gone opens the nearest folder left", async () => {
+    const left = fs(["/", "/run", "/run/media", "/run/media/ann", "/mnt", "/mnt/nas"]);
+    // A stick pulled out: udisks2 removes its mount folder with it.
+    expect(await restorePath("/run/media/ann/STICK/photos/2026", "/home/ann", left)).toBe("/run/media/ann");
+    // A share unmounted: its mount point is a folder of its own, now empty.
+    expect(await restorePath("/mnt/nas/films/2026", "/home/ann", left)).toBe("/mnt/nas");
+  });
+
   it("home when nothing up the path is there (a drive that's gone)", async () => {
     expect(await restorePath("E:\\photos\\2026", "C:\\Users\\me", fs([]))).toBe("C:\\Users\\me");
   });

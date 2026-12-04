@@ -1,5 +1,6 @@
 // glasshouse file manager — components
 import React, { useState, useEffect, useId, useLayoutEffect, useRef, useMemo } from "react";
+import { FileName } from "./FileName";
 import { createPortal } from "react-dom";
 import type { FileRow, FileKind } from "./data";
 import { winClose, winMinimize, winToggleMaximize, type GitInfo } from "./api";
@@ -14,12 +15,13 @@ import { IS_WINDOWS } from "./platform";
 import type { SortDir, SortKey } from "./state";
 import { TAG_COLOR_MAP, type TagSet } from "./Sidebar";
 import { isModalOpen } from "./dialogs/modal";
-import { BOUND_CHARS, chordPending } from "./keymap";
+import { BOUND_CHARS, chordPending, shortcutKey } from "./keymap";
 import { isContextMenuKey, TypeAhead, typeAheadMatch, type MenuAnchor } from "./menuNav";
 import { LOOK_APPLIED, type Density, type LookState } from "./look";
 import type { StatusItem } from "./statusItems";
 import { announce } from "./announce";
 import { useDialogPanel } from "./dialogs/dialogPanel";
+import { count, dateColumnWidth, sizeColumnWidth, type DateStyle } from "./locale";
 
 // ============= Titlebar =============
 export interface TabDef {
@@ -104,7 +106,7 @@ export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, o
           }}
         >
           <span className="ico" aria-hidden="true" style={{color: t.color}}>{t.ic}</span>
-          <span className="label" role="tab" aria-selected={i === activeTab} tabIndex={i === activeTab ? 0 : -1} onKeyDown={(e) => onTabKey(e, i)}>{t.label}</span>
+          <span className="label" role="tab" aria-selected={i === activeTab} tabIndex={i === activeTab ? 0 : -1} onKeyDown={(e) => onTabKey(e, i)}><FileName name={t.label} /></span>
           <button type="button" className="close" tabIndex={-1} title="Close tab" aria-label={`Close tab ${t.label}`} onClick={(e) => { e.stopPropagation(); onCloseTab(i); }}></button>
         </div>
       ))}
@@ -217,7 +219,7 @@ export function Toolbar({ path, gitInfo, canBack, canForward, onBack, onForward,
                 onCrumbContext(e, p.path);
               }}
               style={{cursor:"pointer"}}
-            >{p.label}</button>
+            ><FileName name={p.label} /></button>
             {i < parts.length - 1 && <span className="sep" aria-hidden="true">/</span>}
           </React.Fragment>
         ))}
@@ -309,13 +311,7 @@ export function tagColor(tag: string | null): string {
 
 export { fullName } from "./viewRows";
 
-/** A modified/created time as "YYYY-MM-DD HH:MM" local time, "—" when unset. */
-export function formatDate(ms: number | null | undefined): string {
-  if (!ms) return "—";
-  const d = new Date(ms);
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+export { formatDate } from "./locale";
 
 // Map single-char git status codes to CSS-safe class suffixes. "?" isn't
 // valid in a class name, so we translate.
@@ -477,8 +473,8 @@ const PaneRow = React.memo(function PaneRow({
       <span className={"ic " + ki.cls} role={cell} aria-label={!card && f.kind === "folder" ? "folder" : undefined} aria-hidden={card || undefined}><i aria-hidden="true">{ki.ic}</i></span>
       <span className="name" role={cell}>
         {showGitGutters && f.git && <span className={"git-dot " + gitDotClass(f.git)}></span>}
-        <span className={f.hidden ? "hid" : undefined}>{f.name}</span>
-        {showExtensions && f.ext && !f.hidden && f.kind !== "folder" && <span className="ext">.{f.ext}</span>}
+        <span className={f.hidden ? "hid" : undefined}><FileName name={f.name} /></span>
+        {showExtensions && f.ext && !f.hidden && f.kind !== "folder" && <span className="ext">.<FileName name={f.ext} /></span>}
         {f.link && <LinkMark />}
         {card && f.kind === "folder" && <span className="sr-only">, folder</span>}
       </span>
@@ -564,7 +560,7 @@ export function FilePane({
     const l = listed.current;
     if (l.said === gen || loading || error) return;
     l.said = gen;
-    announce(`${folder ?? "folder"}: ${files.length === 0 ? "empty" : files.length === 1 ? "1 item" : `${files.length} items`}`);
+    announce(`${folder ?? "folder"}: ${files.length === 0 ? "empty" : count(files.length, "item")}`);
   }, [gen, loading, error, folder, files]);
   const sorted = useRef({ gen, sortKey, sortDir });
   useEffect(() => {
@@ -809,7 +805,7 @@ export function FilePane({
     };
 
     // Ctrl+A — select all visible
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && shortcutKey(e) === "a") {
       e.preventDefault();
       setSelected(visibleOrig.slice());
       return;
@@ -1190,6 +1186,8 @@ export function FilePane({
       aria-rowcount={card ? undefined : displayFiles.length + headRows}
       aria-activedescendant={activeId}
       data-drop-path={dropPath || undefined}
+      // The size and date columns are as wide as the locale's longest.
+      style={{ "--date-w": dateColumnWidth(), "--size-w": sizeColumnWidth() } as React.CSSProperties}
       tabIndex={0}
       onFocus={() => { setPaneFocused(true); if (onActivate) onActivate(); }}
       onBlur={(e) => {
@@ -1262,7 +1260,7 @@ export function FilePane({
       {ghost && createPortal(
         <div className="drag-ghost" style={{ left: ghost.x + 10, top: ghost.y + 10 }}>
           {ghost.copy ? "copy " : "move "}
-          {ghost.count} item{ghost.count === 1 ? "" : "s"}
+          {count(ghost.count, "item")}
         </div>,
         document.body,
       )}
@@ -1378,6 +1376,8 @@ export interface TweakState extends LookState {
   showExtensions: boolean;
   showGitGutters: boolean;
   foldersFirst: boolean;
+  /** Dates as the system formats them, or ISO (locale.ts). */
+  dateFormat: DateStyle;
   /** The terminal types a `cd` when the active tab's folder changes. */
   termFollow: boolean;
   /** The window's zoom, as a factor (1 = 100%; see zoom.ts). */

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { audioDir, desktopDir, documentDir, downloadDir, pictureDir, videoDir } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { checkedDrives } from "./devices";
 import { errKind, errText, fromBackend } from "./errors";
 import { joinPath } from "./paths";
 import type { DropZones } from "./tabDrag";
@@ -129,12 +130,24 @@ export interface ReplaceOutcome {
   cancelled: boolean;
 }
 
+/** One row of the sidebar's DEVICES group. */
 export interface Drive {
+  /** Where it's mounted (`/run/media/ann/STICK`, `E:\\`); "" for a volume
+   *  that isn't. */
   letter: string;
   label: string;
+  /** The volume's size; 0 when a mounted one didn't say. */
   total: number;
   free: number;
   fs: string;
+  /** What `deviceMount`, `deviceUnmount` and `deviceEject` take. */
+  id: string;
+  /** "disk" | "removable" | "optical" | "network" | "phone" | "other" */
+  kind: string;
+  mounted: boolean;
+  can_mount: boolean;
+  can_unmount: boolean;
+  can_eject: boolean;
 }
 
 export interface WslDistro {
@@ -294,7 +307,34 @@ export function realPath(path: string): Promise<string> {
 }
 
 export function drives(): Promise<Drive[]> {
-  return safe(() => invoke<Drive[]>("drives"), []);
+  return safe(async () => checkedDrives(await invoke<unknown>("drives")), []);
+}
+
+/** This window shows the devices: the backend sends it `devices-changed`
+ *  (the new list) whenever they change, until `devicesUnwatch`. With no
+ *  window watching, the backend watches nothing. */
+export function devicesWatch(): Promise<void> {
+  return safe(() => invoke<void>("devices_watch"), undefined);
+}
+
+export function devicesUnwatch(): Promise<void> {
+  return safe(() => invoke<void>("devices_unwatch"), undefined);
+}
+
+/** Mounts a volume that isn't mounted; where it now is. Rejects with kind
+ *  "cancelled" when the user didn't approve it (a password prompt closed,
+ *  or none could be shown). */
+export function deviceMount(id: string): Promise<string> {
+  return invoke<string>("device_mount", { id });
+}
+
+export function deviceUnmount(id: string): Promise<void> {
+  return invoke<void>("device_unmount", { id });
+}
+
+/** Unmounts everything on the drive, then ejects it or powers it off. */
+export function deviceEject(id: string): Promise<void> {
+  return invoke<void>("device_eject", { id });
 }
 
 export function listWslDistros(): Promise<WslDistro[]> {
@@ -1153,6 +1193,19 @@ export function gitFileInfo(cwd: string, path: string): Promise<GitFileInfo | nu
 
 export function pathFsType(path: string): Promise<string> {
   return safe(() => invoke<string>("path_fs_type", { path }), "");
+}
+
+/** The locales the system's formats follow (commands/locale.rs): BCP 47
+ *  tags, each null when the system sets none. Null when the backend can't
+ *  be asked. */
+export interface SystemLocale {
+  time: string | null;
+  numeric: string | null;
+  collate: string | null;
+}
+
+export function systemLocale(): Promise<SystemLocale | null> {
+  return safe(() => invoke<SystemLocale>("system_locale"), null);
 }
 
 export interface Space {

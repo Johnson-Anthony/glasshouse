@@ -1,5 +1,6 @@
 import { dialogs } from "../dialogs/DialogHost";
 import { spawnTerminal, spawnVscodeStrict, homeDir, listDir, newWindow } from "../api";
+import { shownName } from "../bidi";
 import { openFile } from "../openWith";
 import { renamePath } from "../tags";
 import { basename, parentPath, joinPath, normalizePath } from "../paths";
@@ -17,6 +18,7 @@ import { copyText } from "../clipboard";
 import { sshProfileFor } from "../remotes";
 import { showError } from "../errorDialog";
 import { cdCommand } from "../shellCd";
+import { mountDevice, removeDevice } from "../deviceActions";
 
 // Commands from a context menu opened on a tab, a saved remote, or a
 // sidebar/breadcrumb row. Runs first; the menu's target is in
@@ -48,6 +50,23 @@ export const targetHandler: Handler = (label, ctx) => {
   // click with the same label doesn't misfire.
   const ctxT = cmdState.contextTarget;
   if (ctxT) {
+    if (ctxT.kind === "sidebar" && ctxT.rowKind === "drive" && ctxT.device) {
+      // A DEVICES row's own commands; its other items (Open, Copy Path…)
+      // are the sidebar rows' below. The list follows on its own
+      // (`devices-changed`), and tabs on a device that went go home.
+      const device = ctxT.device;
+      switch (label) {
+        case "Mount":
+          cmdState.contextTarget = null;
+          void mountDevice(device).then(point => { if (point) activeHandle?.actions.goTo(point); });
+          return true;
+        case "Unmount":
+        case "Eject":
+          cmdState.contextTarget = null;
+          void removeDevice(device, label);
+          return true;
+      }
+    }
     if (ctxT.kind === "tab" && typeof ctxT.tabIndex === "number") {
       switch (label) {
         case "Close Tab":
@@ -163,7 +182,7 @@ export const targetHandler: Handler = (label, ctx) => {
             const taken = await namesIn(dir).catch(() => new NameSet([], IS_WINDOWS));
             const next = await dialogs.showPrompt({
               title: "rename",
-              message: `rename "${base}" to:`,
+              message: `rename "${shownName(base)}" to:`,
               initialValue: base,
               placeholder: "new name",
               validate: (v) => nameProblem(v, taken, base),
@@ -186,7 +205,7 @@ export const targetHandler: Handler = (label, ctx) => {
             const home = await homeDir();
             setFolderPicker({
               initialPath: home ?? undefined,
-              title: `move "${basename(target)}" to…`,
+              title: `move "${shownName(basename(target))}" to…`,
               onPick: (to) => {
                 setFolderPicker(null);
                 void (async () => {
@@ -247,7 +266,7 @@ export const targetHandler: Handler = (label, ctx) => {
           const app = ctx.app;
           void (async () => {
             if (await clearAllTags([target], app) === "none") {
-              dialogs.showToast({ message: `${basename(target) || target} has no tags`, variant: "info" });
+              dialogs.showToast({ message: `${shownName(basename(target) || target)} has no tags`, variant: "info" });
             }
           })();
           return true;

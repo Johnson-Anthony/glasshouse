@@ -583,6 +583,17 @@ html, body {
 }
 .sb-item .ic { color: var(--fg-4); font-size: calc(var(--sb-ic, 11px) * var(--fs-k, 1)); width: calc(var(--sb-ic, 11px) * var(--fs-k, 1) + 3px); }
 .sb-item.active .ic { color: var(--accent); }
+/* A DEVICES row: a name over a small line, and a button to take it out. */
+.sb-device { cursor: pointer; }
+.sb-device.unmounted { color: var(--fg-3); }
+.sb-device-text { min-width: 0; }
+.sb-device-name, .sb-device-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-device-detail { color: var(--fg-3); font-size: calc(10px * var(--fs-k, 1)); }
+.sb-eject {
+  background: none; border: 0; padding: 0 4px; cursor: pointer;
+  color: var(--fg-3); font: inherit; font-size: calc(var(--sb-ic, 11px) * var(--fs-k, 1));
+}
+.sb-eject:hover, .sb-eject:focus-visible { color: var(--fg-0); }
 
 .tree-row {
   display: grid;
@@ -618,7 +629,7 @@ html, body {
 }
 .pane-head {
   display: grid;
-  grid-template-columns: 24px 2fr 1fr 100px 120px 80px;
+  grid-template-columns: 24px 2fr 1fr var(--size-w, 100px) var(--date-w, 120px) 80px;
   padding: 5px 10px;
   font-size: calc(10.5px * var(--fs-k, 1));
   text-transform: uppercase;
@@ -658,7 +669,7 @@ html, body {
 }
 .row {
   display: grid;
-  grid-template-columns: 24px 2fr 1fr 100px 120px 80px;
+  grid-template-columns: 24px 2fr 1fr var(--size-w, 100px) var(--date-w, 120px) 80px;
   padding: 0 10px;
   height: var(--row-h);
   align-items: center;
@@ -730,6 +741,22 @@ html, body {
 .row .git-dot.gb { background: var(--fg-4); }
 .row .ext { color: var(--fg-3); font-size: calc(11px * var(--fs-k, 1)); }
 .row .name .hid { color: var(--fg-3); }
+/* A text-direction control that was in a name (bidi.ts, FileName.tsx): the
+ * character is left out of the page and this mark, its code point, stands
+ * where it was, so a name can't be drawn in another order than it's spelled. */
+.bidi-ctl::before {
+  content: attr(data-ctl);
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: var(--red);
+  font-size: 0.82em;
+  line-height: 1.25;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
 .row .link, .miller .link { color: var(--cyan); font-size: calc(11px * var(--fs-k, 1)); flex: none; }
 .row .size {
   text-align: right;
@@ -767,12 +794,12 @@ html, body {
  * display-mode overrides further down are more specific and still win in
  * grid/icons/tiles modes. */
 @container (max-width: 640px) {
-  .pane-head, .row { grid-template-columns: 24px 1fr 100px 120px 48px; }
+  .pane-head, .row { grid-template-columns: 24px 1fr var(--size-w, 100px) var(--date-w, 120px) 48px; }
   /* .pane prefix outranks `.pane-head .col { display: flex }` */
   .pane .c-tag { display: none; }
 }
 @container (max-width: 500px) {
-  .pane-head, .row { grid-template-columns: 24px 1fr 90px 120px; }
+  .pane-head, .row { grid-template-columns: 24px 1fr 90px var(--date-w, 120px); }
   .pane .c-git { display: none; }
 }
 @container (max-width: 380px) {

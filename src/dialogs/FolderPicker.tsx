@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
 import { drives as apiDrives, homeDir as apiHomeDir, listDir, type Drive, type FileEntry } from "../api";
+import { FileName } from "../FileName";
 import { parentPath, splitBreadcrumb } from "../paths";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { inNameOrder } from "../locale";
 
 // ============= FolderPickerDialog =============
 // In-app folder picker modal. Replaces the Tauri native open-directory dialog
@@ -26,7 +28,8 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
 
   useEffect(() => {
     void (async () => {
-      setDriveList(await apiDrives());
+      // A volume that isn't mounted has no folder to pick.
+      setDriveList((await apiDrives()).filter(d => d.mounted));
       if (!initialPath) {
         const h = await apiHomeDir();
         if (h) setCwd(h);
@@ -41,7 +44,7 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
     void (async () => {
       const list = await listDir(cwd, false);
       if (cancelled) return;
-      setEntries(list.filter(e => e.kind === "folder"));
+      setEntries(inNameOrder(list.filter(e => e.kind === "folder")));
       setBusy(false);
     })();
     return () => { cancelled = true; };
@@ -111,7 +114,7 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
                 <span
                   onClick={() => setCwd(c.path)}
                   style={{ cursor: "pointer", color: i === crumbs.length - 1 ? "var(--fg-0, var(--fg-1))" : "var(--fg-2, var(--fg-1))" }}
-                >{c.label}</span>
+                ><FileName name={c.label} /></span>
                 {i < crumbs.length - 1 && <span style={{ color: "var(--fg-3)", margin: "0 3px" }}>›</span>}
               </span>
             ))}
@@ -179,7 +182,7 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
                 title={e.path}
               >
                 <span style={{ color: "var(--blue, var(--accent))", marginRight: 6 }}>▸</span>
-                {e.name}
+                <FileName name={e.name} />
               </div>
             ))}
           </div>

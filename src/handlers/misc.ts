@@ -1,5 +1,6 @@
 import type { Handler, HandlerCtx } from "./types";
 import { pickNumbered } from "./helpers";
+import { shownName } from "../bidi";
 import { dialogs } from "../dialogs/DialogHost";
 import { IS_WINDOWS } from "../platform";
 import { basename, joinPath, parentPath } from "../paths";
@@ -24,7 +25,9 @@ import {
   shred,
   hashSha256,
   readDir,
+  pathFsType,
 } from "../api";
+import { SHRED_PASSES, shredMessage } from "../shred";
 import { errText } from "../errors";
 import { pastedText } from "../clipboard";
 import { markIrreversible, pushUndo } from "../state";
@@ -32,6 +35,7 @@ import { contentUndo, createUndo, madeUndo, moveUndo } from "../undoActions";
 import { droppingTags, renamePath } from "../tags";
 import { isSessionKey } from "../session";
 import { collectFacts, issueUrl, PREVIEW_INTRO, PREVIEW_NOTE, REPO_URL, reportText } from "../bugReport";
+import { count } from "../locale";
 
 async function promptAndCreate(ctx: HandlerCtx, defaultName: string, body = ""): Promise<void> {
   const taken = await namesIn(ctx.cwd);
@@ -162,12 +166,12 @@ async function pasteAsLinks(
     const remake = async () => {
       for (const { target, link } of made) await create(target, link);
     };
-    pushUndo(madeUndo(`paste ${made.length} ${noun}(s)`, made.map(m => m.link), remake, {
+    pushUndo(madeUndo(`paste ${count(made.length, noun)}`, made.map(m => m.link), remake, {
       verb: "created",
       needs: hard ? made.map(m => m.target) : [],
     }));
   }
-  dialogs.showToast({ message: `created ${made.length}/${paths.length} ${noun}(s)`, variant: "success" });
+  dialogs.showToast({ message: `created ${made.length} of ${count(paths.length, noun)}`, variant: "success" });
   ctx.refresh();
 }
 
@@ -204,7 +208,7 @@ async function exportLayout(dir: string, body: string): Promise<boolean> {
   }
   const ok = await dialogs.showConfirm({
     title: "export layout",
-    message: `Replace the .glasshouserc in ${dir}?`,
+    message: `Replace the .glasshouserc in ${shownName(dir)}?`,
     okLabel: "replace",
   });
   if (!ok) return false;
@@ -289,7 +293,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       const body = JSON.stringify({ version: 2, settings }, null, 2);
       if (!(await exportLayout(ctx.cwd, body))) return true;
       dialogs.showToast({
-        message: `exported ${Object.keys(settings).length} setting(s) → ${joinPath(ctx.cwd, ".glasshouserc")}`,
+        message: `exported ${count(Object.keys(settings).length, "setting")} → ${joinPath(ctx.cwd, ".glasshouserc")}`,
         variant: "success",
       });
       ctx.refresh();
@@ -330,7 +334,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       }
       const ok = await dialogs.showConfirm({
         title: "import layout",
-        message: `Apply ${entries.length} setting(s) from ${source}?\n\nThe app reloads to pick them up.`,
+        message: `Apply ${count(entries.length, "setting")} from ${source}?\n\nThe app reloads to pick them up.`,
       });
       if (!ok) return true;
       for (const [k, v] of entries) {
@@ -341,25 +345,28 @@ export const miscHandler: Handler = async (label, ctx) => {
     }
 
     // ─── Destructive / special file ops ────────────────────────────────────
-    case "Shred (srm)": {
+    case "Shred…": {
       const target = ctx.firstPath;
       if (!target) {
         console.log("[misc] shred: nothing selected");
         return true;
       }
+      // Whatever the backend sends that isn't a type name counts as unknown.
+      const fsType: unknown = await pathFsType(target);
       const confirmed = await dialogs.showConfirm({
         title: "shred file",
-        message: `Shred ${target}?\n\nThis is irreversible — the file will be overwritten with random bytes and deleted.`,
+        message: shredMessage(target, typeof fsType === "string" ? fsType : ""),
         danger: true,
+        okLabel: "shred",
       });
       if (!confirmed) return true;
       try {
-        await droppingTags(shred)(target, 3);
+        await droppingTags(shred)(target, SHRED_PASSES);
       } finally {
         // Even a failed shred may have overwritten part of the file.
         markIrreversible(`shred ${basename(target)}`);
       }
-      dialogs.showToast({ message: `shredded ${target}`, variant: "success" });
+      dialogs.showToast({ message: `overwrote and deleted ${shownName(basename(target))}`, variant: "success" });
       ctx.refresh();
       return true;
     }
@@ -384,7 +391,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       const [to, link] = [target.trim(), linkPath.trim()];
       await createSymlink(to, link);
       pushUndo(madeUndo(`symlink ${basename(link)}`, [link], () => createSymlink(to, link), { verb: "created" }));
-      dialogs.showToast({ message: `symlink → ${target.trim()}`, variant: "success" });
+      dialogs.showToast({ message: `symlink → ${shownName(target.trim())}`, variant: "success" });
       ctx.refresh();
       return true;
     }
@@ -411,7 +418,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       }
       const res = await runTransfer(asItems(paths), ctx.cwd, "copy", transferDeps);
       if (!res) return true;
-      pushTransferUndo(res, "copy", `paste copy ${res.done.length} item(s)`);
+      pushTransferUndo(res, "copy", `paste copy ${count(res.done.length, "item")}`);
       let verified = 0;
       const verifyCancelled = await runOp(`verifying ${res.done.length} cop${res.done.length === 1 ? "y" : "ies"}`, async track => {
         for (const { src, dst } of res.done) {

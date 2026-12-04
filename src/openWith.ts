@@ -6,6 +6,7 @@
 import {
   openWithApp, openWithApps, openWithDefaultStrict, openWithProgram, pickFile, type AppChoice,
 } from "./api";
+import { shownName } from "./bidi";
 import type { MenuItemDef } from "./data";
 import { dialogs } from "./dialogs/DialogHost";
 import { errText } from "./errors";
@@ -20,7 +21,7 @@ export const MENU_APPS_MAX = 12;
  *  no app is set for its type, or the app won't start, say so and offer
  *  Choose App…. Never throws. */
 export async function openFile(path: string, opts: { asText?: boolean } = {}): Promise<void> {
-  const name = basename(path) || path;
+  const name = shownName(basename(path) || path);
   let message: string;
   try {
     const r = await openWithDefaultStrict(path, opts.asText === true);
@@ -47,7 +48,7 @@ export const CHOOSE_PROGRAM = "Choose a program…";
 /** Pick an app for `path` from the ones installed for its type, or browse
  *  for a program, and open it with that. */
 export async function chooseApp(path: string): Promise<void> {
-  const name = basename(path) || path;
+  const name = shownName(basename(path) || path);
   let apps: AppChoice[] = [];
   let message = `Open "${name}" with:`;
   try {
@@ -81,7 +82,7 @@ export async function openWithPickedProgram(path: string): Promise<void> {
   let program: string | null;
   try {
     program = await pickFile({
-      title: `open ${basename(path) || path} with…`,
+      title: `open ${shownName(basename(path) || path)} with…`,
       ...(IS_WINDOWS
         ? { filters: [{ name: "Programs", extensions: ["exe", "com", "bat", "cmd"] }] }
         : { defaultPath: "/usr/bin" }),

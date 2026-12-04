@@ -1,3 +1,4 @@
+import type { Drive } from "./api";
 import type { SidebarRowKind } from "./Sidebar";
 
 // Right-click context target — populated when a non-file-row surface opens a
@@ -11,6 +12,8 @@ export interface ContextTarget {
   pane?: number;
   /** When kind === "sidebar", the specific row subtype right-clicked. */
   rowKind?: SidebarRowKind;
+  /** When rowKind === "drive", the device the row is for. */
+  device?: Drive;
 }
 
 /** Command state shared by App and the command handlers (it was a

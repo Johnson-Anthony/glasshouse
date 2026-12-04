@@ -1,4 +1,6 @@
 import { type FileEntry, type Trashed, type TrashProblem, trashUnsupported, makeDir, createTextFile, spawnTerminal, spawnVscodeStrict, archiveCreate, hashSha256, homeDir } from "../api";
+import { count as plural } from "../locale";
+import { shownName } from "../bidi";
 import { MUTATING_LABELS } from "../data";
 import { dialogs } from "../dialogs/DialogHost";
 import { basename, parentPath, joinPath } from "../paths";
@@ -33,9 +35,9 @@ function bulkRenameItems(st: TabState): BulkRenameItem[] {
  *  says so when the selection has any. */
 export function deleteConfirmText(count: number, folders: number): string {
   const end = "This cannot be undone.";
-  if (folders === 0) return `Permanently delete ${count} item(s)? ${end}`;
+  if (folders === 0) return `Permanently delete ${plural(count, "item")}? ${end}`;
   if (count === 1) return `Permanently delete 1 folder and everything in it? ${end}`;
-  return `Permanently delete ${count} item(s), including ${folders} folder(s) and everything in them? ${end}`;
+  return `Permanently delete ${plural(count, "item")}, including ${plural(folders, "folder")} and everything in them? ${end}`;
 }
 
 /** Run `remove` on every path, carrying on past failures, then refresh
@@ -53,7 +55,7 @@ export async function removeEach(
       await remove(p);
     } catch (e) {
       // A backend error's sentence names the item already.
-      failed.push(errKind(e) ? errText(e) : `${basename(p)}: ${errText(e)}`);
+      failed.push(errKind(e) ? errText(e) : `${shownName(basename(p))}: ${errText(e)}`);
       details.push(errDetail(e) || `${p}: ${errText(e)}`);
     }
   }
@@ -98,11 +100,11 @@ export async function trashPaths(paths: string[], refresh: () => void): Promise<
         trashed.push(await trashPath(p));
       }
     }, refresh, n => permanent.size > 0
-      ? `couldn't remove ${n} of ${paths.length} item(s)`
-      : `couldn't move ${n} of ${paths.length} item(s) to the ${bin}`);
+      ? `couldn't remove ${n} of ${plural(paths.length, "item")}`
+      : `couldn't move ${n} of ${plural(paths.length, "item")} to the ${bin}`);
   } finally {
-    if (deleted > 0) markIrreversible(`delete ${deleted} item(s) permanently`);
-    if (trashed.length > 0) pushUndo(trashUndo(`move ${trashed.length} item(s) to the ${bin}`, trashed));
+    if (deleted > 0) markIrreversible(`delete ${plural(deleted, "item")} permanently`);
+    if (trashed.length > 0) pushUndo(trashUndo(`move ${plural(trashed.length, "item")} to the ${bin}`, trashed));
   }
 }
 
@@ -194,7 +196,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       }
       savePins(next);
       const msg = added.length === 1
-        ? `pinned ${basename(added[0])}`
+        ? `pinned ${shownName(basename(added[0]))}`
         : `pinned ${added.length} items`;
       dialogs.showToast({ message: msg, variant: "success" });
       return true;
@@ -213,7 +215,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       const taken = await namesIn(dir);
       const next = await dialogs.showPrompt({
         title: "rename",
-        message: `rename "${firstEntry.name}" to:`,
+        message: `rename "${shownName(firstEntry.name)}" to:`,
         initialValue: firstEntry.name,
         placeholder: "new name",
         validate: (v) => nameProblem(v, taken, firstEntry.name),
@@ -245,9 +247,9 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       const total = selectedPaths.length;
       try {
         await removeEach(selectedPaths, p => deletePath(p, true), refresh,
-          n => `couldn't delete ${n} of ${total} item(s)`);
+          n => `couldn't delete ${n} of ${plural(total, "item")}`);
       } finally {
-        markIrreversible(`delete ${total} item(s) permanently`);
+        markIrreversible(`delete ${plural(total, "item")} permanently`);
       }
       return true;
     }
@@ -262,13 +264,13 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
     case "Copy": {
       if (selectedPaths.length === 0) return true;
       const offered = await copyFiles(selectedPaths, false);
-      if (offered) dialogs.showToast({ message: `copied ${selectedPaths.length} item(s)`, variant: "info" });
+      if (offered) dialogs.showToast({ message: `copied ${plural(selectedPaths.length, "item")}`, variant: "info" });
       return true;
     }
     case "Cut": {
       if (selectedPaths.length === 0) return true;
       const offered = await copyFiles(selectedPaths, true);
-      if (offered) dialogs.showToast({ message: `cut ${selectedPaths.length} item(s)`, variant: "info" });
+      if (offered) dialogs.showToast({ message: `cut ${plural(selectedPaths.length, "item")}`, variant: "info" });
       return true;
     }
     // Paste takes whatever files the OS clipboard holds now, whoever put
@@ -280,7 +282,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       const xop: TransferOp = pasting.cut ? "move" : "copy";
       const res = await runTransfer(pasting.items, cwd, xop, transferDeps);
       if (!res) return true;
-      pushTransferUndo(res, xop, `${pasting.cut ? "paste move" : "paste copy"} ${res.done.length} item(s)`);
+      pushTransferUndo(res, xop, `${pasting.cut ? "paste move" : "paste copy"} ${plural(res.done.length, "item")}`);
       await afterPaste(pasting, res);
       refresh();
       reportTransfer(res, xop);
@@ -333,7 +335,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
         res.skipped.push(...r.skipped);
         res.failed.push(...r.failed);
       }
-      pushTransferUndo(res, "copy", `duplicate ${res.done.length} item(s)`);
+      pushTransferUndo(res, "copy", `duplicate ${plural(res.done.length, "item")}`);
       refresh();
       reportTransfer(res, "copy", true);
       return true;
@@ -409,7 +411,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
         const remake = async () => { await archiveCreate(active, outPath, "zip"); };
         pushUndo(madeUndo(`compress to ${name}`, [outPath], remake, { verb: "created" }));
         refresh();
-        dialogs.showToast({ message: `compressed to ${name}`, variant: "success" });
+        dialogs.showToast({ message: `compressed to ${shownName(name)}`, variant: "success" });
         showLeftOut(report.skipped, "left out of the archive");
       } catch (err) {
         console.error("compress failed:", errText(err));
@@ -442,14 +444,14 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       setFolderPicker({
         initialPath: initial,
         title: paths.length === 1
-          ? `move "${basename(paths[0])}" to…`
+          ? `move "${shownName(basename(paths[0]))}" to…`
           : `move ${paths.length} items to…`,
         onPick: (target) => {
           setFolderPicker(null);
           void (async () => {
             const res = await runTransfer(items, target, "move", transferDeps);
             if (!res) return;
-            pushTransferUndo(res, "move", `move ${res.done.length} item(s) to ${target}`);
+            pushTransferUndo(res, "move", `move ${plural(res.done.length, "item")} to ${target}`);
             if (res.done.length > 0) refresh();
             reportTransfer(res, "move");
           })();

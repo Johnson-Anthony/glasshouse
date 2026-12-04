@@ -11,6 +11,8 @@ import { chooserFinish, chooserReady, chooserRequest, homeDir, winSetTheme } fro
 import { applyZoom, validZoom } from "../zoom";
 import { ErrorBoundary } from "../CrashScreen";
 import { logUncaught } from "../log";
+import { setDateStyle, validDateStyle } from "../locale";
+import { loadSystemLocale } from "../systemLocale";
 import "../styles/themes.css";
 import "../styles/app.css";
 import "./chooser.css";
@@ -46,10 +48,14 @@ const settings: ChooserSettings = {
   showSidebar: tweaks.showSidebar !== false,
 };
 
+// Dates as the main window writes them: its setting, and the system's
+// formats, which are asked for before the first render.
+setDateStyle(validDateStyle(tweaks.dateFormat));
+
 logUncaught();
 const cancel = () => void chooserFinish({ response: 2, paths: [], choices: [], currentFilter: null });
 const mount = ReactDOM.createRoot(document.getElementById("root")!);
-void Promise.all([chooserRequest(), homeDir()]).then(([view, home]) => {
+void Promise.all([chooserRequest(), homeDir(), loadSystemLocale().then(() => mark("locale-in"))]).then(([view, home]) => {
   mark("request-in");
   if (!view) {
     // Not started for a request: nothing to show, so answer "cancelled".

@@ -20,8 +20,8 @@ describe("trash view helpers", () => {
   });
 
   it("shows a size, an entry count or a dash", () => {
-    expect(trashSizeText({ size: 512, entries: null })).toBe("512 B");
-    expect(trashSizeText({ size: 3 * 1024 * 1024, entries: null })).toBe("3.0 MB");
+    expect(trashSizeText({ size: 512, entries: null })).toBe("512 bytes");
+    expect(trashSizeText({ size: 3_000_000, entries: null })).toBe("3.0 MB");
     expect(trashSizeText({ size: null, entries: 1 })).toBe("1 item");
     expect(trashSizeText({ size: null, entries: 0 })).toBe("0 items");
     expect(trashSizeText({ size: null, entries: null })).toBe("—");

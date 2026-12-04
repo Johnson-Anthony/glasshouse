@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import type { FileRow, FileKind } from "../data";
+import { shownName } from "../bidi";
+import { FileName } from "../FileName";
 import { fileStatExtended, gitFileInfo, setPermissions, type FileEntry, type FileStatExt, type GitFileInfo } from "../api";
 import { basename, parentPath } from "../paths";
 import { formatDate, fullName, tagColor } from "../components";
@@ -252,7 +254,7 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
         if (isCancelled(err)) return;
         const msg = errText(err);
         console.error("hash compute:", msg);
-        void dialogs.showAlert({ title: "hash failed", variant: "error", message: `${basename(p)}: ${msg}` });
+        void dialogs.showAlert({ title: "hash failed", variant: "error", message: `${shownName(basename(p))}: ${msg}` });
       } finally {
         setHashingPath(cur => (cur === p ? null : cur));
       }
@@ -298,7 +300,7 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
         <div className="insp-preview">
           <FilePreview file={f} onExpand={onExpand} />
         </div>
-        <div className="insp-title">{displayName}</div>
+        <div className="insp-title"><FileName name={displayName} /></div>
         <div className="insp-path">{f.entry.path}</div>
         <div>
           {f.tag && <span className="chip"><span className="dot" style={{background: tagColor(f.tag)}}></span>{f.tag}</span>}
@@ -333,7 +335,7 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
         <ReadOnlyLine
           key={f.entry.path}
           path={f.entry.path}
-          name={displayName}
+          name={shownName(displayName)}
           readonly={statLoaded ? (statExt?.readonly ?? null) : undefined}
           onChanged={restat}
         />
@@ -341,7 +343,7 @@ export function Inspector({ file, onQuickAction, onExpand }: InspectorProps) {
         <PermissionsGrid
           key={f.entry.path}
           path={f.entry.path}
-          name={statExt?.is_symlink ? `the file the link ${displayName} points to` : displayName}
+          name={statExt?.is_symlink ? `the file the link ${shownName(displayName)} points to` : shownName(displayName)}
           mode={statLoaded ? (statExt?.mode ?? null) : undefined}
           onChanged={restat}
         />

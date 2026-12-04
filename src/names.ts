@@ -7,6 +7,7 @@ import { errText } from "./errors";
 import { joinPath } from "./paths";
 import { splitExt } from "./transfer";
 import { windowsNameProblem } from "./winNames";
+import { count } from "./locale";
 
 /** Names in one folder, compared case-insensitively on Windows.
  *  `winNames`: the folder takes only names Windows allows. That's every
@@ -187,7 +188,7 @@ export function renameFailure(run: Extract<RenameRun, { ok: false }>): string {
   if (run.ran === 0) return msg;
   return run.stuck.length === 0
     ? `${msg} (the renames before it were put back)`
-    : `${msg} (${run.stuck.length} earlier rename(s) couldn't be put back; check the folder)`;
+    : `${msg} (${count(run.stuck.length, "earlier rename")} couldn't be put back; check the folder)`;
 }
 
 /** Steps that undo `steps`: each one reversed, last first. */

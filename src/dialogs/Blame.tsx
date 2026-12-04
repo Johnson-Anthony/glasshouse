@@ -3,6 +3,7 @@ import { basename } from "../paths";
 import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
+import { count, formatDay } from "../locale";
 
 // ============= BlameDialog =============
 export interface BlameDialogProps {
@@ -17,12 +18,7 @@ export function BlameDialog({ blame, onClose }: BlameDialogProps) {
 
   const shortName = basename(blame.path);
 
-  const fmtDate = (ms: number): string => {
-    if (!ms) return "—";
-    const d = new Date(ms);
-    const pad = (n: number) => n.toString().padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
+  const fmtDate = (ms: number): string => (ms ? formatDay(ms) : "—");
 
   const truncAuthor = (a: string): string => (a.length > 16 ? a.slice(0, 16) : a);
   const shortSha = (s: string): string => s.slice(0, 7);
@@ -56,7 +52,7 @@ export function BlameDialog({ blame, onClose }: BlameDialogProps) {
             ⎇ git blame — {shortName}
           </span>
           <span style={{ color: "var(--fg-3)", fontSize: 12 }}>
-            {blame.lines.length} line{blame.lines.length === 1 ? "" : "s"} · esc/click to close
+            {count(blame.lines.length, "line")} · esc/click to close
           </span>
           <button
             onClick={onClose}

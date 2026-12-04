@@ -89,7 +89,7 @@ describe("UpdateDialog", () => {
     await click(byText("install and restart"));
     expect(api.updateInstall).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("Downloading…");
-    await act(async () => { progress?.({ got: 40_000_000, total: 80_000_000, installing: false }); });
+    await act(async () => { progress?.({ got: 40e6, total: 80e6, installing: false }); });
     expect(host.textContent).toContain("40.0 MB of 80.0 MB");
     expect(host.querySelector("[role=progressbar] > div")?.getAttribute("style")).toContain("50%");
     // No closing while it downloads.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { trashList, trashPurge, type TrashEntry } from "../api";
+import { FileName } from "../FileName";
 import { formatDate } from "../components";
 import { errText } from "../errors";
 import { showError } from "../errorDialog";
@@ -12,6 +13,7 @@ import { dialogs } from "./DialogHost";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
 import { useEscapeClose } from "./useEscapeClose";
+import { count } from "../locale";
 
 // ============= TrashDialog =============
 // Go → Trash: what's in the trash (the Recycle Bin on Windows), with Restore,
@@ -90,12 +92,12 @@ export function TrashDialog({ onClose, onChanged, onBrowseFolder }: TrashDialogP
     // Items this run trashed get their tags back.
     const res = await restoreTrashed(chosen.map(trashKey), false);
     if (res.done.length > 0) {
-      pushUndo(restoreUndo(`restore ${res.done.length} item(s) from the ${BIN}`, res.done));
-      dialogs.showToast({ message: `restored ${res.done.length} item(s)`, variant: "success" });
+      pushUndo(restoreUndo(`restore ${count(res.done.length, "item")} from the ${BIN}`, res.done));
+      dialogs.showToast({ message: `restored ${count(res.done.length, "item")}`, variant: "success" });
     }
     if (res.problems.length > 0) {
       void dialogs.showAlert({
-        title: `couldn't restore ${res.problems.length} item(s)`,
+        title: `couldn't restore ${count(res.problems.length, "item")}`,
         variant: "error",
         message: problemLines(res.problems),
       });
@@ -106,20 +108,20 @@ export function TrashDialog({ onClose, onChanged, onBrowseFolder }: TrashDialogP
     const ok = await dialogs.showConfirm({
       title: all ? "empty trash" : "delete permanently",
       message: all
-        ? `Permanently delete all ${items.length} item(s) in the ${BIN}? This cannot be undone.`
-        : `Permanently delete ${items.length} item(s) from the ${BIN}? This cannot be undone.`,
+        ? `Permanently delete all ${count(items.length, "item")} in the ${BIN}? This cannot be undone.`
+        : `Permanently delete ${count(items.length, "item")} from the ${BIN}? This cannot be undone.`,
       danger: true,
       okLabel: all ? "empty" : "delete",
     });
     if (!ok) return;
     const res = await trashPurge(items.map(trashKey));
     if (res.done.length > 0) {
-      markIrreversible(`delete ${res.done.length} item(s) from the ${BIN}`);
-      dialogs.showToast({ message: `deleted ${res.done.length} item(s) permanently`, variant: "success" });
+      markIrreversible(`delete ${count(res.done.length, "item")} from the ${BIN}`);
+      dialogs.showToast({ message: `deleted ${count(res.done.length, "item")} permanently`, variant: "success" });
     }
     if (res.problems.length > 0) {
       void dialogs.showAlert({
-        title: `couldn't delete ${res.problems.length} item(s)`,
+        title: `couldn't delete ${count(res.problems.length, "item")}`,
         variant: "error",
         message: problemLines(res.problems),
       });
@@ -151,7 +153,7 @@ export function TrashDialog({ onClose, onChanged, onBrowseFolder }: TrashDialogP
           padding: "6px 12px", borderBottom: "1px solid var(--fg-3)", fontSize: 11, color: "var(--fg-3)",
         }}>
           <span>
-            {entries === null ? "reading…" : `${shown.length} item(s)`}
+            {entries === null ? "reading…" : `${count(shown.length, "item")}`}
             {chosen.length > 0 ? ` · ${chosen.length} selected` : ""}
           </span>
           {shown.length > 0 && (
@@ -187,7 +189,7 @@ export function TrashDialog({ onClose, onChanged, onBrowseFolder }: TrashDialogP
               }}>
                 <span style={{ color: on ? "var(--accent)" : "var(--fg-3)" }}>{on ? "[x]" : "[ ]"}</span>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {e.name}{e.entries !== null ? "/" : ""}
+                  <FileName name={e.name} />{e.entries !== null ? "/" : ""}
                 </span>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--fg-3)" }}>
                   {e.original_parent}

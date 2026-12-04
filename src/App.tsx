@@ -8,6 +8,7 @@ import {
   type TweakState,
   type ContextKind,
 } from "./components";
+import { shownName } from "./bidi";
 import { BulkRenameDialog, type BulkRenameItem } from "./dialogs/BulkRename";
 import { PasteSpecialDialog, type PasteSpecialItem } from "./dialogs/PasteSpecial";
 import { BlameDialog } from "./dialogs/Blame";
@@ -36,7 +37,7 @@ import { StatusBar } from "./StatusBar";
 import { STATUS_DEFAULTS, loadStatusItems } from "./statusItems";
 import { firstRunPins, mergePins } from "./places";
 import { Menubar, ContextMenu, setDynamicGitCwd, type MenuToggleState } from "./menus";
-import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, OTHER_PANE_LABELS, type MenuItemDef, type DynamicPayload } from "./data";
+import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_DEVICE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, OTHER_PANE_LABELS, type MenuItemDef, type DynamicPayload } from "./data";
 import {
   undoLast,
   redoLast,
@@ -45,10 +46,11 @@ import {
 } from "./state";
 import { COMMAND_CHAIN, type HandlerCtx } from "./handlers";
 import type { PaneCommands } from "./handlers/types";
+import { deviceActions } from "./devices";
 import { cmdState } from "./commandState";
 import { clipboardPaths, copyText, useCutPaths } from "./clipboard";
 import { sshProfileFor } from "./remotes";
-import { CONTROL_SELECTOR, findBinding, gitChord, GIT_CHORD_MS, type KeyAction } from "./keymap";
+import { CONTROL_SELECTOR, findBinding, gitChord, GIT_CHORD_MS, shortcutKey, type KeyAction } from "./keymap";
 import type { MenuAnchor } from "./menuNav";
 import { isModalOpen, useModal } from "./dialogs/modal";
 import { useDialogPanel } from "./dialogs/dialogPanel";
@@ -93,6 +95,7 @@ import {
   type FindMatch,
   type ShellProfile,
   type UpdateAvailable,
+  type Drive,
 } from "./api";
 import { runTransfer, planTransfer, type TransferOp } from "./transfer";
 import { loadTags, movePath, reloadTags, renamePath, setTags, trashPath, useTags } from "./tags";
@@ -103,6 +106,7 @@ import { showError } from "./errorDialog";
 import { findStatusText } from "./findStatus";
 import { dropPaths, dropTargetAt, swallowHandOffClicks } from "./dragDrop";
 import { OsDrop } from "./OsDrop";
+import { count, setDateStyle, validDateStyle } from "./locale";
 
 // xterm is most of the terminal's weight, so the drawer is its own chunk,
 // loaded the first time the terminal opens.
@@ -114,6 +118,7 @@ const TWEAK_DEFAULTS: TweakState = {
   showExtensions: true,
   showGitGutters: true,
   foldersFirst: true,
+  dateFormat: "system",
   termFollow: true,
   zoom: ZOOM_DEFAULT,
   showSidebar: true,
@@ -130,6 +135,7 @@ function readTweaks(raw: string | null): TweakState {
   const saved = JSON.parse(raw || "null");
   return saved ? {
     ...TWEAK_DEFAULTS, ...saved, ...migrateLook(saved), zoom: validZoom(saved.zoom),
+    dateFormat: validDateStyle(saved.dateFormat),
     // Only a saved false hides a panel.
     showSidebar: saved.showSidebar !== false,
     showInspector: saved.showInspector !== false,
@@ -651,7 +657,7 @@ export function App() {
         gitChord.at = 0;
         if (live && !inText) {
           e.preventDefault();
-          const label = e.altKey || e.shiftKey ? undefined : GIT_CHORDS[e.key.toLowerCase()];
+          const label = e.altKey || e.shiftKey ? undefined : GIT_CHORDS[shortcutKey(e)];
           if (label) dispatch(label);
           return;
         }
@@ -954,8 +960,8 @@ export function App() {
     openCtxMenu(e, CONTEXT_EMPTY);
   };
 
-  const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind) => {
-    cmdState.contextTarget = { kind: "sidebar", path, rowKind };
+  const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind, device?: Drive) => {
+    cmdState.contextTarget = { kind: "sidebar", path, rowKind, device };
     let menu: MenuItemDef[];
     switch (rowKind) {
       case "pinned":
@@ -985,9 +991,16 @@ export function App() {
       case "tree-folder":
         menu = CONTEXT_SIDEBAR_FOLDER;
         break;
-      case "drive":
-        menu = CONTEXT_SIDEBAR_DRIVE;
+      case "drive": {
+        // Mount, Unmount and Eject as the device allows; a volume that
+        // isn't mounted has no folder to open or copy the path of.
+        const can = device ? deviceActions(device) : [];
+        const actions = CONTEXT_SIDEBAR_DEVICE.filter(it => it.kind === "item" && (can as string[]).includes(it.label));
+        const body = device && !device.mounted ? [] : CONTEXT_SIDEBAR_DRIVE;
+        menu = actions.length > 0 && body.length > 0 ? [...body, { kind: "sep" }, ...actions] : [...body, ...actions];
+        if (menu.length === 0) return;
         break;
+      }
       case "remote":
         menu = CONTEXT_SIDEBAR_REMOTE;
         break;
@@ -1016,14 +1029,17 @@ export function App() {
   // Each pane's rows; the focused pane's drive the Inspector and status bar.
   const shown0 = tabLayout.shownHandle(0);
   const shown1 = tabLayout.shownHandle(1);
+  // A row holds its date as text, so the rows are built again when the
+  // date setting changes.
+  setDateStyle(state.dateFormat);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
-  }, [shown0?.state.entries, tagStore]);
+  }, [shown0?.state.entries, tagStore, state.dateFormat]);
   const rows1: InspectableFile[] = useMemo(() => {
     if (!shown1) return [];
     return shown1.state.entries.map(e => entryToRow(e, tagStore));
-  }, [shown1?.state.entries, tagStore]);
+  }, [shown1?.state.entries, tagStore, state.dateFormat]);
   const liveRows = layout.focus === 1 ? rows1 : rows0;
 
   const selectedForInspector = activeHandle?.state.selected ?? [];
@@ -1056,7 +1072,7 @@ export function App() {
     void (async () => {
       const res = await runTransfer(asItems(srcPaths), dstDir, op, transferDeps);
       if (!res) return;
-      pushTransferUndo(res, op, `${op} ${res.done.length} item(s) to ${dstDir}`);
+      pushTransferUndo(res, op, `${op} ${count(res.done.length, "item")} to ${dstDir}`);
       reportTransfer(res, op, true);
       refresh();
     })();
@@ -1346,11 +1362,11 @@ export function App() {
               return;
             }
             if (pins.includes(p)) {
-              dialogs.showToast({ message: `already pinned: ${basename(p) || p}`, variant: "info" });
+              dialogs.showToast({ message: `already pinned: ${shownName(basename(p) || p)}`, variant: "info" });
               return;
             }
             savePins([...pins, p]);
-            dialogs.showToast({ message: `pinned ${basename(p) || p}`, variant: "success" });
+            dialogs.showToast({ message: `pinned ${shownName(basename(p) || p)}`, variant: "success" });
           }}
           tags={tagStore}
           tagSet={state.tagSet}
@@ -1525,7 +1541,7 @@ export function App() {
           onSave={(nextPins) => {
             savePins(nextPins);
             setBookmarkManagerOpen(false);
-            dialogs.showToast({ message: `saved ${nextPins.length} bookmark${nextPins.length === 1 ? "" : "s"}`, variant: "success" });
+            dialogs.showToast({ message: `saved ${count(nextPins.length, "bookmark")}`, variant: "success" });
           }}
           onGoTo={(p) => activeHandle?.actions.goTo(p)}
         />

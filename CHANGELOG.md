@@ -6,6 +6,14 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **Dates, sizes and counts follow your system's regional format.** With German formats the Modified column reads 23.11.2026, 14:05 and sizes 5,2 kB; with US formats 11/23/2026, 2:05 PM and 5.2 kB, whatever language the system is in. A system with no format set keeps 2026-11-23 14:05.
+- **Preferences → Files → dates: "system" or "ISO",** for anyone who prefers 2026-11-23 14:05.
+- **Shortcuts work on other keyboard layouts.** On Russian, Greek, Hebrew and Arabic layouts, Ctrl+C, Ctrl+V and the rest work from the same keys as on a US keyboard. On German, French and Nordic keyboards the terminal (Ctrl+`), Previous and Next Location, and Split have keys; on AZERTY the view modes work from the digit row without Shift.
+- **A hidden text-direction character in a file name is shown** as a small red mark with its code (U+202E) in the file list, tabs, the path bar, the Inspector, Properties and every question about the file. A program named to look like "invoiceexe.txt" reads "invoice[U+202E]txt.exe".
+- **The sidebar's Devices list keeps itself up to date:** a drive that is plugged in, mounted, ejected or removed shows up or goes away by itself, in every window.
+- **Eject for removable drives,** from a button on the drive's row or its right-click menu. glasshouse says when the drive can be removed safely, and names the program that is using it when it can't be ejected.
+- On Linux, drives that aren't mounted are listed too: click one to mount and open it. Mounted drives have Unmount.
+- On Linux, network shares (NFS, SMB, sshfs), shares and phones connected through GNOME Files, and discs appear under Devices.
 - **Screen readers can read glasshouse.** The file list is announced row by row with each file's kind, name, size and date; tabs, dialogs, the command palette and notifications are announced too. Checked against the accessibility tree the web view builds; NVDA, Narrator and Orca themselves are hand checks still to run.
 - **Column headers can be reached from the keyboard:** press Up from the first row, move with Left and Right, and press Enter to sort.
 - **Tabs can be switched with Left, Right, Home and End** when a tab has the focus.
@@ -73,6 +81,15 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **Names sort the way people read them:** file2 before file10, accented letters beside their plain ones, upper and lower case together, by your system's rules. The sidebar tree, Miller Columns, the folder picker, previews and the trash use the same order.
+- **Sizes are written one way everywhere,** with your system's digits and unit names ("5.2 kB", "1.5 GB"), and Properties adds the exact byte count.
+- **A size's unit means what it says.** On Linux a kB is 1,000 bytes, as in GNOME Files, so sizes read a few percent larger than in 0.2: a file of 5,452,595 bytes is 5.5 MB, where it was 5.2 MB. On Windows sizes count in 1,024s, as Explorer shows them, and that file is still 5.2 MB.
+- **"3 item(s)" is now "3 items",** everywhere.
+- **Shred (srm) is now Shred…,** and its question says what it does: the file is overwritten 3 times, then deleted. It also says overwriting can't promise the old data is gone on SSDs, on file systems such as Btrfs, ZFS, APFS and ReFS, or in snapshots and backups, and it tells you when the file is on one of those or on a network share.
+- **The Modified and Size columns are as wide as your date and number format needs.**
+- On Linux, Devices shows a drive's label or folder name, with the full path in the tooltip.
+- On Linux, system partitions such as `/boot/efi` are no longer listed under Devices.
+- When a drive is ejected or removed, tabs showing its folders go to the home folder.
 - **Secondary and muted text is easier to read in every theme,** meeting the WCAG AA contrast of 4.5:1. The original eight themes look slightly different for it: their dimmer text is lighter, and Solarized Dark's accent is a shade lighter. Custom themes you saved still load.
 - The theme editor's contrast report now checks muted text as well.
 - The file list has the keyboard focus as soon as a window opens.
@@ -117,6 +134,12 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **A folder that lost most of its files while the list was scrolled down no longer shows a blank gap above its last rows.** It happened when something else had the keyboard focus, as after Tools → Screenshot → Auto-sort.
+- **Typing a character with AltGr no longer sets off a shortcut** (Windows).
+- **Hebrew and Arabic file names no longer pull the extension, quotation marks or the words beside them out of order,** and stay at the left of their cell.
+- **Reversing the name sort now also reverses names that differ only in case.**
+- On Linux, Docker and snap mounts, bind mounts and the AppImage's own mount no longer appear as drives.
+- A network share that has stopped responding no longer holds up the Devices list.
 - After closing the command palette or splitting the view, the arrow keys work in the file list at once, without a click.
 - Tab no longer leaves an open dialog for the window behind it.
 - Ctrl+\\ (split view) now works on keyboard layouts that type \\ with AltGr, such as German and Nordic ones: use the key that has \\ on a US keyboard.

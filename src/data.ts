@@ -127,7 +127,7 @@ export const MENUS: MenusData = {
     { kind: "item", ic: "", label: "Bulk Rename…",        kb: "Ctrl+Shift+R", mutates: true },
     { kind: "item", ic: "", label: "Move to Trash",       kb: "Del", mutates: true },
     { kind: "item", ic: "", label: "Delete Permanently",  kb: "Shift+Del", danger: true, mutates: true },
-    { kind: "item", ic: "", label: "Shred (srm)",         danger: true, mutates: true },
+    { kind: "item", ic: "", label: "Shred…",              danger: true, mutates: true },
     { kind: "sep" },
     { kind: "item", ic: "", label: "Preferences…",        kb: "Ctrl+," },
   ],
@@ -463,6 +463,14 @@ export const CONTEXT_SIDEBAR_DRIVE: MenuItemDef[] = [
   { kind: "item", ic: "", label: "Properties",          kb: "Alt+Enter" },
 ];
 
+// What a DEVICES row can also offer, by what the device can do
+// (devices.ts's deviceActions): App.tsx puts the ones that apply on top.
+export const CONTEXT_SIDEBAR_DEVICE: MenuItemDef[] = [
+  { kind: "item", ic: "\uf0a0", label: "Mount" },
+  { kind: "item", ic: "\uf052", label: "Unmount" },
+  { kind: "item", ic: "\uf052", label: "Eject" },
+];
+
 // Sidebar menu for saved-remote rows under the REMOTE section.
 export const CONTEXT_SIDEBAR_REMOTE: MenuItemDef[] = [
   { kind: "item", ic: "", label: "Connect" },
@@ -568,6 +576,7 @@ const CONTEXT_MENUS: MenuItemDef[][] = [
   CONTEXT_SIDEBAR_FOLDER,
   CONTEXT_SIDEBAR_FILE,
   CONTEXT_SIDEBAR_DRIVE,
+  CONTEXT_SIDEBAR_DEVICE,
   CONTEXT_SIDEBAR_REMOTE,
   CONTEXT_TAB,
   CONTEXT_BREADCRUMB,

@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { sessionOwner, updateCheck, type InstallKind, type UpdateAvailable, type UpdateInfo } from "./api";
 import { describeForLog, logWarn } from "./log";
+import { count, formatDay, formatSize } from "./locale";
 
 export const RELEASES_URL = "https://github.com/Johnson-Anthony/glasshouse/releases";
 
@@ -75,7 +76,7 @@ export function agoText(ms: number | null, now = Date.now()): string {
   if (ms == null) return "never";
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return "just now";
-  const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"} ago`;
+  const unit = (n: number, w: string) => `${count(n, w)} ago`;
   if (s < 3600) return unit(Math.floor(s / 60), "minute");
   if (s < 86400) return unit(Math.floor(s / 3600), "hour");
   return unit(Math.floor(s / 86400), "day");
@@ -85,12 +86,10 @@ export function agoText(ms: number | null, now = Date.now()): string {
 export function dayText(date: string | null): string {
   if (!date) return "";
   const d = new Date(date);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? "" : formatDay(d.getTime());
 }
 
-function mb(n: number): string {
-  return `${(n / 1_000_000).toFixed(1)} MB`;
-}
+const mb = formatSize;
 
 /** "12.3 MB of 80.1 MB" while downloading. */
 export function progressText(got: number, total: number | null): string {

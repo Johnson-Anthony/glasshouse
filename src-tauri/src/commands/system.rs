@@ -14,68 +14,40 @@ pub struct SystemInfo {
     pub host: String,
 }
 
-#[derive(Debug, Serialize)]
+/// One row of the sidebar's DEVICES group (`devices.rs` makes the list).
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Drive {
+    /// Where it's mounted (`/run/media/ann/STICK`, `E:\`); "" for a volume
+    /// that isn't.
     pub letter: String,
+    /// Its label, cleaned for display; may be "".
     pub label: String,
+    /// The volume's size; 0 when a mounted one doesn't say (a share that
+    /// isn't answering).
     pub total: u64,
     pub free: u64,
     pub fs: String,
+    /// What Mount, Unmount and Eject take: a udisks2 block device's object
+    /// path, a drive root on Windows, or `mount:<path>` for a mount nothing
+    /// here can act on.
+    pub id: String,
+    /// "disk", "removable", "optical", "network", "phone" or "other".
+    pub kind: String,
+    pub mounted: bool,
+    pub can_mount: bool,
+    pub can_unmount: bool,
+    pub can_eject: bool,
 }
 
 #[tauri::command(async)]
 pub fn drives() -> Vec<Drive> {
-    let mut out = Vec::new();
-    #[cfg(windows)]
-    for l in super::drive_letters::letters() {
-        out.push(Drive {
-            letter: l.root,
-            label: l.label,
-            total: l.total,
-            free: l.free,
-            fs: l.fs,
-        });
-    }
-    #[cfg(not(windows))]
-    {
-        // Mounted filesystems stand in for drive letters. sysinfo already
-        // filters to real block-device mounts, so no /proc pseudo-fs noise.
-        use sysinfo::Disks;
-        let disks = Disks::new_with_refreshed_list();
-        #[cfg(target_os = "linux")]
-        let labels = labels_by_device(Path::new("/dev/disk/by-label"));
-        let mut seen = std::collections::HashSet::new();
-        for d in disks.list() {
-            let mount = d.mount_point().to_string_lossy().into_owned();
-            if !seen.insert(mount.clone()) {
-                continue;
-            }
-            // On Linux sysinfo's name() is the device ("/dev/nvme0n1p6"), not
-            // a label. Unlabeled filesystems get "" and the UI shows the mount.
-            #[cfg(target_os = "linux")]
-            let label = dunce::canonicalize(d.name())
-                .ok()
-                .and_then(|dev| labels.get(&dev).cloned())
-                .unwrap_or_default();
-            #[cfg(not(target_os = "linux"))]
-            let label = d.name().to_string_lossy().into_owned();
-            out.push(Drive {
-                letter: mount,
-                label,
-                total: d.total_space(),
-                free: d.available_space(),
-                fs: d.file_system().to_string_lossy().into_owned(),
-            });
-        }
-        out.sort_by(|a, b| a.letter.cmp(&b.letter));
-    }
-    out
+    crate::devices::list()
 }
 
 /// Filesystem labels keyed by canonical device path, read from udev's
 /// `/dev/disk/by-label` links (e.g. `parrot-root -> ../../nvme0n1p6`).
 #[cfg(target_os = "linux")]
-fn labels_by_device(dir: &Path) -> HashMap<PathBuf, String> {
+pub(crate) fn labels_by_device(dir: &Path) -> HashMap<PathBuf, String> {
     let mut out = HashMap::new();
     let Ok(rd) = std::fs::read_dir(dir) else {
         return out;

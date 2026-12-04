@@ -21,12 +21,12 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 36 | os-clipboard | both | M–L | merged 11-23 (`claude/os-clipboard`; plan in `docs/plans/completed/os-clipboard.md`) |
 | 37 | linux-launch-env | Rust + CI | M | queued (coordinate with task 30's activation token) |
 | 38 | a11y | frontend | M–L | merged 11-23 (`claude/a11y`; plan in `docs/plans/completed/a11y.md`; the rest is task 53) |
-| 39 | locale-and-names | frontend (+ a little Rust) | S–M | running (11-23, release push) |
+| 39 | locale-and-names | frontend (+ a little Rust) | S–M | merged 12-04 (`claude/locale-and-names`; plan in `docs/plans/completed/locale-and-names.md`) |
 | 40 | first-run-defaults | frontend | S–M | merged 11-20 (`claude/nice-ishizaka-1d4fec`; plan in `docs/plans/completed/first-run-defaults.md`) |
 | 47 | themes-and-cosmetics | frontend | L | merged 11-20 (`claude/elegant-euler-fb95a5`; plan in `docs/plans/completed/themes-and-cosmetics.md`) |
 | 48 | updater | both + CI | M | merged 11-20 (`claude/eloquent-chebyshev-4e12bf`; plan in `docs/plans/completed/updater.md`; releases wait for the two signing secrets) |
 | **Wave 7c: devices, transfers, docs** |||||
-| 41 | devices | both | M–L | running (11-23, release push) |
+| 41 | devices | both | M–L | merged 12-04 (`claude/devices`; plan in `docs/plans/completed/devices.md`) |
 | 42 | transfers-and-cloud | both | M | running (11-23, release push; tell task 25 folder-size about the cloud flag) |
 | 43 | docs-and-community | docs + repo files | S–M | merged 11-20 (`claude/elegant-jemison-47aa69`; plan in `docs/plans/completed/docs-and-community.md`) |
 | **Wave 7d: more testing** |||||
@@ -38,6 +38,8 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 51 | thumbnails | both | M | queued (split from survey-2 task 16 on 11-23) |
 | 52 | small-fixes | both | S | queued (11-23: the long-path overflow and the screen-edge drag handoff from Found by tasks) |
 | 53 | a11y-rest | frontend | M | queued (11-23: what task 38 left; after 16 and 39) |
+| 54 | chooser-open-stutter | both | S–M | running (12-04; the owner's report: the file picker stutters each time a browser opens it) |
+| 55 | archive-open | both | M–L | queued (12-04; the owner's report: double-clicking a zip opens another app; after 42) |
 
 Run at most two Rust tasks at once (RAM). Tasks 33, 34, 36 and 37 all touch `src-tauri/src/commands/`, so keep diffs narrow.
 
@@ -170,6 +172,7 @@ Copy in glasshouse then Paste in Explorer, Nautilus, Dolphin, a mail or chat app
 - **Shred:** "random bytes" (`misc.ts:329`) is wrong, since `fs_ops.rs:907` writes fixed patterns, and overwriting doesn't reach old data on SSDs, btrfs, ZFS or NTFS with shadow copies. Fix the wording, or hide Shred on copy-on-write filesystems. This also belongs to task 16's honesty list; do it here.
 - **D5** (a string table) is out of scope.
 - **Decided by the lead on 2026-11-23:** dates, numbers and the sort follow the system's regional format (`LC_TIME`, `LC_NUMERIC`, `LC_COLLATE` on Linux; `GetUserDefaultLocaleName` on Windows), not the UI language, through a small backend command, because an English UI with a non-US region is common and today's ISO dates are at least unambiguous. A setting keeps ISO dates for those who want them; with no usable locale (`C`, `POSIX`) dates stay ISO.
+- **Decided by the lead on 2026-12-04:** a size's multiple matches its unit name: 1000 everywhere except Windows, which keeps 1024 as Explorer does. KiB was not an option, since Intl has no such unit to localize.
 
 ## 40. first-run-defaults (frontend, S–M; after 47)
 The theme, font and window-control items moved to task 47.
@@ -268,6 +271,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 ## 52. small-fixes (both, S; 2026-11-23)
 - A long path makes the page wider than a narrow window, pushing the Inspector, search box and window buttons off screen: the path bar should shrink or scroll, never widen the page.
 - A file or tab drag from a window whose edge touches the screen's edge (a maximized window's top) may never hand off to the OS, because the pointer can't cross the edge (seen under Xvfb). Check on a virtual display with a maximized window, and hand off at the edge when the pointer is pinned there and still moving outward, if that can be told apart from resting at the edge.
+- *(from devices)* A folder listing that contains a dead mount point (a network share that stopped answering) still waits on it; only the Devices list is guarded. The listing must not hold the window: give up on that entry's details after a short wait and show the row without them.
 
 ## 53. a11y-rest (frontend, M; 2026-11-23, what task 38 left)
 - **Sidebar:** rows are plain `div`s. Make it a tree (roles, levels, expanded state, the active row) that arrow keys walk. Group headers are read as glyphs ("▾ PINNED +") and hold their + and ⋯ actions inside the header button: name them in words and make the actions buttons of their own. The ⋯ menu's rows are `div`s.
@@ -277,8 +281,25 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - **Terminal:** xterm's screen-reader mode is off. Turn it on when it costs nothing, or add a setting.
 - **WebKitGTK differences:** a cell's text includes the placeholder dash, and a card-mode item's name lacks ", folder".
 - **Colored text** (error red, git letters) is held to 3:1 only, and the danger item's red on hover is unchecked: hold text to 4.5:1 in every theme.
+- **Device rows** (task 41): the eject button and the row's menu can't be reached from the keyboard, and the rows have no role, like the other sidebar rows.
 - **`chooser/`** (glasshouse as the open and save dialog) inherits the file list's and toolbar's roles; review its own controls.
 - After the release: a WebKitGTK tree check as a repo script and CI step (needs `gir1.2-webkit2-4.1`, `gir1.2-atspi-2.0`, `at-spi2-core`); the recipe is in `docs/decisions/2026-11-23-a11y-roles-and-focus.md`.
+
+## 54. chooser-open-stutter (both, S–M; the owner's report, 2026-12-04)
+- "each time the browser file picker opens theres a notable stutter" (niri 26.04, release build). The chooser's own log that day: first paint about 2.4 s after the call on five opens in a row, 0.44 s on one and 1.4 s on one; on 11-22 the same binary gave 0.44–0.48 s and one 1.4 s. The times fall in bands about a second apart: one wait of about a second before the window is shown, and one between showing it and the first frame, during which the window is on screen and empty.
+- Find what each wait is waiting for (a hidden page's throttled timers and frames, and the compositor's throttled frame callbacks, are the suspects), and fix it: a first frame with the folder listed within about 500 ms of the call on Wayland every time, and no empty window on screen for more than about 100 ms.
+- Check the main window, a new window and a torn-off tab's window for the same pattern.
+- The decision file's "1.6–2.5 s in a nested niri" (11-20) was probably this bug, not the nested compositor.
+
+## 55. archive-open (both, M–L; the owner's report, 2026-12-04; after 42)
+- "attempting to open zip files via double clicking opened this seperate app which i would consider undesired behavior" (it opened the desktop's archive manager, the default app for the type).
+- **Decided by the lead on 2026-12-04:** opening an archive (double-click or Enter) shows its contents inside glasshouse, as a read-only folder, the way Explorer and Dolphin do. The archive is a place in the path bar (`…/photos.zip/2026-08/`), with Back, Up, tabs, sorting, the filter and Quick Look working as in a folder.
+  - Files come out by copy, drag or Extract (Here, To…, the selection or all), through the transfer code and its conflict and skip questions (task 42), with task 34's name rules for the target drive.
+  - Opening a file inside extracts that one file to the app's cache and opens it with its default app; it's read-only, and the window says so. Nothing writes into an archive (after the release).
+  - zip is read in-process. For tar.gz, tar.zst and 7z (external tools today) listing must be cancellable and must not hold the window; where a format can't be listed, opening offers Extract instead.
+  - Safety: entry paths that climb out (`..`, absolute, drive letters), links inside archives, encrypted entries (say so, don't fail oddly), names in old code pages, archives with huge entry counts or sizes that expand far beyond the file (cap what a preview or a single open extracts, and ask before a very large extraction).
+  - The Inspector shows an archive's contents (count, total size, the first entries) instead of a hex dump, and its type as `application/zip`, not `application/octet-stream` (seen in the owner's screenshot).
+  - Open With still offers the desktop's archive manager, and a setting ("open archives: in glasshouse / with the default app") keeps the old behavior for those who want it.
 
 ## Found by tasks
 - *(from e2e-smoke, for 44)* Reuse `e2e/harness.mjs` and its `waitFor`, not sleeps. Fixtures are made per run in a scratch dir, but on Windows the run uses the runner's real profile, so use unique names. Put the Trash fixture under the scratch `XDG_DATA_HOME`. A task that needs a D-Bus service in the test drops its `.service` file into the scratch `$XDG_DATA_HOME/dbus-1/services`.
@@ -332,3 +353,13 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - *(from a11y)* Not run: any real screen reader (NVDA, Narrator, Orca: hand checks W17 and L16), and anything in WebView2 itself; CI reads Chromium's tree for the demo, and WebKitGTK's tree was read by a scratch script once.
 - *(from a11y, for the release prep)* `docs/media` images and clips show the old muted colors: re-record them.
 - *(from a11y, for 53)* Everything in section 53 above.
+- *(from devices)* Not run: every Win32 call (the watcher window, Eject, drive kinds: type-checked only, hand checks W13.12–W13.23); on Linux, eject and power-off of real hardware, the polkit prompt and cancelling it, optical drives, GVfs shares and phones, NFS and SMB (hand checks L17). The Windows half was unsure of: old-style shell notifications with `SHCNRF_ShellLevel`, checking only the direct parent for "removable", which lock errors mean "in use", and RDP sessions.
+- *(from devices, for 26)* e2e flow 6 ("a folder reached through a link") failed once in three runs, waiting for a folder to open after Enter. `commands::launch::tests::run_capped_kills_the_whole_tree_at_the_timeout` failed once in three `cargo test` runs on the locale-and-names branch ("background child outlived the timeout"), with other builds running. Make both hold under load.
+- *(from devices, for 53)* The eject button and the row menu from the keyboard (in section 53).
+- *(from devices, after the release)* Unmount for network, FUSE and GVfs mounts; unlocking an encrypted volume; Eject on Windows for Thunderbolt and other hot-plug enclosures that report a fixed disk; device rows as drop targets.
+- *(from locale-and-names)* Not run: Windows (the `GetUserDefaultLocaleName` half is type-checked only; hand checks W18), a real keyboard or layout (`getModifierState("AltGraph")` is taken from the spec), another locale by hand, and nothing was looked at by eye in a real window (the mark, a long right-to-left name's ellipsis, the column widths): hand checks L18.
+- *(from locale-and-names)* Layouts left without a key for one shortcut, because the key types another binding's character: Ctrl+] on German, Spanish and Italian and Ctrl+[ on Portuguese (the key types +, Zoom In); Ctrl+6 on AZERTY (it types -, Zoom Out); Ctrl+` on Italian and Portuguese (it types \, Split). The menu items work. On Windows the size label is Intl's "kB" where Explorer writes "KB".
+- *(from locale-and-names, for 26)* The toast test in `a11y.dom.test.tsx` failed once (a toast with a 5 ms timeout was gone before the check). No e2e flow asserts the date format under a set `LC_TIME`; the demo has no file with a direction control and no `system_locale`, so no capture covers the mark or a non-ISO date column.
+- *(from locale-and-names, for 52)* `shownName` is not at every message site, and the status bar's path and the window title are not isolated (the dialog host's net covers dialogs and toasts). Two hand-typed size labels don't go through the formatter: the hex preview's "first 4 KB" and the sample rows in Preferences → Appearance.
+- *(from locale-and-names, after the release)* Windows custom date patterns and the 12/24-hour override are not read (the ISO setting is the way out). Shred does not detect SSDs, and does not mention or refuse hard-linked files.
+- *(from the owner, 12-04; fixed by the lead in abe6142)* After Tools → Screenshot → Auto-sort, Pictures showed its last two entries under two rows of blank space. The windowed list's stored scroll position was left over from the longer list: the folder shrank while scrolled down and the keyboard focus was outside the file list, so nothing corrected it. `rowWindow` now clamps the scroll position to where the list can scroll (`paneWindow.ts`, with a test in `FilePane.dom.test.tsx` that fails on the old code with exactly the rows the screenshot shows).

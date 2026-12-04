@@ -21,6 +21,8 @@ The push stopped on 2026-11-23 when the account's usage limit cut off the three 
 
 For task 28: seven Dependabot pull requests are open on GitHub (cargo group, npm group, `windows` 0.58 to 0.62, `@vitejs/plugin-react` 5, TypeScript 7, and two CI actions). The task does the bumps itself on a branch; the lead closes the pull requests it covers afterwards, with the owner's OK.
 
+Task 54 `chooser-open-stutter` (the owner's bug report on 2026-12-04) was started at once, as a fourth agent beside steps 2's three. Task 55 `archive-open` (the owner's report the same day: a double-clicked zip opens another app) runs after 42, whose transfer code it uses.
+
 Tasks 16–28 are in `survey-2.md`, the rest in `survey-3.md`. Each backlog's Status table is the record of what's running and merged.
 
 ## Worker rules
