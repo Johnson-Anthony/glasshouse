@@ -72,6 +72,10 @@ url = "2"
 # it: migrate.rs finds the same ones.
 dirs = "7"
 tauri-plugin-updater = "2.14.1"
+# Thumbnails (commands/thumbnail.rs): only these decoders, all pure Rust
+# (png, zune-jpeg, gif, image-webp, and image's own bmp and ico). See
+# docs/decisions/2026-12-04-thumbnails-decoding.md.
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

@@ -269,6 +269,19 @@ export function createBackend(hooks: BackendHooks) {
       }
       return total;
     },
+    // The demo has no links, mounts or cloud folders, and reports no size on
+    // disk: what's left out is always nothing.
+    folder_size: a => {
+      const total = { files: 0, folders: 0, links: 0, bytes: 0, on_disk: null, unreadable: 0, cloud_left: 0, other_drives: 0 };
+      for (const p of (a.paths as string[]) ?? []) {
+        const at = zipOf(p);
+        const real = at ? stored(at) : p;
+        const n = must(real);
+        const m = n.dir ? measure(real) : { files: 1, folders: 0, bytes: n.size ?? 0 };
+        total.files += m.files; total.folders += m.folders; total.bytes += m.bytes;
+      }
+      return total;
+    },
     archive_summary: a => {
       const p = str(a.path);
       must(p);
@@ -349,6 +362,19 @@ export function createBackend(hooks: BackendHooks) {
       if (!n.asset) throw "this file has no preview in the demo";
       return hooks.fetchDataUrl(n.asset);
     },
+    // The demo's pictures are small: the picture itself stands in for its
+    // thumbnail, and anything else gets its icon, as a broken file would.
+    thumbnail: async a => {
+      try {
+        const n = must(str(a.path));
+        return n.asset ? await hooks.fetchDataUrl(n.asset) : null;
+      } catch {
+        return null;
+      }
+    },
+    thumbnail_cancel: () => null,
+    thumbnail_cache_info: () => ({ folder: "~/.cache/io.github.johnson-anthony.glasshouse/thumbnails", bytes: 0, files: 0 }),
+    thumbnail_cache_clear: () => ({ folder: "~/.cache/io.github.johnson-anthony.glasshouse/thumbnails", bytes: 0, files: 0 }),
     read_hex_dump: a => {
       const n = must(str(a.path));
       const len = Math.min(Number(a.length) || 512, 4096);

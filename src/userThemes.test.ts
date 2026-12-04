@@ -155,4 +155,14 @@ describe("contrastReport", () => {
     expect(bad.map(r => [r.fg, r.bg])).toContainEqual(["fg-0", "bg-0"]);
     expect(bad.every(r => r.ratio < r.min)).toBe(true);
   });
+
+  it("reports colored text under 4.5:1, and a theme saved with it still loads", () => {
+    // A red that passed the old 3:1 check: 3.4:1 on these backgrounds.
+    const c = colors({ red: "#c0392b" });
+    const bad = contrastReport(c).filter(r => !r.ok);
+    expect(bad.map(r => [r.fg, r.bg])).toEqual([["red", "bg-0"], ["red", "bg-1"], ["red", "bg-2"], ["red", "bg-3"]]);
+    const r = checkTheme({ name: "Brick", colors: c });
+    expect("theme" in r && r.theme.colors.red).toBe("#c0392b");
+    expect("theme" in r && r.warnings).toEqual([]);
+  });
 });

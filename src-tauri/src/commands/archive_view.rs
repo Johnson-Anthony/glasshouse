@@ -1188,6 +1188,59 @@ pub fn read_entry(path: &str, op: &Op) -> Result<PathBuf, AppError> {
     }
 }
 
+/// What a thumbnail needs to know of the entry `path` names inside a zip
+/// (`thumbnail.rs`), before reading it.
+pub struct ThumbEntry {
+    /// The size the archive states.
+    pub size: u64,
+    /// The archive file's size and time, for the thumbnail cache's key.
+    pub stamp: String,
+    /// The archive file is a cloud file: nothing reads it unasked, so its
+    /// index isn't looked at either.
+    pub cloud: bool,
+}
+
+/// `ThumbEntry` for `path`; `None` when it isn't a file entry inside an
+/// archive that can be read (a folder, a link, a password-protected one).
+pub fn thumb_entry(path: &Path) -> Option<ThumbEntry> {
+    let at = locate_inside(path)?;
+    if file_is_cloud(&at.archive) {
+        return Some(ThumbEntry { size: 0, stamp: String::new(), cloud: true });
+    }
+    let ix = index_of(&at.archive, &Op::untracked()).ok()?;
+    let node = ix.node(ix.find(&at.inner)?);
+    if node.dir || node.link || node.encrypted || node.index.is_none() {
+        return None;
+    }
+    let time = ix.stamp.1.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    Some(ThumbEntry { size: node.size, stamp: format!("{}:{time}", ix.stamp.0), cloud: false })
+}
+
+/// The bytes of the file entry `path` names, read into memory and not
+/// into the cache folder: at most `cap`, and never more than the archive
+/// states. For thumbnails, which read many small entries and keep none.
+pub fn entry_bytes(path: &Path, cap: u64) -> std::io::Result<Vec<u8>> {
+    let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let at = locate_inside(path).ok_or_else(gone)?;
+    let ix = index_of(&at.archive, &Op::untracked()).map_err(|_| gone())?;
+    let node = ix.node(ix.find(&at.inner).ok_or_else(gone)?);
+    if node.dir || node.link || node.size > cap {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file entry within the cap"));
+    }
+    if node.encrypted {
+        return Err(encrypted_err());
+    }
+    let index = node.index.ok_or_else(gone)?;
+    let mut zip = ix.open(&at.archive)?;
+    let entry = zip.by_index(index).map_err(zip_io)?;
+    let mut bytes = Vec::with_capacity(node.size as usize);
+    entry.take(node.size + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > node.size {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "it holds more data than the archive says it does"));
+    }
+    Ok(bytes)
+}
+
 /// `read_entry` for the page: the cached copy's path. Previews, Quick
 /// Look, checksums, opening with an app and dragging out all read that.
 #[tauri::command(async)]

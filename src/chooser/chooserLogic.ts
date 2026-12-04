@@ -55,6 +55,15 @@ export function acceptLabel(req: Pick<ChooserRequest, "acceptLabel" | "kind" | "
   return "Save";
 }
 
+/** The window's title, which is also the page's: the app's, else what the
+ *  dialog does. The same words as `Chooser::title` in chooser.rs, which
+ *  titles the native window. */
+export function windowTitle(req: Pick<ChooserRequest, "title" | "kind" | "directory">): string {
+  if (req.title.trim()) return req.title;
+  if (req.kind === "open") return req.directory ? "Select Folder" : "Open File";
+  return req.kind === "save" ? "Save File" : "Save Files";
+}
+
 /** The name field's first text (Save). */
 export function startName(req: ChooserRequest, ops: Pick<PathOps, "basename">): string {
   if (req.kind !== "save") return "";

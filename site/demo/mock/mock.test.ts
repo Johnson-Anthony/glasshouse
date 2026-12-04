@@ -314,5 +314,11 @@ describe("the demo's zip", () => {
     await invoke("copy_entry", { from: `${ZIP}/2026-10-19 coast`, to: `${HOME}/coast` });
     expect(await invoke("path_kind", { path: `${HOME}/coast/crete-coast.jpg` })).toBe("file");
     expect(await invoke("archive_measure", { paths: [`${ZIP}/2026-10-03 hike`] })).toMatchObject({ files: 3 });
+    // Properties adds a folder up, inside an archive too.
+    expect(await invoke("folder_size", { paths: [`${ZIP}/2026-10-03 hike`], cloud: false }))
+      .toMatchObject({ files: 3, folders: 0, cloud_left: 0, on_disk: null });
+    const coast = await invoke("folder_size", { paths: [`${HOME}/coast`], cloud: false }) as { files: number; bytes: number };
+    expect(coast.files).toBeGreaterThan(0);
+    expect(coast.bytes).toBeGreaterThan(0);
   });
 });

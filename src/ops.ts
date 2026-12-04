@@ -26,15 +26,19 @@ function listenOnce(): void {
  *  a backend op id to pass to a hash, copy or find call; Cancel cancels them
  *  all, and the calls then reject with "cancelled" (`isCancelled`). `unit`
  *  is what the calls count: bytes (hash, copy) or items (find). `onAsk`
- *  answers the questions those calls ask (a copy's "skip this link?"). */
+ *  answers the questions those calls ask (a copy's "skip this link?").
+ *  `onBegin` gets the op's key in the store, for a caller that shows its
+ *  progress itself (Properties' folder size) or cancels it (`opStore.cancel`). */
 export async function runOp<T>(
   label: string,
   work: (track: () => string) => Promise<T>,
   unit: OpUnit = "bytes",
   onAsk?: AskHandler,
+  onBegin?: (key: number) => void,
 ): Promise<T> {
   listenOnce();
   const key = opStore.begin(label, unit, onAsk);
+  onBegin?.(key);
   try {
     return await work(() => opStore.track(key));
   } finally {

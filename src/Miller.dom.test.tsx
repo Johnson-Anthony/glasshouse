@@ -389,6 +389,73 @@ describe("outer columns", () => {
   });
 });
 
+describe("to a screen reader", () => {
+  const items = (col: number) => [...cols()[col].querySelectorAll<HTMLElement>(":scope > [role=listitem]")];
+
+  it("the parent column is a list named for the parent folder, the current folder marked", async () => {
+    await mount();
+    const parent = cols()[0];
+    expect(parent.getAttribute("role")).toBe("list");
+    expect(parent.getAttribute("aria-label")).toBe("Parent folder, h");
+    expect(parent.hasAttribute("aria-busy")).toBe(false);
+    expect(items(0)).toHaveLength(5);
+    expect(items(0).filter(r => r.getAttribute("aria-current") === "true")).toEqual([outerRow(0, "w")]);
+    // Folders say so in words; the row glyphs aren't read.
+    expect(outerRow(0, "Beta").textContent).toBe("▸Beta, folder");
+    expect(outerRow(0, "m.md").textContent).toBe("·m.md");
+    expect([...parent.querySelectorAll(".mic")].every(g => g.getAttribute("aria-hidden") === "true")).toBe(true);
+    // The middle column is still the pane's grid.
+    expect(paneEl().getAttribute("role")).toBe("grid");
+  });
+
+  it("the parent column is busy while it lists, and hidden at the root", async () => {
+    fake.held.set("/h", () => {});
+    await mount();
+    expect(cols()[0].getAttribute("aria-busy")).toBe("true");
+    await act(async () => { fake.held.get("/h")!(); });
+    await settle();
+    expect(cols()[0].hasAttribute("aria-busy")).toBe(false);
+    act(() => root.render(
+      <MillerView cwd="/" focused={undefined} showHidden={false} sortKey="name" sortDir="asc" foldersFirst
+        onNavigate={onNavigate}><div className="pane" /></MillerView>,
+    ));
+    await settle();
+    expect(cols()[0].getAttribute("aria-hidden")).toBe("true");
+    expect(cols()[0].hasAttribute("role")).toBe(false);
+    // Nothing focused: the right column has nothing to name.
+    expect(cols()[1].hasAttribute("role")).toBe(false);
+    expect(cols()[1].hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("a focused folder's column is a list of its contents; an empty one is a named group", async () => {
+    fake.dirs["/h/w/docs"] = [];
+    await mount();
+    await focusOn("sub");
+    expect(cols()[1].getAttribute("role")).toBe("list");
+    expect(cols()[1].getAttribute("aria-label")).toBe("Contents of sub");
+    expect(items(1).map(r => r.textContent)).toEqual(["▸deep, folder", "·inner.txt"]);
+    expect(items(1).some(r => r.hasAttribute("aria-current"))).toBe(false);
+    fake.held.set("/h/w/docs", () => {});
+    await focusOn("docs");
+    expect(cols()[1].getAttribute("role")).toBe("group");
+    expect(cols()[1].getAttribute("aria-label")).toBe("Contents of docs");
+    expect(cols()[1].getAttribute("aria-busy")).toBe("true");
+    await act(async () => { fake.held.get("/h/w/docs")!(); });
+    await settle();
+    expect(cols()[1].getAttribute("role")).toBe("group");
+    expect(cols()[1].hasAttribute("aria-busy")).toBe(false);
+    expect(cols()[1].textContent).toBe("empty");
+  });
+
+  it("a focused file's column is a group of its details, git said in words", async () => {
+    await mount(CWD.map(e => e.name === "c.txt" ? { ...e, git: "M" } : e));
+    await focusOn("c.txt");
+    expect(cols()[1].getAttribute("role")).toBe("group");
+    expect(cols()[1].getAttribute("aria-label")).toBe("Details of c.txt");
+    expect([...cols()[1].querySelectorAll(".mp-line")].at(-1)!.textContent).toBe("git modified");
+  });
+});
+
 describe("columnOrder", () => {
   const es = [
     entry("/d", "b.txt", "text", { size: 3, modified_ms: 2 }), entry("/d", "A", "folder", { size: 1, modified_ms: 3 }),

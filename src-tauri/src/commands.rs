@@ -10,6 +10,7 @@ pub mod drag_out;
 #[cfg(windows)]
 pub(crate) mod drive_letters;
 pub mod file_info;
+pub mod folder_size;
 pub mod fs_ops;
 pub mod git;
 pub mod hash;
@@ -30,6 +31,7 @@ mod recycle_bin;
 pub mod replace;
 pub mod search;
 pub mod system;
+pub mod thumbnail;
 #[cfg(not(windows))]
 pub(crate) mod terminals;
 pub mod trash;

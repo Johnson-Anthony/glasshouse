@@ -128,7 +128,7 @@ export function ThemeEditor({ start, onDone }: ThemeEditorProps) {
       </div>
       <div className={"te-contrast" + (fails.length ? " warn" : " ok")} role="status">
         {fails.length === 0
-          ? <p>✓ Every pair passes the contrast checks (WCAG AA: 4.5:1 for text, 3:1 for icons and muted text).</p>
+          ? <p>✓ Every pair passes the contrast checks (WCAG AA: 4.5:1 for text, colored text included; 3:1 for the focus ring).</p>
           : <>
               <p>⚠ {fails.length} {fails.length === 1 ? "pair is" : "pairs are"} under WCAG AA and may be hard to read:</p>
               <ul>

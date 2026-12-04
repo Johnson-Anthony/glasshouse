@@ -10,6 +10,8 @@ import { fileType } from "./fileTypes";
 import { remapIndexes } from "./listing";
 import { rowWindow, rowsInSpan, scrollToRow } from "./paneWindow";
 import { gridMove, isGridKey, measureGrid } from "./gridKeys";
+import { Thumb, ThumbPrivate } from "./Thumb";
+import { thumbnailable, type ThumbSetting } from "./thumbs";
 import { DropHighlight, dragCopies, dropPaths, dropTargetOf, keepSelection, leftWindow, type DropTarget } from "./dragDrop";
 import { splitBreadcrumb } from "./paths";
 import { kbKeys, searchPalette } from "./palette";
@@ -23,6 +25,8 @@ import { isContextMenuKey, TypeAhead, typeAheadMatch, type MenuAnchor } from "./
 import { LOOK_APPLIED, type Density, type LookState } from "./look";
 import type { StatusItem } from "./statusItems";
 import { announce } from "./announce";
+import { goHome } from "./regions";
+import { shownName } from "./bidi";
 import { useDialogPanel } from "./dialogs/dialogPanel";
 import { count, dateColumnWidth, sizeColumnWidth, type DateStyle } from "./locale";
 
@@ -118,7 +122,7 @@ export function TabStrip({ tabs, activeTab, onSelectTab, onCloseTab, onNewTab, o
     e.currentTarget.closest("[role=tablist]")?.querySelectorAll<HTMLElement>("[role=tab]")[to]?.focus();
   };
   return (
-    <div className="tabs" data-tauri-drag-region={dragRegion || undefined} data-tab-bar={pane}>
+    <div className="tabs" data-tauri-drag-region={dragRegion || undefined} data-tab-bar={pane} data-region="tabs">
       <div className="tab-list" role="tablist" aria-label={dragRegion ? "Tabs" : `Tabs, pane ${pane + 1}`}>
       {tabs.map((t, i) => (
         <div
@@ -220,7 +224,7 @@ export function Toolbar({ path, gitInfo, canBack, canForward, onBack, onForward,
     if (e.button === 0 && (e.target as HTMLElement).closest("button")) e.preventDefault();
   };
   return (
-    <div className="toolbar" onMouseDown={keepFocus}>
+    <div className="toolbar" role="toolbar" aria-label="Folder toolbar" data-region="toolbar" onMouseDown={keepFocus}>
       <div className="nav-btns">
         <button type="button" className="nav-btn" title="Back (Alt+←)" aria-label="Back" onClick={onBack} disabled={!canBack}>←</button>
         <button type="button" className="nav-btn" title="Forward (Alt+→)" aria-label="Forward" onClick={onForward} disabled={!canForward}>→</button>
@@ -290,6 +294,8 @@ export function Toolbar({ path, gitInfo, canBack, canForward, onBack, onForward,
               e.preventDefault();
               onSearchChange("");
               (e.currentTarget as HTMLInputElement).blur();
+              // Back to the file list, rather than nowhere.
+              goHome();
             }
           }}
         />
@@ -401,6 +407,8 @@ export interface FilePaneProps {
    *  the parent folder, → and l open the focused row, j and k move like ↓
    *  and ↑. */
   millerKeys?: boolean;
+  /** The pane's tab is private: its thumbnails write nothing to the cache. */
+  privateTab?: boolean;
 }
 
 const PAGE_STEP = 10;
@@ -455,6 +463,12 @@ export function CloudMark() {
   return <span className="cloud" role="img" title={words} aria-label={words}>☁</span>;
 }
 
+/** A card-mode folder's name for a screen reader. WebKitGTK leaves the
+ *  visually hidden ", folder" out of an option's name, so it's given whole. */
+export function cardFolderName(f: Pick<FileRow, "name" | "link" | "cloud">): string {
+  return [shownName(f.name), f.link ? "symbolic link" : "", f.cloud ? cloudWords(IS_WINDOWS) : "", "folder"].filter(Boolean).join(", ");
+}
+
 /** What a git status letter means, for a screen reader. */
 const GIT_WORDS: Record<string, string> = { M: "modified", A: "added", D: "deleted", U: "conflicted", "?": "untracked" };
 
@@ -491,6 +505,7 @@ const PaneRow = React.memo(function PaneRow({
     <div data-orig={i}
          id={idp + i}
          role={card ? "option" : "row"}
+         aria-label={card && f.kind === "folder" ? cardFolderName(f) : undefined}
          aria-selected={isSel}
          aria-rowindex={rowIndex}
          data-ft={fileType(f.kind, f.ext, rowName(f))}
@@ -503,7 +518,7 @@ const PaneRow = React.memo(function PaneRow({
          onDoubleClick={() => h.dblClick(i)}
          onContextMenu={(e) => h.ctxMenu(i, isSel, e)}>
       {/* The icon is a picture of the kind; only "folder" is said. */}
-      <span className={"ic " + ki.cls} role={cell} aria-label={!card && f.kind === "folder" ? "folder" : undefined} aria-hidden={card || undefined}><i aria-hidden="true">{ki.ic}</i></span>
+      <span className={"ic " + ki.cls} role={cell} aria-label={!card && f.kind === "folder" ? "folder" : undefined} aria-hidden={card || undefined}><i aria-hidden="true">{ki.ic}</i>{card && thumbnailable(f) && <Thumb row={f} />}</span>
       <span className="name" role={cell}>
         {showGitGutters && f.git && <span className={"git-dot " + gitDotClass(f.git)}></span>}
         <span className={f.hidden ? "hid" : undefined}><FileName name={f.name} /></span>
@@ -513,18 +528,18 @@ const PaneRow = React.memo(function PaneRow({
         {card && f.kind === "folder" && <span className="sr-only">, folder</span>}
       </span>
       <span className="tag c-tag" role={cell}>
-        {f.tag ? <><span className="dot" style={{background: tagColor(f.tag)}}></span>{f.tag}</> : <span aria-hidden="true" style={{color:"var(--fg-4)"}}>—</span>}
+        {f.tag ? <><span className="dot" style={{background: tagColor(f.tag)}}></span>{f.tag}</> : <span className="dash" aria-hidden="true" />}
       </span>
-      <span className="size c-size" role={cell}>{f.size === "—" ? <span aria-hidden="true">—</span> : f.size}</span>
+      <span className="size c-size" role={cell}>{f.size === "—" ? <span className="dash" aria-hidden="true" /> : f.size}</span>
       <span className="date c-date" role={cell}>{f.date}</span>
       <span className="tag c-git" role={cell} aria-label={showGitGutters && f.git ? GIT_WORDS[f.git] : undefined} style={{textAlign:"right"}}>
-        {!showGitGutters ? <span aria-hidden="true" style={{color:"var(--fg-4)"}}>—</span>
+        {!showGitGutters ? <span className="dash" aria-hidden="true" />
          : f.git === "M" ? <span style={{color:"var(--yellow)"}}>M</span>
          : f.git === "A" ? <span style={{color:"var(--green)"}}>A</span>
          : f.git === "D" ? <span style={{color:"var(--red)"}}>D</span>
          : f.git === "U" ? <span style={{color:"var(--red)"}}>U</span>
          : f.git === "?" ? <span style={{color:"var(--fg-2)"}}>?</span>
-         : <span aria-hidden="true" style={{color:"var(--fg-4)"}}>—</span>}
+         : <span className="dash" aria-hidden="true" />}
       </span>
     </div>
   );
@@ -566,6 +581,7 @@ export function FilePane({
   error,
   loading,
   millerKeys,
+  privateTab = false,
 }: FilePaneProps) {
   const paneRef = useRef<HTMLElement>(null);
   // Wire external ref (App keeps a handle to focus programmatically for Tab nav).
@@ -910,6 +926,8 @@ export function FilePane({
         setSelected([]);
         return;
       case "Enter":
+        // Alt+Enter is the keymap's Properties.
+        if (e.altKey) return;
         e.preventDefault();
         e.nativeEvent.stopImmediatePropagation();
         if (onOpen && visiblePos.has(focusIndex)) onOpen(focusIndex);
@@ -1243,6 +1261,7 @@ export function FilePane({
       aria-multiselectable="true"
       aria-rowcount={card ? undefined : displayFiles.length + headRows}
       aria-activedescendant={activeId}
+      data-region="files"
       data-drop-path={dropPath || undefined}
       // The size and date columns are as wide as the locale's longest.
       style={{ "--date-w": dateColumnWidth(), "--size-w": sizeColumnWidth() } as React.CSSProperties}
@@ -1266,7 +1285,7 @@ export function FilePane({
       </div>
       <div className="rows" ref={rowsRef} role={!card && displayFiles.length > 0 ? "rowgroup" : "presentation"} onScroll={onRowsScroll}>
         {win.start > 0 && <div className="rows-spacer" aria-hidden="true" style={{ height: win.start * view.rowH }} />}
-        {displayFiles.slice(win.start, win.end).map(({ file: f, origIndex: i }, k) => {
+        <ThumbPrivate.Provider value={privateTab}>{displayFiles.slice(win.start, win.end).map(({ file: f, origIndex: i }, k) => {
           const fPath = rowPath(f);
           return (
             <PaneRow key={i}
@@ -1284,7 +1303,7 @@ export function FilePane({
                      h={rowHandlers}
             />
           );
-        })}
+        })}</ThumbPrivate.Provider>
         {win.end < displayFiles.length && <div className="rows-spacer" aria-hidden="true" style={{ height: (displayFiles.length - win.end) * view.rowH }} />}
         {files.length === 0 && (
           error
@@ -1444,6 +1463,9 @@ export interface TweakState extends LookState {
   dateFormat: DateStyle;
   /** The terminal types a `cd` when the active tab's folder changes. */
   termFollow: boolean;
+  /** The terminal gives a screen reader its output (xterm's screen reader
+   *  mode). Off unless the user turns it on: it costs work on every output. */
+  termScreenReader: boolean;
   /** Linux: the terminal "Open in Terminal" starts, as an id from
    *  `externalTerminals` (api.ts); "" lets glasshouse find one. */
   extTerminal: string;
@@ -1464,4 +1486,7 @@ export interface TweakState extends LookState {
    *  desktop's default app (archivePlace.ts). Saved settings without it
    *  open archives here. */
   openArchives: OpenArchives;
+  /** Preferences → files: pictures in the card modes on local drives,
+   *  everywhere, or off (thumbs.ts). */
+  thumbnails: ThumbSetting;
 }

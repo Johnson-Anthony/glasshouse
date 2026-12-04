@@ -112,18 +112,36 @@ export const TOKEN_HELP: Record<ThemeToken, string> = {
   "magenta": "images",
 };
 
+type ContrastCheck = [ThemeToken, ThemeToken, number, string];
+
+/** A colored token drawn as text: 4.5:1 on the list, the panels, and a
+ *  hovered row or a menu (--bg-2), and on --bg-3 where it's drawn there. */
+const colorText = (tok: ThemeToken, what: string, onBg3?: string): ContrastCheck[] => [
+  [tok, "bg-0", 4.5, what],
+  [tok, "bg-1", 4.5, `${what} on panels`],
+  [tok, "bg-2", 4.5, `${what} on hover and in menus`],
+  ...(onBg3 ? [[tok, "bg-3", 4.5, `${what} ${onBg3}`] as ContrastCheck] : []),
+];
+
 /** The contrast checks a theme must pass: [text token, background token,
  *  minimum ratio, what it is]. Every built-in theme passes all of them
  *  (themes.test.ts), and the theme editor reports them for a custom one.
  *  - Text is WCAG AA (4.5:1) on the surfaces it's read on: the list, the
  *    panels and a hovered row. That includes muted text (--fg-3: dates,
  *    hints, shortcut keys), which is still text.
- *  - The accent draws the focus ring, a UI part (3:1), on those surfaces;
- *    a selected row's ring is its text color.
- *  - Colors used as icons and badges are held to 3:1.
+ *  - Colored text too: the accent (titles, links, the current place), the
+ *    status colors (an error, git's letters, a danger menu item, the
+ *    terminal, a colored name) and --accent-2 (paths in Find). Red, orange,
+ *    yellow, green and the accent are also text on --bg-3 (the branch and
+ *    git chips, a hovered crumb). Their icons pass with them.
+ *  - A selected row (--bg-sel) has no colored text: its marks and names take
+ *    the row's text color (app.css), and its focus ring is that color too.
+ *  - The accent draws the focus ring, a UI part (3:1), which its 4.5:1 as
+ *    text covers.
  *  - --fg-4 has no check: it's for what isn't read (separators,
- *    placeholders, default icons), which WCAG leaves out. */
-export const CONTRAST_CHECKS: ReadonlyArray<[ThemeToken, ThemeToken, number, string]> = [
+ *    placeholders, default icons), which WCAG leaves out. Nor have tag dots
+ *    and git dots, which repeat a name or a letter that's shown. */
+export const CONTRAST_CHECKS: ReadonlyArray<ContrastCheck> = [
   ["fg-0", "bg-0", 4.5, "main text"],
   ["fg-0", "bg-1", 4.5, "text on panels"],
   ["fg-0", "bg-2", 4.5, "text on hover"],
@@ -138,17 +156,16 @@ export const CONTRAST_CHECKS: ReadonlyArray<[ThemeToken, ThemeToken, number, str
   ["fg-3", "bg-0", 4.5, "muted text"],
   ["fg-3", "bg-1", 4.5, "muted text on panels"],
   ["fg-3", "bg-2", 4.5, "muted text on hover"],
-  ["accent", "bg-0", 3, "accent, focus ring"],
-  ["accent", "bg-1", 3, "accent and focus ring on panels"],
-  ["accent", "bg-2", 3, "focus ring on hover"],
+  ...colorText("accent", "accent text and focus ring", "on a hovered crumb"),
   ["on-accent", "accent", 4.5, "text on the accent"],
-  ["red", "bg-0", 3, "red"],
-  ["orange", "bg-0", 3, "orange"],
-  ["yellow", "bg-0", 3, "yellow"],
-  ["green", "bg-0", 3, "green"],
-  ["cyan", "bg-0", 3, "cyan"],
-  ["blue", "bg-0", 3, "blue"],
-  ["magenta", "bg-0", 3, "magenta"],
+  ...colorText("accent-2", "second highlight text"),
+  ...colorText("red", "red text (errors, a danger item)", "on a chip"),
+  ...colorText("orange", "orange text (warnings, the branch)", "on the branch chip"),
+  ...colorText("yellow", "yellow text (modified)", "on a chip"),
+  ...colorText("green", "green text (added, done)", "on a chip"),
+  ...colorText("cyan", "cyan text (links, code)"),
+  ...colorText("blue", "blue text (paths)"),
+  ...colorText("magenta", "magenta text (code)"),
 ];
 
 /** The eight themes the app shipped with before task 47. */

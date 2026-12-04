@@ -11,6 +11,7 @@ import { openDialogPanels, tabStops, trapTab, useDialogPanel } from "./dialogs/d
 import { AboutDialog } from "./dialogs/About";
 import { PermissionsGrid } from "./preview/Inspector";
 import { CONTROL_SELECTOR } from "./keymap";
+import { nextInRegion, regions, regionTarget, setRegionHome } from "./regions";
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("9.9.9") }));
 
@@ -370,6 +371,48 @@ describe("DialogHost", () => {
       expect(host.querySelector(".toasts")).toBe(region);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("is a region F6 reaches while a toast shows; a toast with the focus in it stays, and closing it hands the focus on", async () => {
+    const region = host.querySelector<HTMLElement>(".toasts")!;
+    expect(region.getAttribute("data-region")).toBe("toasts");
+    expect(region.getAttribute("aria-label")).toBe("Notifications");
+    const pane = document.getElementById("pane")!;
+    setRegionHome(() => pane.focus());
+    vi.useFakeTimers();
+    try {
+      // Nothing shown: not a stop.
+      expect(regions().includes(region)).toBe(false);
+      const ran = vi.fn();
+      await act(async () => {
+        dialogs.showToast({ message: "skipped 2 items", variant: "warning", sticky: true, action: { label: "show skipped", run: ran } });
+        dialogs.showToast({ message: "copied", variant: "success", timeout: 500, action: { label: "undo", run: () => {} } });
+      });
+      expect(regions().includes(region)).toBe(true);
+      // F6 lands on the newest toast's first button.
+      const target = regionTarget(region);
+      expect(target.textContent).toBe("undo");
+      act(() => target.focus());
+      // Its time runs out while the focus is in it: it stays.
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(region.textContent).toContain("copied");
+      // Tab moves between the toasts' buttons, round.
+      expect(nextInRegion(region, target, false)!.textContent).toBe("show skipped");
+      expect(nextInRegion(region, target, true)!.textContent).toBe("dismiss");
+      // The focus leaves: it goes at its next look.
+      act(() => pane.focus());
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(region.textContent).not.toContain("copied");
+      // Dismissing the last one with the focus on it puts the focus back on the list.
+      const dismiss = [...region.querySelectorAll("button")].find(b => b.textContent === "dismiss")!;
+      act(() => dismiss.focus());
+      await act(async () => { dismiss.click(); });
+      expect(region.children.length).toBe(0);
+      expect(document.activeElement).toBe(pane);
+    } finally {
+      vi.useRealTimers();
+      setRegionHome(null);
     }
   });
 });

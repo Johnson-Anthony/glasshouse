@@ -105,11 +105,13 @@ glasshouse keeps your pins, tags, saved remotes, recent folders, window size and
 - **Linux:** `~/.config/io.github.johnson-anthony.glasshouse` and `~/.local/share/io.github.johnson-anthony.glasshouse` (settings and tabs, in the web view's storage).
 - **Windows:** `%APPDATA%\io.github.johnson-anthony.glasshouse` and `%LOCALAPPDATA%\io.github.johnson-anthony.glasshouse`.
 
+Thumbnails of your pictures are kept in a cache folder, so a folder shows them at once next time: `~/.cache/io.github.johnson-anthony.glasshouse/thumbnails` on Linux, and `thumbnails` in the `%LOCALAPPDATA%` folder above on Windows. It holds at most about 300 MB. A private tab adds nothing to it. Preferences → files → "clear thumbnail cache" empties it, and deleting the folder is safe.
+
 Up to 0.2.0 they were named `sh.glasshouse.viles`, and saved remotes were in `~/.glasshouse`. A newer version moves them the first time it starts.
 
 **Uninstalling:**
 - **Windows:** uninstall it in Settings → Apps. Both uninstallers turn "Open folders with glasshouse" off. The setup.exe's uninstaller also deletes the two folders if you tick "Delete the application data"; the MSI's never does, so delete them yourself if you want them gone.
-- **Linux:** turn the integration settings off first (Preferences → Integration, or `glasshouse --integration-off`), because a package manager can't remove files from your home folder ([why, and what's left if you forget](docs/INTEGRATION.md#uninstalling)). Then `sudo apt remove glasshouse`, or delete the AppImage. Delete the two folders if you want your settings gone too.
+- **Linux:** turn the integration settings off first (Preferences → Integration, or `glasshouse --integration-off`), because a package manager can't remove files from your home folder ([why, and what's left if you forget](docs/INTEGRATION.md#uninstalling)). Then `sudo apt remove glasshouse`, or delete the AppImage. Delete the two folders if you want your settings gone too, and `~/.cache/io.github.johnson-anthony.glasshouse` for the thumbnails.
 
 Otherwise the folders stay, so a reinstall starts where you left off.
 

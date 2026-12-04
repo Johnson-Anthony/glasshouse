@@ -6,6 +6,15 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **Grid, Icons and Tiles show a small picture of each image file** (png, jpeg, gif, webp, bmp, ico, svg) instead of its icon. Pictures are made in the background, only for files near the screen, and kept in the app's cache folder.
+- **Preferences → files → thumbnails:** on local drives (the default), everywhere, or off, with "clear thumbnail cache" beside it. Network drives get thumbnails only with "everywhere"; cloud files never get one. A private tab adds nothing to the cache.
+- The Inspector shows a thumbnail for an image too large to preview in full.
+- **Properties adds up a folder's size as it opens:** the total to the byte, how many files and folders, and on Linux the space it takes on disk. Its progress shows in the operations tray with a cancel, and closing the dialog stops it.
+- The Inspector can count the selected folder's size with its "count" button.
+- A folder's size says what it couldn't count: folders it couldn't read, other drives mounted inside, and cloud folders. Cloud folders are counted only when you ask, because reading them goes over the network.
+- **F6 moves between the parts of the window:** tab bar, toolbar, sidebar, files, Inspector, terminal, status bar and notifications. Tab moves between the controls inside a part, and Escape goes back to the files. In the terminal, F6 stays with the program running there; Shift+F6 leaves it.
+- **The sidebar reads as a tree to screen readers.** Shift+F10 opens a group's or a row's menu, and a device's menu has Eject.
+- A screen reader mode for the terminal, in Preferences, off by default.
 - **A .zip opens as a read-only folder inside glasshouse.** Browse it, preview and open its files, and copy, drag or extract them out. Commands that would change it say why they can't.
 - **Extract Here and Extract to Folder…** on a zip, or on files inside one, ask the copy's questions about names already taken. The progress tray shows them, and Undo takes them back.
 - **The Inspector shows what's inside a zip:** how many files and folders, the unpacked size and the first entries.
@@ -95,6 +104,9 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **Colored text is easier to read in 27 themes,** and a highlighted danger item gets a red ring.
+- Screen readers follow the menu bar and menus, including check marks and shortcuts. Miller Columns' side columns are named. The open and save dialog's title, first focus and messages are read.
+- A notification you move to with the keyboard stays until you leave it.
 - **The open and save dialog appears with the folder already listed.** A folder that takes long to list shows the dialog at once, with the folder loading.
 - The log records how long each open and save dialog took to show its files, step by step, and warns when one takes over a second.
 - **Double-clicking a zip opens it in glasshouse.** To go back to the old behaviour, set Preferences → files → open archives to "with the default app". Open With is unchanged.
@@ -160,6 +172,8 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Alt+Enter in the file list opens Properties.** It used to open the selected folder or file instead.
+- Closing the terminal with Ctrl+` while typing in it puts the keyboard focus back on the file list.
 - **glasshouse's open and save dialog no longer stutters or sits empty for a second when an app opens it.** It now draws without the GPU, which on some graphics drivers could hold the dialog's start for about a second.
 - **Linux AppImage: programs glasshouse starts** (Open With apps, terminals, scripts, git, archive tools, the terminal panel's shell) **now get your session's environment instead of the AppImage's,** so they use your theme and system libraries and start in the right folder.
 - Linux AppImage: apps started from glasshouse no longer keep its image mounted after it quits.

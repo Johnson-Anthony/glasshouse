@@ -77,7 +77,11 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
   );
   const [name, setName] = useState(() => L.startName(req, ops));
   const [choices, setChoices] = useState(() => L.startChoices(req));
-  const [problem, setProblem] = useState<string | null>(null);
+  // What went wrong, in the alert region by the buttons. Each message is a
+  // new node there, so the same words after another try are said again.
+  const [problem, setProblemState] = useState<{ text: string; n: number } | null>(null);
+  const problemSeq = useRef(0);
+  const setProblem = (text: string | null) => setProblemState(text === null ? null : { text, n: ++problemSeq.current });
   const [busy, setBusy] = useState(false);
 
   // Search in subfolders: the matches replace the folder's rows until the
@@ -301,6 +305,7 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
 
   const nameRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const paneRef = useRef<HTMLElement | null>(null);
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
     if (e.defaultPrevented || isModalOpen()) return;
@@ -348,8 +353,12 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
   // before the load event, so a window shown earlier would sit blank), or
   // at the backend's cap (chooser.rs SHOW_WAIT) if that takes too long.
   // The frame the rows are first drawn in goes to the backend, which logs
-  // the time to it on screen.
+  // the time to it on screen. The page has the window's title, so a screen
+  // reader names the document as the window. Save starts in the name field
+  // with the name before its extension selected; open starts in the file
+  // list, so the arrow keys (and a screen reader) start there.
   useEffect(() => {
+    document.title = L.windowTitle(req);
     void chooserReady(false);
     if (saving) {
       const el = nameRef.current;
@@ -358,6 +367,8 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
         const dot = el.value.lastIndexOf(".");
         el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
       }
+    } else {
+      paneRef.current?.focus({ preventScroll: true });
     }
     // Once, at mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -458,6 +469,7 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
           error={results ? null : ts.error}
           loading={!results && ts.loading}
           onActivate={() => setPaneFocused(true)}
+          paneRootRef={paneRef}
         />
       </div>
       <form
@@ -473,6 +485,7 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
               placeholder={hint}
               spellCheck={false}
               aria-label={fieldLabel}
+              aria-describedby={problem ? "chooser-problem" : undefined}
               onChange={e => { setName(e.target.value); setProblem(null); }}
               onFocus={() => setPaneFocused(false)}
             />
@@ -518,7 +531,9 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
             </label>
           ))}
           {(saving || folders) && <button type="button" onClick={() => void newFolder()}>new folder</button>}
-          <span className="chooser-problem" role="alert">{problem}</span>
+          <span className="chooser-problem" id="chooser-problem" role="alert">
+            {problem && <span key={problem.n}>{problem.text}</span>}
+          </span>
           <button type="button" onClick={cancel}>cancel</button>
           <button type="submit" className="primary" disabled={busy}>{label}</button>
         </div>

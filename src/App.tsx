@@ -68,6 +68,7 @@ import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
 import { isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
+import { setPreviewPrivate, setThumbSetting, validThumbSetting } from "./thumbs";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_KEY, LAYOUT_KEY, displayModeOf, savedDisplayMode, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
@@ -117,6 +118,7 @@ import { cloudSkippedNote } from "./cloud";
 import { dropPaths, dropTargetAt, swallowHandOffClicks } from "./dragDrop";
 import { OsDrop } from "./OsDrop";
 import { count, setDateStyle, validDateStyle } from "./locale";
+import { f6Moves, goHome, nextInRegion, nextRegion, noteFocus, PANE_REGIONS, regionKind, regionOf, regionTarget, setRegionHome } from "./regions";
 
 // xterm is most of the terminal's weight, so the drawer is its own chunk,
 // loaded the first time the terminal opens.
@@ -130,6 +132,7 @@ const TWEAK_DEFAULTS: TweakState = {
   foldersFirst: true,
   dateFormat: "system",
   termFollow: true,
+  termScreenReader: false,
   extTerminal: "",
   zoom: ZOOM_DEFAULT,
   showSidebar: true,
@@ -139,6 +142,7 @@ const TWEAK_DEFAULTS: TweakState = {
   tagSet: "standard",
   autoUpdate: false,
   openArchives: "here",
+  thumbnails: "local",
 };
 
 /** The settings as saved under `glasshouse.tweaks`, with defaults for what
@@ -156,6 +160,7 @@ function readTweaks(raw: string | null): TweakState {
     statusItems: loadStatusItems(saved),
     tagSet: loadTagSet(saved),
     openArchives: validOpenArchives(saved.openArchives),
+    thumbnails: validThumbSetting(saved.thumbnails),
   } : TWEAK_DEFAULTS;
 }
 
@@ -665,6 +670,26 @@ export function App() {
     return () => window.removeEventListener("glasshouse:set-theme", onSetTheme);
   }, []);
 
+  // Each region gets back the control it had when F6 returns to it.
+  useEffect(() => {
+    const h = (e: FocusEvent) => noteFocus(e.target);
+    document.addEventListener("focusin", h);
+    return () => document.removeEventListener("focusin", h);
+  }, []);
+  // The file list Escape and a closed toast give the focus back to.
+  useEffect(() => {
+    setRegionHome(() => paneRootRefs[layout.focus]?.current?.focus());
+    return () => setRegionHome(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.focus]);
+  // The terminal closed (Ctrl+`, ×) while it had the focus: back to the list,
+  // so the keyboard isn't left on a hidden screen.
+  useEffect(() => {
+    if (termOpen || regionKind(regionOf(document.activeElement)) !== "terminal") return;
+    setFocusedPane("files");
+    goHome();
+  }, [termOpen]);
+
   // Mirror focusedPane to the html element so CSS can highlight the active
   // pane border. Effect runs whenever focusedPane changes.
   useEffect(() => {
@@ -743,10 +768,40 @@ export function App() {
         cmdState.contextTarget = null;
       }
 
-      // ── Pane cycling (Tab / Shift+Tab / F6 / Shift+F6) ──────────────────
+      // ── Regions (regions.ts) ────────────────────────────────────────────
+      // F6 / Shift+F6: the next or previous region, from anywhere, text
+      // fields included; in the terminal plain F6 is the program's, and
+      // Shift+F6 leaves. Tab inside the toolbar, a tab bar, the Inspector,
+      // the status bar or the notifications moves between that region's
+      // controls; Escape there goes back to the list.
+      if (e.key === "F6" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!f6Moves(e.target as Element | null, e.shiftKey)) return;
+        const next = nextRegion(e.target as Element | null, e.shiftKey);
+        if (next) {
+          e.preventDefault();
+          const kind = regionKind(next);
+          if (kind === "sidebar" || kind === "terminal" || kind === "inspector") setFocusedPane(kind);
+          regionTarget(next).focus();
+        }
+        return;
+      }
+      const region = regionOf(e.target);
+      if (region && !PANE_REGIONS.has(regionKind(region) ?? "")) {
+        if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          nextInRegion(region, e.target as Element, e.shiftKey)?.focus();
+          return;
+        }
+        if (e.key === "Escape" && !inText) {
+          goHome();
+          return;
+        }
+      }
+
+      // ── Pane cycling (Tab / Shift+Tab) ──────────────────────────────────
       // Cycles major app panes rather than DOM-focusable controls: the spec
       // (Task #18) specifically rejects the webpage Tab-order behaviour.
-      if (!inText && (e.key === "Tab" || e.key === "F6") && !e.ctrlKey && !e.metaKey) {
+      if (!inText && e.key === "Tab" && !e.ctrlKey && !e.metaKey) {
         // Pass through when xterm owns focus so its keybinds still work.
         const termDrawer = document.querySelector(".term-drawer");
         const termActive = focusedPane === "terminal" && !!termDrawer?.contains(e.target as Node);
@@ -1042,7 +1097,7 @@ export function App() {
     openCtxMenu(e, handle?.state.archive ? withoutRefused(CONTEXT_EMPTY) : CONTEXT_EMPTY);
   };
 
-  const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind, device?: Drive) => {
+  const onSidebarContext = (e: MenuAnchor, path: string, rowKind: SidebarRowKind, device?: Drive) => {
     cmdState.contextTarget = { kind: "sidebar", path, rowKind, device };
     let menu: MenuItemDef[];
     switch (rowKind) {
@@ -1115,6 +1170,10 @@ export function App() {
   // date setting changes.
   setDateStyle(state.dateFormat);
   setOpenArchives(state.openArchives);
+  // The Inspector's thumbnail writes nothing for a private tab.
+  setPreviewPrivate(activeHandle?.state.private ?? false);
+  // In an effect: the thumbnails re-render when it changes.
+  useEffect(() => setThumbSetting(state.thumbnails), [state.thumbnails]);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
@@ -1253,6 +1312,7 @@ export function App() {
         dropPath={handle?.state.path}
         onActivate={() => { setFocusedPane("files"); tabLayout.focusPane(p); }}
         millerKeys={miller}
+        privateTab={handle?.state.private ?? false}
         files={rows}
         selected={sel}
         setSelected={handle?.actions.setSelected ?? (() => {})}
@@ -1565,6 +1625,7 @@ export function App() {
             cwd={activeHandle ? realFolder(activeHandle.state) : ""}
             profile={termProfile}
             follow={state.termFollow}
+            screenReader={state.termScreenReader === true}
             height={termHeight}
             onHeightChange={setTermHeight}
             onClose={() => setTermOpen(false)}

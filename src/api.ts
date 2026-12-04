@@ -566,6 +566,31 @@ export function archiveMeasure(paths: string[]): Promise<ArchiveMeasure> {
   return safe(() => invoke<ArchiveMeasure>("archive_measure", { paths }), { files: 0, folders: 0, bytes: 0 });
 }
 
+/** A folder's size, added up from its entries' metadata
+ *  (`commands/folder_size.rs`), and what was left out of it. */
+export interface FolderSize {
+  files: number;
+  /** Folders under the ones asked about. */
+  folders: number;
+  /** Links, counted and not followed. */
+  links: number;
+  /** The files' own sizes; a file with several hard links once. */
+  bytes: number;
+  /** The space they take on the drive; null where it isn't known. */
+  on_disk: number | null;
+  unreadable: number;
+  /** Cloud folders not walked (asked with `cloud` false). */
+  cloud_left: number;
+  /** Other file systems mounted inside, not entered. */
+  other_drives: number;
+}
+
+/** Adds up `paths`. With `cloud` false, folders on a cloud place are left
+ *  out (`cloud_left`); pass true only when the person asked for them. */
+export function folderSize(paths: string[], cloud: boolean, opId?: string): Promise<FolderSize> {
+  return mustInvoke<FolderSize>("folder_size", { paths, cloud, opId });
+}
+
 /** What the Inspector shows for an archive file. */
 export interface ArchiveSummary {
   /** From the file's first bytes; null when they're no archive's. */
@@ -601,6 +626,38 @@ export async function readable(path: string): Promise<string> {
   if (!TAURI_AVAILABLE || !mayBeArchivePath(path)) return path;
   const at = await archiveLocate(path);
   return at && at.inner ? archiveReadEntry(path) : path;
+}
+
+/** A thumbnail of the picture at `path` (also inside a zip), as a `data:`
+ *  URL, or null for "show the icon": not a picture it makes one for,
+ *  broken, too big, a cloud file, a link out of its folder, or on a network
+ *  drive without `anyDrive`. `ticket` names the request for
+ *  `thumbnailCancel`; `save` false (a private tab) writes nothing to the
+ *  cache. See src-tauri/src/commands/thumbnail.rs. */
+export function thumbnail(path: string, ticket: string, anyDrive: boolean, save: boolean): Promise<string | null> {
+  return safe(() => invoke<string | null>("thumbnail", { path, ticket, anyDrive, save }), null);
+}
+
+/** Take back thumbnail requests whose cards left the screen; each answers null. */
+export function thumbnailCancel(tickets: string[]): Promise<void> {
+  return safe(() => invoke<void>("thumbnail_cancel", { tickets }), undefined);
+}
+
+/** The thumbnail cache: its folder, and what it holds. */
+export interface ThumbCacheInfo {
+  folder: string;
+  bytes: number;
+  files: number;
+}
+
+export function thumbnailCacheInfo(): Promise<ThumbCacheInfo | null> {
+  return safe(() => invoke<ThumbCacheInfo | null>("thumbnail_cache_info"), null);
+}
+
+/** Remove every thumbnail; resolves to what's left (nothing, or a decode
+ *  that was running). */
+export function thumbnailCacheClear(): Promise<ThumbCacheInfo | null> {
+  return mustInvoke<ThumbCacheInfo | null>("thumbnail_cache_clear");
 }
 
 /** The git line for the repo holding `path`. Its dirty count is reused from

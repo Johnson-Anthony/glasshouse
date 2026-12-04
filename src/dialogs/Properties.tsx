@@ -7,6 +7,7 @@ import { useEscapeClose } from "./useEscapeClose";
 import { useModal } from "./modal";
 import { useDialogPanel } from "./dialogPanel";
 import { formatDateLong, formatSizeExact } from "../locale";
+import { FolderSizeValue } from "../FolderSizeValue";
 
 // ============= PropertiesDialog =============
 export interface PropertiesDialogProps {
@@ -52,7 +53,11 @@ export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
     ["name", <FileName name={entry.name} />],
     ["path", <FileName name={entry.path} />],
     ["kind", entry.kind],
-    ["size", isFolder ? "—" : formatBytes(entry.size)],
+    // A folder is added up as the dialog opens (an op in the tray, stopped
+    // when the dialog closes); one on a cloud place waits to be asked.
+    ["size", isFolder
+      ? <FolderSizeValue key={entry.path} path={entry.path} name={entry.name} auto onDisk cloud={entry.cloud} />
+      : formatBytes(entry.size)],
     ["modified", formatDateLong(entry.modified_ms)],
     ["extension", entry.ext && entry.ext.length > 0 ? entry.ext : "—"],
     ["hidden", entry.hidden ? "yes" : "no"],

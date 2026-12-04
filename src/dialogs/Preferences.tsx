@@ -1,12 +1,14 @@
 import type { OpenArchives } from "../archivePlace";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  TAURI_AVAILABLE, externalTerminals, integrationSet, integrationStatus, pickFile, readText, updateInfo,
+  TAURI_AVAILABLE, externalTerminals, integrationSet, integrationStatus, pickFile, readText, thumbnailCacheClear,
+  thumbnailCacheInfo, updateInfo, type ThumbCacheInfo,
   type ExternalTerminals, type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
 } from "../api";
 import type { TweakState } from "../components";
-import { dateExample, type DateStyle } from "../locale";
-import { AA_LARGE, contrast, normalizeHex } from "../contrast";
+import { dateExample, formatSize, type DateStyle } from "../locale";
+import type { ThumbSetting } from "../thumbs";
+import { AA_TEXT, contrast, normalizeHex } from "../contrast";
 import { errText } from "../errors";
 import { KEYMAP, matches } from "../keymap";
 import {
@@ -183,6 +185,9 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
                   <Row label="follow folder" hint="cd to the active tab's folder">
                     <Choice label="follow folder" value={state.termFollow} options={OFF_ON} onPick={set("termFollow")} />
                   </Row>
+                  <Row label="screen reader mode" hint="lets a screen reader read the output; a little slower" keys="accessibility orca nvda narrator">
+                    <Choice label="screen reader mode" value={state.termScreenReader} options={OFF_ON} onPick={set("termScreenReader")} />
+                  </Row>
                   {terminals && (
                     <ExternalTerminalRow terminals={terminals} value={state.extTerminal} onPick={set("extTerminal")} />
                   )}
@@ -222,6 +227,7 @@ const OFF_ON: Array<[boolean, string]> = [[false, "off"], [true, "on"]];
 const DATE_FORMATS: Array<[DateStyle, string]> = [["system", "system"], ["iso", "ISO"]];
 const SHOW_HIDE: Array<[boolean, string]> = [[false, "hide"], [true, "show"]];
 const OPEN_ARCHIVES: Array<[OpenArchives, string]> = [["here", "in glasshouse"], ["default", "with the default app"]];
+const THUMBNAILS: Array<[ThumbSetting, string]> = [["local", "on local drives"], ["on", "everywhere"], ["off", "off"]];
 
 // ---- theme ----
 const GROUPS: ReadonlyArray<[ThemeGroup | "all" | "yours", string]> = [
@@ -462,8 +468,8 @@ function AccentPicker({ accent, theme, onPick }: { accent: string; theme: string
           onBlur={() => setTyped(null)}
         />
       </div>
-      {ratio !== null && ratio < AA_LARGE && (
-        <p className="prefs-note warn">Low contrast on this theme’s background ({ratio.toFixed(1)}:1; 3:1 or more is easy to see).</p>
+      {ratio !== null && ratio < AA_TEXT && (
+        <p className="prefs-note warn">Low contrast on this theme’s background ({ratio.toFixed(1)}:1; links and titles drawn in it need 4.5:1 to be easy to read).</p>
       )}
     </div>
   );
@@ -784,7 +790,46 @@ function FilesSection({ state, set }: SectionProps) {
             : "A .zip opens with the app your desktop uses for it, as other files do."}
         </p>
       </Row>
+      <Row label="thumbnails" hint="Grid, Icons, Tiles" keys="pictures images previews photos network cache">
+        <Choice label="thumbnails" value={state.thumbnails} options={THUMBNAILS} onPick={set("thumbnails")} />
+        <p className="prefs-note">
+          {state.thumbnails === "local"
+            ? "Pictures show as small images, except on network drives, where each one would be read over the network."
+            : state.thumbnails === "on"
+              ? "Pictures show as small images on every drive, network drives too."
+              : "Pictures show their file-type icon."}
+        </p>
+        <ThumbCache />
+      </Row>
     </Section>
+  );
+}
+
+/** The thumbnail cache's size and folder, and the button that empties it.
+ *  Thumbnails are kept so a folder shows its pictures at once next time;
+ *  a private tab adds nothing to it. */
+function ThumbCache() {
+  const [info, setInfo] = useState<ThumbCacheInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void thumbnailCacheInfo().then(i => { if (live) setInfo(i); });
+    return () => { live = false; };
+  }, []);
+  if (!TAURI_AVAILABLE) return null;
+  const clear = () => {
+    setError(null);
+    thumbnailCacheClear().then(setInfo, e => setError(errText(e)));
+  };
+  return (
+    <div className="prefs-thumb-cache">
+      <div className="prefs-actions">
+        <button type="button" onClick={clear} disabled={!info || info.files === 0}>clear thumbnail cache</button>
+        {info && <span className="prefs-hint">{info.files === 0 ? "empty" : formatSize(info.bytes)}</span>}
+      </div>
+      {info && <p className="prefs-note">Kept in <code>{info.folder}</code>. A private tab adds nothing to it.</p>}
+      {error && <p className="prefs-note" role="alert">{error}</p>}
+    </div>
   );
 }
 

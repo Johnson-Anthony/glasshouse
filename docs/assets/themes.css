@@ -4,7 +4,8 @@
    do). Each theme names its color-scheme (dark or light), which native
    controls follow and App passes on to the window. src/themes.ts lists them
    with their names and groups; themes.test.ts checks every one meets WCAG AA
-   (4.5:1) for all its text, --fg-3 included. --fg-4 is for what isn't read:
+   (4.5:1) for all its text, --fg-3 and the colored text (the accent and
+   status colors) included. --fg-4 is for what isn't read:
    separators, placeholders, default icons. Custom themes are added at run
    time (src/userThemes.ts). */
 
@@ -46,10 +47,10 @@
 }
 
 /* ---- The original eight. Their colors are as they shipped, except that
-   secondary and muted text (--fg-2, --fg-3) were lightened, hue and
-   saturation kept, as far as 4.5:1 on the list, panels and hover needs;
-   the old muted color is --fg-4. Solarized's accent moved a shade for its
-   focus ring. ---- */
+   secondary and muted text (--fg-2, --fg-3) and the colors drawn as text
+   (accent and status colors) were lightened, hue and saturation kept, as
+   far as 4.5:1 on the list, panels and hover needs; the old muted color is
+   --fg-4. ---- */
 
 [data-theme="tokyo-night"] {
   color-scheme: dark;
@@ -118,15 +119,15 @@
   --fg-4: #7c6f64;
   --border: #3c3836;
   --border-strong: #504945;
-  --accent: #d3869b;
+  --accent: #d58da1;
   --accent-2: #83a598;
-  --red: #fb4934;
+  --red: #fc7b6c;
   --orange: #fe8019;
   --yellow: #fabd2f;
   --green: #b8bb26;
   --cyan: #8ec07c;
   --blue: #83a598;
-  --magenta: #d3869b;
+  --magenta: #d58da1;
 }
 
 [data-theme="rose-pine"] {
@@ -149,9 +150,9 @@
   --red: #eb6f92;
   --orange: #f6c177;
   --yellow: #f6c177;
-  --green: #31748f;
+  --green: #3f96b8;
   --cyan: #9ccfd8;
-  --blue: #31748f;
+  --blue: #3f96b8;
   --magenta: #c4a7e7;
 }
 
@@ -170,15 +171,15 @@
   --fg-4: #6d7a77;
   --border: #3d484d;
   --border-strong: #475258;
-  --accent: #d699b6;
+  --accent: #dba4be;
   --accent-2: #7fbbb3;
-  --red: #e67e80;
-  --orange: #e69875;
+  --red: #eda0a1;
+  --orange: #e9a485;
   --yellow: #dbbc7f;
   --green: #a7c080;
   --cyan: #83c092;
   --blue: #7fbbb3;
-  --magenta: #d699b6;
+  --magenta: #dba4be;
 }
 
 [data-theme="solarized-dark"] {
@@ -196,16 +197,16 @@
   --fg-4: #586e75;
   --border: #0a4150;
   --border-strong: #11596b;
-  --accent: #d53e87;
-  --accent-2: #268bd2;
+  --accent: #e588b5;
+  --accent-2: #469fde;
   --on-accent: #000f13;
-  --red: #dc322f;
-  --orange: #cb4b16;
-  --yellow: #b58900;
-  --green: #859900;
-  --cyan: #2aa198;
-  --blue: #268bd2;
-  --magenta: #d33682;
+  --red: #eb8a88;
+  --orange: #ee8b62;
+  --yellow: #d09d00;
+  --green: #99af00;
+  --cyan: #2ca99f;
+  --blue: #469fde;
+  --magenta: #e174a9;
 }
 
 [data-theme="green-crt"] {
@@ -252,12 +253,12 @@
   --border-strong: #3d2a7a;
   --accent: #ff71ce;
   --accent-2: #01cdfe;
-  --red: #ff4365;
+  --red: #ff4c6c;
   --orange: #ff8b42;
   --yellow: #fffb96;
   --green: #05ffa1;
   --cyan: #01cdfe;
-  --blue: #6a5bff;
+  --blue: #8174ff;
   --magenta: #ff71ce;
   --glow: 0 0 6px rgba(255, 113, 206, 0.3);
 }
