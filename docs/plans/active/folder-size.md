@@ -20,9 +20,12 @@ Spec (survey-2 §25): Properties shows "—" for a folder's size, and nothing ca
 - **Docs:** decision `docs/decisions/2026-12-04-folder-size-walk.md`; ARCHITECTURE; hand checks L24, W24.
 
 ## Status
-- [ ] plan committed
-- [ ] backend + cargo tests
-- [ ] frontend + vitest
-- [ ] demo mock, site build, capture check
-- [ ] e2e flow 12
-- [ ] docs, checks, handoff
+- [x] plan committed
+- [x] backend + cargo tests (13 in `folder_size_tests.rs`)
+- [x] frontend + vitest (`FolderSizeValue.dom.test.tsx`, 12)
+- [x] demo mock (`folder_size` handler, checked in `mock.test.ts`), site build
+- [x] e2e flow 12
+- [x] decision, ARCHITECTURE, hand checks L24 and W24
+- [ ] final checks and handoff
+
+Not built: the Windows branches compile only on CI; they were type-checked through a scratch crate (`--target x86_64-pc-windows-msvc`). Left for later (in the decision): a "Folder Size" menu command for several selected folders, parallel walkers.

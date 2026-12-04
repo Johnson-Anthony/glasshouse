@@ -1360,7 +1360,10 @@ test("a folder's size", { timeout: 120_000 }, async () => {
   await session.click(await waitFor("stuff in the list", () => session.execute(() =>
     [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === "stuff") ?? null)));
 
-  // Properties adds it up as it opens.
+  // Properties (Alt+Enter, in the file list) adds it up as it opens. The
+  // list used to take Alt+Enter as Enter and open the folder.
+  await waitFor("stuff selected", () => session.execute(() =>
+    [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].map(n => n.textContent.trim()).join() === "stuff"));
   await session.chord([Keys.ALT, Keys.ENTER]);
   const shown = await waitFor("the folder's size in Properties", () => session.execute(() => {
     const cell = document.querySelector('[role="dialog"][aria-label="Properties"] .folder-size');
