@@ -77,6 +77,35 @@ binfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw 0 0
         assert!(!path_fs_type("/".into()).unwrap().is_empty());
     }
 
+    /// A folder reached through a link has the type of where it really is.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn fs_type_follows_a_link_to_another_mount() {
+        let d = crate::commands::testing::Scratch::new("fstype-link");
+        std::os::unix::fs::symlink("/proc", d.join("to-proc")).unwrap();
+        assert_eq!(fs_type_of(&d.join("to-proc")), "proc");
+        assert_eq!(fs_type_of(&d.join("to-proc/self")), "proc");
+    }
+
+    /// The debug build's stand-in for a drive of another type covers the
+    /// named folder and what's in it, and nothing else.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_debug_fs_type_covers_its_folder_only() {
+        let d = crate::commands::testing::Scratch::new("fstype-debug");
+        std::fs::create_dir_all(d.join("fat/sub")).unwrap();
+        std::fs::create_dir(d.join("fat2")).unwrap();
+        let real = |rel: &str| std::fs::canonicalize(d.join(rel)).unwrap();
+        let spec = format!("{}=vfat", d.join("fat").display());
+        assert_eq!(debug_fs_type(&real("fat"), Some(&spec)).as_deref(), Some("vfat"));
+        assert_eq!(debug_fs_type(&real("fat/sub"), Some(&spec)).as_deref(), Some("vfat"));
+        assert_eq!(debug_fs_type(&real("fat2"), Some(&spec)), None);
+        assert_eq!(debug_fs_type(&real("."), Some(&spec)), None);
+        assert_eq!(debug_fs_type(&real("fat"), None), None);
+        assert_eq!(debug_fs_type(&real("fat"), Some("=vfat")), None);
+        assert_eq!(debug_fs_type(&real("fat"), Some("no-equals-sign")), None);
+    }
+
     const NET_DEV: &str = "\
 Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed

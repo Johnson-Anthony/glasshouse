@@ -126,7 +126,8 @@ export async function clipboardPaths(): Promise<string[]> {
 
 /** Whether a transfer moved every one of `items`. */
 export function allMoved(items: readonly TransferItem[], res: TransferResult): boolean {
-  return res.done.length === items.length && res.failed.length === 0 && res.skipped.length === 0 && !res.cancelled;
+  return res.done.length === items.length && res.failed.length === 0 && res.skipped.length === 0 &&
+    res.left.length === 0 && !res.cancelled;
 }
 
 /** After a paste of `pasting` ran: a cut's files have moved, so the cut is

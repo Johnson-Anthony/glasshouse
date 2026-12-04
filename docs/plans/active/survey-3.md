@@ -19,15 +19,15 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 35 | release-identity | Rust + config + CI | M | merged 11-20 (`claude/stoic-hermann-165fd0`; Tauri rejects `_`, so the id is `io.github.johnson-anthony.glasshouse`, with `johnson_anthony` only in D-Bus interface names and paths; `docs/decisions/2026-11-20-release-identity-id-form.md`) |
 | **Wave 7b: works like other file managers** |||||
 | 36 | os-clipboard | both | M–L | merged 11-23 (`claude/os-clipboard`; plan in `docs/plans/completed/os-clipboard.md`) |
-| 37 | linux-launch-env | Rust + CI | M | queued (coordinate with task 30's activation token) |
+| 37 | linux-launch-env | Rust + CI | M | running (12-04, release push) |
 | 38 | a11y | frontend | M–L | merged 11-23 (`claude/a11y`; plan in `docs/plans/completed/a11y.md`; the rest is task 53) |
-| 39 | locale-and-names | frontend (+ a little Rust) | S–M | running (11-23, release push) |
+| 39 | locale-and-names | frontend (+ a little Rust) | S–M | merged 12-04 (`claude/locale-and-names`; plan in `docs/plans/completed/locale-and-names.md`) |
 | 40 | first-run-defaults | frontend | S–M | merged 11-20 (`claude/nice-ishizaka-1d4fec`; plan in `docs/plans/completed/first-run-defaults.md`) |
 | 47 | themes-and-cosmetics | frontend | L | merged 11-20 (`claude/elegant-euler-fb95a5`; plan in `docs/plans/completed/themes-and-cosmetics.md`) |
 | 48 | updater | both + CI | M | merged 11-20 (`claude/eloquent-chebyshev-4e12bf`; plan in `docs/plans/completed/updater.md`; releases wait for the two signing secrets) |
 | **Wave 7c: devices, transfers, docs** |||||
 | 41 | devices | both | M–L | merged 12-04 (`claude/devices`; plan in `docs/plans/completed/devices.md`) |
-| 42 | transfers-and-cloud | both | M | running (11-23, release push; tell task 25 folder-size about the cloud flag) |
+| 42 | transfers-and-cloud | both | M | merged 12-04 (`claude/transfers-and-cloud`; plan in `docs/plans/completed/transfers-and-cloud.md`; notes for tasks 25, 51 and 55 in its decision files) |
 | 43 | docs-and-community | docs + repo files | S–M | merged 11-20 (`claude/elegant-jemison-47aa69`; plan in `docs/plans/completed/docs-and-community.md`) |
 | **Wave 7d: more testing** |||||
 | 44 | e2e-core-flows | test code | M | after 32 |
@@ -39,6 +39,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 52 | small-fixes | both | S | queued (11-23: the long-path overflow and the screen-edge drag handoff from Found by tasks) |
 | 53 | a11y-rest | frontend | M | queued (11-23: what task 38 left; after 16 and 39) |
 | 54 | chooser-open-stutter | both | S–M | running (12-04; the owner's report: the file picker stutters each time a browser opens it) |
+| 55 | archive-open | both | M–L | running (12-04; the owner's report: double-clicking a zip opens another app; after 42) |
 
 Run at most two Rust tasks at once (RAM). Tasks 33, 34, 36 and 37 all touch `src-tauri/src/commands/`, so keep diffs narrow.
 
@@ -171,6 +172,7 @@ Copy in glasshouse then Paste in Explorer, Nautilus, Dolphin, a mail or chat app
 - **Shred:** "random bytes" (`misc.ts:329`) is wrong, since `fs_ops.rs:907` writes fixed patterns, and overwriting doesn't reach old data on SSDs, btrfs, ZFS or NTFS with shadow copies. Fix the wording, or hide Shred on copy-on-write filesystems. This also belongs to task 16's honesty list; do it here.
 - **D5** (a string table) is out of scope.
 - **Decided by the lead on 2026-11-23:** dates, numbers and the sort follow the system's regional format (`LC_TIME`, `LC_NUMERIC`, `LC_COLLATE` on Linux; `GetUserDefaultLocaleName` on Windows), not the UI language, through a small backend command, because an English UI with a non-US region is common and today's ISO dates are at least unambiguous. A setting keeps ISO dates for those who want them; with no usable locale (`C`, `POSIX`) dates stay ISO.
+- **Decided by the lead on 2026-12-04:** a size's multiple matches its unit name: 1000 everywhere except Windows, which keeps 1024 as Explorer does. KiB was not an option, since Intl has no such unit to localize.
 
 ## 40. first-run-defaults (frontend, S–M; after 47)
 The theme, font and window-control items moved to task 47.
@@ -279,6 +281,7 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - **Terminal:** xterm's screen-reader mode is off. Turn it on when it costs nothing, or add a setting.
 - **WebKitGTK differences:** a cell's text includes the placeholder dash, and a card-mode item's name lacks ", folder".
 - **Colored text** (error red, git letters) is held to 3:1 only, and the danger item's red on hover is unchecked: hold text to 4.5:1 in every theme.
+- **Toasts** (12-04, from task 42's follow-up): a toast's buttons ("show skipped", "dismiss", the update toast's "what's new") can't be reached from the keyboard, and the skipped-items message now stays until dismissed. Give toasts a stop in the F6 cycle, as part of the tab-stops decision above.
 - **Device rows** (task 41): the eject button and the row's menu can't be reached from the keyboard, and the rows have no role, like the other sidebar rows.
 - **`chooser/`** (glasshouse as the open and save dialog) inherits the file list's and toolbar's roles; review its own controls.
 - After the release: a WebKitGTK tree check as a repo script and CI step (needs `gir1.2-webkit2-4.1`, `gir1.2-atspi-2.0`, `at-spi2-core`); the recipe is in `docs/decisions/2026-11-23-a11y-roles-and-focus.md`.
@@ -288,6 +291,16 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - Find what each wait is waiting for (a hidden page's throttled timers and frames, and the compositor's throttled frame callbacks, are the suspects), and fix it: a first frame with the folder listed within about 500 ms of the call on Wayland every time, and no empty window on screen for more than about 100 ms.
 - Check the main window, a new window and a torn-off tab's window for the same pattern.
 - The decision file's "1.6–2.5 s in a nested niri" (11-20) was probably this bug, not the nested compositor.
+
+## 55. archive-open (both, M–L; the owner's report, 2026-12-04; after 42)
+- "attempting to open zip files via double clicking opened this seperate app which i would consider undesired behavior" (it opened the desktop's archive manager, the default app for the type).
+- **Decided by the lead on 2026-12-04:** opening an archive (double-click or Enter) shows its contents inside glasshouse, as a read-only folder, the way Explorer and Dolphin do. The archive is a place in the path bar (`…/photos.zip/2026-08/`), with Back, Up, tabs, sorting, the filter and Quick Look working as in a folder.
+  - Files come out by copy, drag or Extract (Here, To…, the selection or all), through the transfer code and its conflict and skip questions (task 42), with task 34's name rules for the target drive.
+  - Opening a file inside extracts that one file to the app's cache and opens it with its default app; it's read-only, and the window says so. Nothing writes into an archive (after the release).
+  - zip is read in-process. For tar.gz, tar.zst and 7z (external tools today) listing must be cancellable and must not hold the window; where a format can't be listed, opening offers Extract instead.
+  - Safety: entry paths that climb out (`..`, absolute, drive letters), links inside archives, encrypted entries (say so, don't fail oddly), names in old code pages, archives with huge entry counts or sizes that expand far beyond the file (cap what a preview or a single open extracts, and ask before a very large extraction).
+  - The Inspector shows an archive's contents (count, total size, the first entries) instead of a hex dump, and its type as `application/zip`, not `application/octet-stream` (seen in the owner's screenshot).
+  - Open With still offers the desktop's archive manager, and a setting ("open archives: in glasshouse / with the default app") keeps the old behavior for those who want it.
 
 ## Found by tasks
 - *(from e2e-smoke, for 44)* Reuse `e2e/harness.mjs` and its `waitFor`, not sleeps. Fixtures are made per run in a scratch dir, but on Windows the run uses the runner's real profile, so use unique names. Put the Trash fixture under the scratch `XDG_DATA_HOME`. A task that needs a D-Bus service in the test drops its `.service` file into the scratch `$XDG_DATA_HOME/dbus-1/services`.
@@ -345,3 +358,13 @@ The owner asked for "split view for tabs and also to be able to drag drop tabs i
 - *(from devices, for 26)* e2e flow 6 ("a folder reached through a link") failed once in three runs, waiting for a folder to open after Enter. `commands::launch::tests::run_capped_kills_the_whole_tree_at_the_timeout` failed once in three `cargo test` runs on the locale-and-names branch ("background child outlived the timeout"), with other builds running. Make both hold under load.
 - *(from devices, for 53)* The eject button and the row menu from the keyboard (in section 53).
 - *(from devices, after the release)* Unmount for network, FUSE and GVfs mounts; unlocking an encrypted volume; Eject on Windows for Thunderbolt and other hot-plug enclosures that report a fixed disk; device rows as drop targets.
+- *(from locale-and-names)* Not run: Windows (the `GetUserDefaultLocaleName` half is type-checked only; hand checks W18), a real keyboard or layout (`getModifierState("AltGraph")` is taken from the spec), another locale by hand, and nothing was looked at by eye in a real window (the mark, a long right-to-left name's ellipsis, the column widths): hand checks L18.
+- *(from locale-and-names)* Layouts left without a key for one shortcut, because the key types another binding's character: Ctrl+] on German, Spanish and Italian and Ctrl+[ on Portuguese (the key types +, Zoom In); Ctrl+6 on AZERTY (it types -, Zoom Out); Ctrl+` on Italian and Portuguese (it types \, Split). The menu items work. On Windows the size label is Intl's "kB" where Explorer writes "KB".
+- *(from locale-and-names, for 26)* The toast test in `a11y.dom.test.tsx` failed once (a toast with a 5 ms timeout was gone before the check). No e2e flow asserts the date format under a set `LC_TIME`; the demo has no file with a direction control and no `system_locale`, so no capture covers the mark or a non-ISO date column.
+- *(from locale-and-names, for 52)* `shownName` is not at every message site, and the status bar's path and the window title are not isolated (the dialog host's net covers dialogs and toasts). Two hand-typed size labels don't go through the formatter: the hex preview's "first 4 KB" and the sample rows in Preferences → Appearance.
+- *(from locale-and-names, after the release)* Windows custom date patterns and the 12/24-hour override are not read (the ISO setting is the way out). Shred does not detect SSDs, and does not mention or refuse hard-linked files.
+- *(from the owner, 12-04; fixed by the lead in abe6142)* After Tools → Screenshot → Auto-sort, Pictures showed its last two entries under two rows of blank space. The windowed list's stored scroll position was left over from the longer list: the folder shrank while scrolled down and the keyboard focus was outside the file list, so nothing corrected it. `rowWindow` now clamps the scroll position to where the list can scroll (`paneWindow.ts`, with a test in `FilePane.dom.test.tsx` that fails on the old code with exactly the rows the screenshot shows).
+- *(from transfers-and-cloud)* Not run: Windows (only `cloud.rs`, `winpath.rs` and `remove_non_folder` were type-checked; the error 1314 link path, the name check on every destination and reading attributes from a real OneDrive folder first compile and run in CI or by hand: W19, W20), a real FAT/exFAT drive, SMB share, OneDrive folder or rclone/onedriver/Online Accounts mount (L19, L20), and a screen reader on the cloud mark.
+- *(from transfers-and-cloud, for 25)* Folder sizes come from metadata, so never open files; on a Linux cloud mount each `stat` is a network call, so walk with a cancel. *(for 51)* Never thumbnail an entry with `cloud` set unless the user asked for that file's preview; walks ask `CloudWalk::is_cloud`. *(for 55)* Extraction reuses the questions through a command shaped like `copy_entry` with its own walk over entries; the "For task 55" section of `docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md` has the entry points.
+- *(from transfers-and-cloud, for 52)* The skipped list was reachable only from a toast that stayed 15 seconds: fixed on 12-04, the message stays until dismissed (its keyboard reach is in §53). The tray's "skipped N" note is reformatted by regex in `OpsTray.tsx`.
+- *(from transfers-and-cloud, after the release)* Find & Replace has no "include cloud files"; git status and the inspector's git details aren't gated on cloud mounts; on Linux the flag is per mount, so cached files are flagged too, davfs2 and unlisted FUSE clients aren't detected, and a LAN WebDAV server shows as `dav:` and is flagged; on Windows a symlink to a cloud file isn't flagged. Undo refuses a move where a followed folder link's target had skips.

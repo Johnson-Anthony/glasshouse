@@ -13,13 +13,25 @@ pub struct FindMatch {
     pub line: String,
 }
 
+/// What a content search found, and what it left unread.
+#[derive(Debug, Serialize, Default)]
+pub struct FindResult {
+    pub matches: Vec<FindMatch>,
+    /// Files it didn't read because their contents may have to be fetched
+    /// first (`cloud.rs`). Searched too when `include_cloud` is set.
+    pub cloud_skipped: u32,
+}
+
 const FIND_MAX_FILE_BYTES: u64 = 1 << 20; // 1 MiB per task spec
 const FIND_HARD_CAP: usize = 10_000;
 
 /// Search the files under `root` for `query`. With `op_id` it reports files
 /// searched and can be cancelled (see ops.rs); a cancelled search returns
-/// "cancelled", not the matches found so far.
+/// "cancelled", not the matches found so far. Cloud files aren't read (a
+/// search would download every one) unless `include_cloud` says so; the
+/// result counts them.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn find_in_files(
     window: tauri::WebviewWindow,
     ops: State<'_, OpRegistry>,
@@ -28,25 +40,31 @@ pub fn find_in_files(
     case_insensitive: bool,
     max_results: u32,
     op_id: Option<String>,
-) -> Result<Vec<FindMatch>, String> {
-    search_contents(&root, &query, case_insensitive, max_results, &ops.start(op_id, &window))
+    include_cloud: Option<bool>,
+) -> Result<FindResult, String> {
+    let cloud = crate::cloud::CloudWalk::new(std::path::Path::new(&root));
+    let op = ops.start(op_id, &window);
+    search_contents(&root, &query, case_insensitive, max_results, &op, (!include_cloud.unwrap_or(false)).then_some(&cloud))
 }
 
+/// `skip_cloud`: leave the files it says are cloud files unread, and count
+/// them.
 fn search_contents(
     root: &str,
     query: &str,
     case_insensitive: bool,
     max_results: u32,
     op: &Op,
-) -> Result<Vec<FindMatch>, String> {
+    skip_cloud: Option<&crate::cloud::CloudWalk>,
+) -> Result<FindResult, String> {
     use grep_regex::RegexMatcherBuilder;
     use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
     use ignore::WalkBuilder;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
 
     if query.is_empty() {
-        return Ok(Vec::new());
+        return Ok(FindResult::default());
     }
     let cap = clamp_limit(max_results as usize, 500, FIND_HARD_CAP);
 
@@ -58,6 +76,8 @@ fn search_contents(
 
     let results: Arc<Mutex<Vec<FindMatch>>> = Arc::new(Mutex::new(Vec::new()));
     let done = Arc::new(AtomicBool::new(false));
+    let cloud_skipped = AtomicU32::new(0);
+    let cloud_skipped = &cloud_skipped;
 
     let walker = WalkBuilder::new(root).standard_filters(true).build_parallel();
 
@@ -82,6 +102,12 @@ fn search_contents(
             // Skip files > 1 MiB.
             if let Ok(meta) = entry.metadata() {
                 if meta.len() > FIND_MAX_FILE_BYTES {
+                    return WalkState::Continue;
+                }
+                // And files whose contents would have to be fetched: known
+                // from the entry's metadata and its mount, not from reading.
+                if skip_cloud.is_some_and(|c| c.is_cloud(entry.path(), &meta)) {
+                    cloud_skipped.fetch_add(1, Ordering::Relaxed);
                     return WalkState::Continue;
                 }
             }
@@ -155,7 +181,7 @@ fn search_contents(
         out.truncate(cap);
     }
     op.check()?;
-    Ok(out)
+    Ok(FindResult { matches: out, cloud_skipped: cloud_skipped.load(Ordering::Relaxed) })
 }
 
 // ---------- find file by name ----------
@@ -254,8 +280,8 @@ mod tests {
     fn searches_report_what_they_looked_at() {
         let d = three_files("find-progress");
         let (_reg, op, seen) = recorded("f1");
-        let found = search_contents(&s(d.path()), "needle", false, 0, &op).unwrap();
-        assert_eq!(found.len(), 2);
+        let found = search_contents(&s(d.path()), "needle", false, 0, &op, None).unwrap();
+        assert_eq!((found.matches.len(), found.cloud_skipped), (2, 0));
         // One event per file searched; no total for a search.
         let seen = events(&seen);
         assert_eq!(seen.iter().map(|p| p.done).max(), Some(3));
@@ -267,13 +293,33 @@ mod tests {
         assert_eq!(events(&seen).iter().map(|p| p.done).max(), Some(5));
     }
 
+    /// A search doesn't read files on a cloud mount (it would download
+    /// each one): it counts them, and reads them when asked to.
+    #[cfg(unix)]
+    #[test]
+    fn a_search_leaves_cloud_files_unread_and_counts_them() {
+        use crate::cloud::{CloudMounts, CloudWalk};
+        let d = three_files("find-cloud");
+        put(&d.join("sub/d.txt"), "no match");
+        let real = std::fs::canonicalize(d.path()).unwrap();
+        let sub = s(&real.join("sub"));
+        let cloud = CloudWalk::with_mounts(d.path(), CloudMounts::from_points([(sub.as_str(), "fuse.rclone")]));
+        let found = search_contents(&s(d.path()), "needle", false, 0, &Op::untracked(), Some(&cloud)).unwrap();
+        assert_eq!(found.matches.iter().map(|m| m.path.clone()).collect::<Vec<_>>(), [s(&d.join("a.txt"))]);
+        // Both files there, whether or not they'd have matched.
+        assert_eq!(found.cloud_skipped, 2);
+        // "Search them too".
+        let all = search_contents(&s(d.path()), "needle", false, 0, &Op::untracked(), None).unwrap();
+        assert_eq!((all.matches.len(), all.cloud_skipped), (2, 0));
+    }
+
     #[test]
     fn a_cancelled_search_returns_cancelled_not_partial_results() {
         let d = three_files("find-cancel");
         let reg = OpRegistry::default();
         reg.cancel("f3");
         let op = reg.start_with(Some("f3".into()), Duration::ZERO, |_| {});
-        let err = search_contents(&s(d.path()), "needle", false, 0, &op).unwrap_err();
+        let err = search_contents(&s(d.path()), "needle", false, 0, &op, None).unwrap_err();
         assert_eq!(err, CANCELLED);
         reg.cancel("f4");
         let op = reg.start_with(Some("f4".into()), Duration::ZERO, |_| {});

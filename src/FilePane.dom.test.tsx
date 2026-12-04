@@ -50,7 +50,7 @@ afterAll(() => {
   for (const [prop, d] of stubs) if (d) Object.defineProperty(HTMLElement.prototype, prop, d);
 });
 
-interface S { files: Row[]; selected: number[]; focus: number; anchor: number; tick: number }
+interface S { files: Row[]; selected: number[]; focus: number; anchor: number; tick: number; paneFocused?: boolean }
 let set: (f: (s: S) => S) => void;
 let current: () => S;
 let onContext: (e: MenuAnchor, kind: ContextKind, rowIndex?: number) => void = () => {};
@@ -62,7 +62,7 @@ function Host({ files }: { files: Row[] }) {
     <FilePane files={s.files} selected={s.selected} setSelected={sel => setS(p => ({ ...p, selected: sel }))}
       focusIndex={s.focus} setFocusIndex={i => setS(p => ({ ...p, focus: i }))}
       anchorIndex={s.anchor} setAnchorIndex={i => setS(p => ({ ...p, anchor: i }))}
-      paneFocused={true} setPaneFocused={() => {}} sortKey="name" sortDir="asc"
+      paneFocused={s.paneFocused ?? true} setPaneFocused={() => {}} sortKey="name" sortDir="asc"
       onSortChange={() => {}} onContext={(e, kind, i) => onContext(e, kind, i)} />
   );
 }
@@ -110,6 +110,21 @@ describe("windowed file list", () => {
     // Rows 101-110 are in view, then the overscan.
     expect(shown.at(-1)).toBe(110 + OVERSCAN);
     expect(spacers()[0]).toBe(`${80 * ROW_H}px`);
+  });
+
+  it("shows a folder that shrank while scrolled down from its first row", () => {
+    // Screenshot Auto-sort moved most of a folder's files out while the list
+    // was scrolled down and the keyboard focus was elsewhere (in a menu, the
+    // sidebar, the other pane), so nothing scrolled a focused row into view.
+    // The browser shows the shorter list from the top and may send no scroll
+    // event; the last rows were drawn under a blank gap.
+    mount(make(1000));
+    scrollTo(500 * ROW_H);
+    expect(rendered()[0]).toBeGreaterThan(400);
+    act(() => set(s => ({ ...s, paneFocused: false })));
+    act(() => set(s => ({ ...s, files: make(4) })));
+    expect(rendered()).toEqual([0, 1, 2, 3]);
+    expect(spacers()).toEqual([]);
   });
 
   it("uses the row height it measures, which follows density and display mode", () => {

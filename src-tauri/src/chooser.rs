@@ -264,6 +264,7 @@ pub fn chooser_search(
         .follow_links(false)
         .build();
     let mut out = Vec::new();
+    let cloud = crate::cloud::CloudWalk::new(std::path::Path::new(&root));
     for entry in walk {
         op.check()?;
         let Ok(entry) = entry else { continue };
@@ -275,7 +276,7 @@ pub fn chooser_search(
         if !name.to_lowercase().contains(&needle) {
             continue;
         }
-        if let Some(e) = crate::commands::listing::entry_at(entry.path()) {
+        if let Some(e) = crate::commands::listing::entry_at(entry.path(), &cloud) {
             out.push(e);
             if out.len() >= cap {
                 break;

@@ -503,6 +503,11 @@ fn forget_backend(app: &AppHandle, label: &str) {
     if watches + terminals > 0 {
         log::info!("window {label}: dropped {watches} folder watches and {terminals} terminals");
     }
+    // A copy waiting on this window's answer would wait for ever.
+    let asking = app.state::<crate::ops::OpRegistry>().orphan_window(label);
+    if asking > 0 {
+        log::info!("window {label}: cancelled {asking} operations that were waiting for an answer");
+    }
 }
 
 /// What a window's page needs at start.

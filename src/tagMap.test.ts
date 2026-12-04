@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { dropTagKeys, goneCandidates, moveTagKeys, putTagKeys, type TagMap } from "./tagMap";
 
+describe("moveTagKeys, with part of the folder staying", () => {
+  const map: TagMap = { "/w/d": ["blue"], "/w/d/a.txt": ["red"], "/w/d/sub/link": ["grey"], "/w/d/sub/link/x": ["x"], "/w/other": ["o"] };
+
+  it("leaves the tags of what stayed, and of what's under it", () => {
+    expect(moveTagKeys(map, "/w/d", "/v/d", false, ["/w/d/sub/link"])).toEqual({
+      "/v/d": ["blue"], "/v/d/a.txt": ["red"], "/w/d/sub/link": ["grey"], "/w/d/sub/link/x": ["x"], "/w/other": ["o"],
+    });
+  });
+
+  it("moving back keeps them too, though they sit where the rest returns", () => {
+    const moved = moveTagKeys(map, "/w/d", "/v/d", false, ["/w/d/sub/link"]);
+    expect(moveTagKeys(moved, "/v/d", "/w/d", false, ["/w/d/sub/link"])).toEqual(map);
+  });
+
+  it("follows Windows' rules for what's the same path", () => {
+    const win: TagMap = { "C:\\w\\d\\a.txt": ["red"], "C:\\w\\d\\Pipe": ["green"] };
+    expect(moveTagKeys(win, "C:\\w\\d", "D:\\d", true, ["c:\\W\\d\\pipe"])).toEqual({
+      "D:\\d\\a.txt": ["red"], "C:\\w\\d\\Pipe": ["green"],
+    });
+  });
+});
+
 describe("moveTagKeys", () => {
   it("moves a file's tags to its new name", () => {
     const map = { "/w/a.txt": ["red"], "/w/b.txt": ["blue"] };

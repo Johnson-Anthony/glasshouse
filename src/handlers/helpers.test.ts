@@ -27,7 +27,7 @@ describe("canExtractArchive", () => {
 });
 
 describe("extractSummary", () => {
-  const res = (over: object = {}) => ({ done: [], replaced: [], skipped: [], failed: [], ...over });
+  const res = (over: object = {}) => ({ done: [], replaced: [], skipped: [], left: [], followed: 0, failed: [], ...over });
   const moved = (n: number) => Array.from({ length: n }, (_, i) => ({ src: `/s/${i}`, dst: `/d/${i}` }));
 
   it("says what landed", () => {

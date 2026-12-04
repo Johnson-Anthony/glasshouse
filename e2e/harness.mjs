@@ -10,7 +10,7 @@
 //   E2E_ARTIFACTS      where artifacts go (default: e2e/artifacts)
 //   E2E_SESSION_DEADLINE_MS  how long the app may take to start (120 s)
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -141,6 +141,35 @@ export function makeFixture(scratch) {
   writeFileSync(join(dir, "Gamma notes.md"), "# gamma\n");
   writeFileSync(join(dir, "naïve café.json"), "{}\n");
   return { path: dir, names: ["alpha", "beta.txt", "Gamma notes.md", "naïve café.json"] };
+}
+
+/** Linux: a folder the debug build takes for a FAT drive, which holds no
+ *  links and no name with `: ? * " < > |` in it. `env` gets the variable
+ *  that says so (GLASSHOUSE_DEBUG_FS_TYPE, read by fs_type_of in
+ *  src-tauri/src/commands/system.rs, in debug builds only). Mounting a real
+ *  FAT image needs root, which a test must never use.
+ *
+ *  The folder is on /dev/shm when that's another device than the scratch
+ *  folder, so a move into it has to copy and delete; `otherDevice` says
+ *  whether it is. The caller removes `path`. */
+export function makeFatFolder(scratch, env) {
+  let path = null;
+  try {
+    path = realpathSync.native(mkdtempSync("/dev/shm/glasshouse-e2e-fat-"));
+    if (statSync(path).dev === statSync(scratch).dev) {
+      rmSync(path, { recursive: true, force: true });
+      path = null;
+    }
+  } catch {
+    path = null; // no /dev/shm, or it isn't ours to write
+  }
+  const otherDevice = path !== null;
+  if (path === null) {
+    path = join(scratch, "fat drive");
+    mkdirSync(path);
+  }
+  env.GLASSHOUSE_DEBUG_FS_TYPE = `${path}=vfat`;
+  return { path, otherDevice };
 }
 
 const xclip = (args, options) => execFileSync("xclip", ["-selection", "clipboard", ...args], { timeout: 10_000, ...options });

@@ -21,7 +21,7 @@ The push stopped on 2026-11-23 when the account's usage limit cut off the three 
 
 For task 28: seven Dependabot pull requests are open on GitHub (cargo group, npm group, `windows` 0.58 to 0.62, `@vitejs/plugin-react` 5, TypeScript 7, and two CI actions). The task does the bumps itself on a branch; the lead closes the pull requests it covers afterwards, with the owner's OK.
 
-Task 54 `chooser-open-stutter` (the owner's bug report on 2026-12-04) was started at once, as a fourth agent beside steps 2's three.
+Task 54 `chooser-open-stutter` (the owner's bug report on 2026-12-04) was started at once, as a fourth agent beside steps 2's three. Task 55 `archive-open` (the owner's report the same day: a double-clicked zip opens another app) runs after 42, whose transfer code it uses.
 
 Tasks 16–28 are in `survey-2.md`, the rest in `survey-3.md`. Each backlog's Status table is the record of what's running and merged.
 
@@ -46,7 +46,7 @@ These add to CLAUDE.md's rules for task branches. The lead is the session that s
 
 **This machine** (15 GB RAM, no swap; see `~/.claude/environment.md`)
 - Run every heavy command through `heavy-job`, in the background: `heavy-job cargo clippy …`, `heavy-job -m 3G pnpm test`, `heavy-job -m 3G pnpm site:capture check`, `heavy-job pnpm tauri build --debug --no-bundle`, `heavy-job -m 2G pnpm e2e`, and any Xvfb, browser or GUI run. It caps memory and lets two run at once across all agents; yours may wait in line, so don't use a short timeout.
-- cargo with `-j 4`. Check `df -h /` before your first cargo build, and tell the lead if under 12 GB is free.
+- cargo with `-j 4`, except `cargo test`: the crate's test build passed 4 GB on 2026-12-04 and `heavy-job` stopped it (exit 143, "Terminated"), so run it as `heavy-job -m 5G cargo test -j 2`. Check `df -h /` before your first cargo build, and tell the lead if under 12 GB is free.
 - A frontend-only task doesn't build Rust in its worktree. Say so in your report; the lead runs the Rust checks and e2e at the merge.
 
 **Checks before handoff** (all must pass; give numbers)
