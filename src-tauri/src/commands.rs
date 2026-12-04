@@ -27,6 +27,8 @@ mod recycle_bin;
 pub mod replace;
 pub mod search;
 pub mod system;
+#[cfg(not(windows))]
+pub(crate) mod terminals;
 pub mod trash;
 #[cfg(windows)]
 mod win_open_with;

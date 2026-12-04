@@ -698,8 +698,35 @@ export function tabToNewWindow(record: TabTransfer): Promise<void> {
   return mustInvoke<void>("tab_to_new_window", { record });
 }
 
+/** The terminal picked in Preferences → terminal for "Open in Terminal"
+ *  and for apps that run in one, as an id from `externalTerminals`; ""
+ *  leaves the choice to the backend (commands/terminals.rs). Linux only.
+ *  App keeps it in step with the setting. */
+let externalTerminal = "";
+export function setExternalTerminal(id: string): void {
+  externalTerminal = id;
+}
+
+/** What Preferences → terminal offers (Linux; empty on Windows). */
+export interface ExternalTerminals {
+  /** The known terminals installed here, as [id, label]. */
+  installed: Array<[string, string]>;
+  /** What "automatic" starts now. */
+  automatic: string | null;
+  /** Why automatic finds nothing: an unusable $TERMINAL, or no terminal. */
+  problem: string | null;
+}
+
+export function externalTerminals(): Promise<ExternalTerminals | null> {
+  return safe(() => invoke<ExternalTerminals | null>("external_terminals"), null);
+}
+
+/** Opens a terminal window in `path`. Throws when none can be started
+ *  (none installed, a $TERMINAL that names no program), so the caller can
+ *  say so. Does nothing in the browser demo. */
 export function spawnTerminal(path: string): Promise<void> {
-  return safe(() => invoke<void>("spawn_terminal", { path }), undefined);
+  if (!TAURI_AVAILABLE) return Promise.resolve();
+  return invoke<void>("spawn_terminal", { path, terminal: externalTerminal });
 }
 
 /** Throws on failure so callers can surface the error (e.g. alert on missing VS Code). */
@@ -719,7 +746,7 @@ export interface OpenOutcome {
  *  text. Throws when the app can't be started; see `openFile` (openWith.ts),
  *  which says so. Resolves null in the browser demo. */
 export function openWithDefaultStrict(path: string, asText = false): Promise<OpenOutcome | null> {
-  return mustInvoke<OpenOutcome | null>("open_with_default", { path, asText });
+  return mustInvoke<OpenOutcome | null>("open_with_default", { path, asText, terminal: externalTerminal });
 }
 
 /** An installed app that can open a file. */
@@ -737,13 +764,13 @@ export function openWithApps(path: string): Promise<AppChoice[] | null> {
 
 /** Opens `paths` (absolute) with the app `id` from `openWithApps`. */
 export function openWithApp(id: string, paths: string[]): Promise<void> {
-  return mustInvoke<void>("open_with_app", { id, paths });
+  return mustInvoke<void>("open_with_app", { id, paths, terminal: externalTerminal });
 }
 
 /** Opens `paths` with `program`, an executable (or, on Linux, a `.desktop`
  *  file) the user picked, started directly with the paths as arguments. */
 export function openWithProgram(program: string, paths: string[]): Promise<void> {
-  return mustInvoke<void>("open_with_program", { program, paths });
+  return mustInvoke<void>("open_with_program", { program, paths, terminal: externalTerminal });
 }
 
 /** What Move to Trash did with one path: enough to find the item in the
@@ -1055,14 +1082,14 @@ export function listShellProfiles(): Promise<ShellProfile[]> {
   return safe(() => invoke<ShellProfile[]>("list_shell_profiles"), []);
 }
 
+/** Opens `profile` in a terminal window of its own. Throws as
+ *  `spawnTerminal` does. */
 export function spawnTerminalProfile(
   profile: ShellProfile,
   cwd: string,
 ): Promise<void> {
-  return safe(
-    () => invoke<void>("spawn_terminal_profile", { profile, cwd }),
-    undefined,
-  );
+  if (!TAURI_AVAILABLE) return Promise.resolve();
+  return invoke<void>("spawn_terminal_profile", { profile, cwd, terminal: externalTerminal });
 }
 
 /** Spawn a PTY in `cwd` running the given shell profile. Returns session id. */

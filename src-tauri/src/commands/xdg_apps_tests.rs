@@ -458,7 +458,7 @@ fn a_launch_passes_hostile_names_through_unchanged() {
         .map(|h| dir.join(Path::new(h).file_name().unwrap()).to_string_lossy().into_owned())
         .collect();
     let (e, out) = recorder(&t, "--first %F");
-    launch_entry(&e, &files).unwrap();
+    launch_entry(&e, &files, "").unwrap();
     let got = wait_for(&out);
     // The working folder is the first file's folder.
     assert_eq!(got[0], dir.to_string_lossy());
@@ -475,13 +475,75 @@ fn a_launch_starts_in_path_and_refuses_relative_files() {
     let work = t.join("work");
     std::fs::create_dir_all(&work).unwrap();
     e.work_dir = Some(work.to_string_lossy().into_owned());
-    launch_entry(&e, &["/x/-rf".to_string()]).unwrap();
+    launch_entry(&e, &["/x/-rf".to_string()], "").unwrap();
     assert_eq!(wait_for(&out), v(&[&work.to_string_lossy(), "/x/-rf"]));
 
-    let err = launch_entry(&e, &["-rf".to_string()]).unwrap_err();
+    let err = launch_entry(&e, &["-rf".to_string()], "").unwrap_err();
     assert!(err.contains("not an absolute path"), "{err}");
     let missing = entry("no-such-program-glasshouse %f");
-    let err = launch_entry(&missing, &["/a".to_string()]).unwrap_err();
+    let err = launch_entry(&missing, &["/a".to_string()], "").unwrap_err();
     assert!(err.contains("isn't on PATH"), "{err}");
+}
+
+fn show_in(keys: &str, desktop: &str) -> bool {
+    let text = format!("[Desktop Entry]\nType=Application\nExec=x\n{keys}\n");
+    let desktops: Vec<String> = desktop.split(':').filter(|d| !d.is_empty()).map(str::to_ascii_lowercase).collect();
+    parse_entry("x.desktop", Path::new("/a"), &text, &[]).shown_in(&desktops)
+}
+
+#[test]
+fn only_show_in_and_not_show_in_follow_the_current_desktop() {
+    // Neither key: shown everywhere.
+    assert!(show_in("", "GNOME"));
+    assert!(show_in("", ""));
+    // OnlyShowIn: only where one of XDG_CURRENT_DESKTOP's names is listed.
+    assert!(show_in("OnlyShowIn=GNOME;Unity;", "GNOME"));
+    assert!(show_in("OnlyShowIn=GNOME;Unity;", "ubuntu:GNOME"));
+    assert!(show_in("OnlyShowIn=XFCE", "xfce"), "names compare without case");
+    assert!(!show_in("OnlyShowIn=GNOME;Unity;", "KDE"));
+    assert!(!show_in("OnlyShowIn=GNOME;", ""), "no desktop is not GNOME");
+    assert!(!show_in("OnlyShowIn=", "GNOME"), "an empty list shows it nowhere");
+    // NotShowIn: everywhere but there.
+    assert!(!show_in("NotShowIn=KDE;", "KDE"));
+    assert!(!show_in("NotShowIn=GNOME;KDE;", "ubuntu:GNOME"));
+    assert!(show_in("NotShowIn=KDE;", "GNOME"));
+    assert!(show_in("NotShowIn=KDE;", ""));
+    // Both (the spec says not to): the first desktop name either key has
+    // decides, as in GLib.
+    assert!(!show_in("OnlyShowIn=GNOME;\nNotShowIn=Budgie;", "Budgie:GNOME"));
+    assert!(show_in("OnlyShowIn=GNOME;\nNotShowIn=Budgie;", "GNOME:Budgie"));
+    // Keys of other groups don't count.
+    assert!(show_in("[Desktop Action new]\nOnlyShowIn=KDE;", "GNOME"));
+}
+
+#[test]
+fn open_with_leaves_out_apps_for_another_desktop() {
+    let t = Scratch::new("xdg-show-in");
+    let (dirs, db) = sample_tree(&t, &["ubuntu", "GNOME"]);
+    put(&t.join("sys1/applications/kwrite.desktop"), &(app("KWrite", "kwrite %U", "text/plain;") + "OnlyShowIn=KDE;\n"));
+    put(&t.join("sys1/applications/pluma.desktop"), &(app("Pluma", "pluma %U", "text/plain;") + "NotShowIn=GNOME;\n"));
+    put(&t.join("sys1/applications/text.desktop"), &(app("Text Editor", "text %U", "text/plain;") + "OnlyShowIn=GNOME;\n"));
+    let chain = db.type_chain("text/plain");
+    let names = |idx: &AppIndex| -> Vec<String> { idx.apps_for(&chain).into_iter().map(|a| a.name).collect() };
+    assert_eq!(names(&AppIndex::load(&dirs, &db)), v(&["Gedit", "Text Editor"]));
+
+    // On KDE the other two show, and GNOME's own doesn't.
+    let kde = dirs_in(t.path(), &["KDE"]);
+    assert_eq!(names(&AppIndex::load(&kde, &db)), v(&["Gedit", "KWrite", "Pluma"]));
+
+    // One the user made the default opens the file and is listed, wherever
+    // it's meant for: the choice was theirs.
+    put(&t.join("home/config/mimeapps.list"), "[Default Applications]\ntext/plain=kwrite.desktop\n");
+    let idx = AppIndex::load(&dirs, &db);
+    assert_eq!(idx.default_for(&chain).map(|e| e.id.as_str()), Some("kwrite.desktop"));
+    assert_eq!(names(&idx), v(&["KWrite", "Gedit", "Text Editor"]));
+}
+
+#[test]
+fn startup_notify_is_read_from_the_entry() {
+    let parse = |keys: &str| parse_entry("x.desktop", Path::new("/a"), &format!("[Desktop Entry]\nExec=x\n{keys}\n"), &[]);
+    assert!(parse("StartupNotify=true").startup_notify);
+    assert!(!parse("StartupNotify=false").startup_notify);
+    assert!(!parse("").startup_notify);
 }
 

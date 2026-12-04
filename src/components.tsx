@@ -1391,6 +1391,9 @@ export interface TweakState extends LookState {
   dateFormat: DateStyle;
   /** The terminal types a `cd` when the active tab's folder changes. */
   termFollow: boolean;
+  /** Linux: the terminal "Open in Terminal" starts, as an id from
+   *  `externalTerminals` (api.ts); "" lets glasshouse find one. */
+  extTerminal: string;
   /** The window's zoom, as a factor (1 = 100%; see zoom.ts). */
   zoom: number;
   /** View → Sidebar, Inspector, Status Bar. */

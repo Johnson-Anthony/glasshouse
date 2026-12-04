@@ -118,12 +118,11 @@ pub fn verify_signature(path: String) -> Result<String, String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        use std::process::Command;
 
         // The path goes in through an environment variable, never into the
         // script text (see create_shortcut). -LiteralPath: no wildcards.
         let script = "(Get-AuthenticodeSignature -LiteralPath $env:GLASSHOUSE_PATH).Status";
-        let out = Command::new("powershell.exe")
+        let out = crate::child_env::command("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("GLASSHOUSE_PATH", &path)
             .creation_flags(CREATE_NO_WINDOW)

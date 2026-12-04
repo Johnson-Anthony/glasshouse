@@ -96,7 +96,7 @@ impl Fatal {
 /// effort: when even that can't start, the log and stderr have it.
 pub(crate) fn show(why: Fatal) {
     let Ok(exe) = crate::startup::self_exe() else { return };
-    let _ = std::process::Command::new(exe)
+    let _ = crate::child_env::own_command(exe)
         .arg("--fatal-dialog")
         .arg(why.arg())
         .stdin(std::process::Stdio::null())
@@ -120,14 +120,14 @@ fn open_folder(dir: PathBuf) {
     #[cfg(windows)]
     let _ = tauri_plugin_opener::open_path(dir, None::<&str>);
     #[cfg(not(windows))]
-    let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    let _ = crate::child_env::app_command("xdg-open", false).arg(dir).spawn();
 }
 
 fn open_link(url: &str) {
     #[cfg(windows)]
     let _ = tauri_plugin_opener::open_url(url, None::<&str>);
     #[cfg(not(windows))]
-    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    let _ = crate::child_env::app_command("xdg-open", false).arg(url).spawn();
 }
 
 /// Shows the box; true when the user picked the action.

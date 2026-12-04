@@ -24,6 +24,7 @@ const START: TweakState = {
   foldersFirst: true,
   dateFormat: "system",
   termFollow: true,
+  extTerminal: "",
   zoom: 1,
   showSidebar: true,
   showInspector: true,

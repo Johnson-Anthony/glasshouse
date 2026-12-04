@@ -361,7 +361,7 @@ fn refresh_mime_cache(dir: &Path) {
     if !dir.join("mimeinfo.cache").is_file() {
         return;
     }
-    let _ = std::process::Command::new("update-desktop-database")
+    let _ = crate::child_env::command("update-desktop-database")
         .arg("-q")
         .arg(dir)
         .stdin(std::process::Stdio::null())

@@ -51,7 +51,7 @@ pub(crate) fn distro_names() -> Vec<String> {
 #[cfg(windows)]
 fn run_list() -> Vec<String> {
     use std::os::windows::process::CommandExt;
-    let mut cmd = Command::new("wsl.exe");
+    let mut cmd = crate::child_env::command("wsl.exe");
     cmd.args(["--list", "--quiet"]).creation_flags(CREATE_NO_WINDOW);
     match output_within(cmd, LIST_TIMEOUT) {
         Some(out) if out.status.success() => parse_list(&out.stdout),

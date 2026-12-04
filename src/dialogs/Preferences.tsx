@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  TAURI_AVAILABLE, integrationSet, integrationStatus, pickFile, readText, updateInfo,
-  type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
+  TAURI_AVAILABLE, externalTerminals, integrationSet, integrationStatus, pickFile, readText, updateInfo,
+  type ExternalTerminals, type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
 } from "../api";
 import type { TweakState } from "../components";
 import { dateExample, type DateStyle } from "../locale";
@@ -78,6 +78,7 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
   const [noMatch, setNoMatch] = useState(false);
   const [integration, setIntegration] = useState<IntegrationStatus | null>(null);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [terminals, setTerminals] = useState<ExternalTerminals | null>(null);
 
   // On open only: App passes a new onClose each render, and a change of
   // setting re-renders it, which mustn't pull focus off the control used.
@@ -104,6 +105,7 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
     let live = true;
     void integrationStatus().then(s => { if (live) setIntegration(s); });
     void updateInfo().then(u => { if (live) setUpdate(u); });
+    if (!IS_WINDOWS) void externalTerminals().then(t => { if (live) setTerminals(t); });
     return () => { live = false; };
   }, [open]);
 
@@ -180,6 +182,9 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
                   <Row label="follow folder" hint="cd to the active tab's folder">
                     <Choice label="follow folder" value={state.termFollow} options={OFF_ON} onPick={set("termFollow")} />
                   </Row>
+                  {terminals && (
+                    <ExternalTerminalRow terminals={terminals} value={state.extTerminal} onPick={set("extTerminal")} />
+                  )}
                 </Section>
               )}
               {shows("integration") && integration?.supported && (
@@ -933,6 +938,42 @@ function Row({ label, hint, keys, children }: { label: string; hint?: string; ke
 }
 
 /** A row of buttons, one pressed: the setting's value. */
+/** Linux: which terminal "Open in Terminal" starts. Automatic is the
+ *  backend's order (commands/terminals.rs); the rest are the terminals it
+ *  knows that are installed. A saved one that's gone stays on show, so
+ *  it's clear why nothing opens. */
+function ExternalTerminalRow({ terminals, value, onPick }: {
+  terminals: ExternalTerminals;
+  value: string;
+  onPick: (id: string) => void;
+}) {
+  const gone = value !== "" && !terminals.installed.some(([id]) => id === value);
+  const options: Array<[string, string]> = [
+    ["", terminals.automatic ? `automatic: ${terminals.automatic}` : "automatic"],
+    ...terminals.installed,
+    ...(gone ? [[value, `${value} (not installed)`] as [string, string]] : []),
+  ];
+  return (
+    <Row
+      label="external terminal"
+      hint={value === "" && terminals.problem ? terminals.problem : "for Open in Terminal, and apps that run in one"}
+      keys="emulator open in terminal window console kitty konsole gnome ptyxis xterm alacritty foot"
+    >
+      <div className="prefs-chips" role="group" aria-label="external terminal">
+        {options.map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            className={id === value ? "active" : ""}
+            aria-pressed={id === value}
+            onClick={() => onPick(id)}
+          >{name}</button>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
 function Choice<T extends string | boolean>({ label, value, options, onPick, disabled }: {
   label: string;
   value: T;

@@ -46,6 +46,7 @@ commands.allow = [
   "win_to_wsl",
   "archive_can_handle",
   "list_shell_profiles",
+  "external_terminals",
   "open_with_apps",
   "verify_signature",
   "watch_dir",

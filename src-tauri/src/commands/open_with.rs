@@ -27,8 +27,11 @@ pub struct OpenOutcome {
 }
 
 /// Open `path` with its default app; `as_text` opens it with the app for
-/// plain text instead, whatever its type.
-pub(super) fn open_default(path: String, as_text: bool) -> Result<OpenOutcome, String> {
+/// plain text instead, whatever its type. `terminal`: the terminal an app
+/// that runs in one opens in (Linux; `xdg_apps::launch_entry`).
+pub(super) fn open_default(path: String, as_text: bool, terminal: Option<String>) -> Result<OpenOutcome, String> {
+    #[cfg(windows)]
+    let _ = terminal;
     #[cfg(windows)]
     {
         let ext = std::path::Path::new(&path)
@@ -67,7 +70,7 @@ pub(super) fn open_default(path: String, as_text: bool) -> Result<OpenOutcome, S
         let index = AppIndex::load(&dirs, &db);
         match index.default_for(&db.type_chain(&mime)) {
             Some(entry) => {
-                xdg_apps::launch_entry(entry, &[path])?;
+                xdg_apps::launch_entry(entry, &[path], terminal.as_deref().unwrap_or(""))?;
                 Ok(OpenOutcome { opened: true, file_type: mime })
             }
             None => Ok(OpenOutcome { opened: false, file_type: mime }),
@@ -97,12 +100,14 @@ pub fn open_with_apps(path: String) -> Result<Vec<AppChoice>, String> {
     }
 }
 
-/// Open `paths` with the app `id` from `open_with_apps`.
+/// Open `paths` with the app `id` from `open_with_apps`. `terminal` as in
+/// `open_default`.
 #[tauri::command(async)]
-pub fn open_with_app(id: String, paths: Vec<String>) -> Result<(), String> {
+pub fn open_with_app(id: String, paths: Vec<String>, terminal: Option<String>) -> Result<(), String> {
     check_paths(&paths)?;
     #[cfg(windows)]
     {
+        let _ = terminal;
         super::win_open_with::launch(id, paths)
     }
     #[cfg(not(windows))]
@@ -111,18 +116,21 @@ pub fn open_with_app(id: String, paths: Vec<String>) -> Result<(), String> {
         let db = MimeDb::load(&dirs);
         let index = AppIndex::load(&dirs, &db);
         let entry = index.get(&id).ok_or_else(|| format!("{id} isn't installed any more"))?;
-        xdg_apps::launch_entry(entry, &paths)
+        xdg_apps::launch_entry(entry, &paths, terminal.as_deref().unwrap_or(""))
     }
 }
 
 /// Open `paths` with `program`, a file the user picked: started directly
 /// with the paths as its arguments. On Linux a picked `.desktop` file starts
 /// as that entry. On Windows std passes a `.bat`/`.cmd` through cmd.exe with
-/// its arguments escaped for cmd (or refuses them).
+/// its arguments escaped for cmd (or refuses them). `terminal` as in
+/// `open_default`.
 #[tauri::command(async)]
-pub fn open_with_program(program: String, paths: Vec<String>) -> Result<(), String> {
-    use std::process::{Command, Stdio};
+pub fn open_with_program(program: String, paths: Vec<String>, terminal: Option<String>) -> Result<(), String> {
+    use std::process::Stdio;
     check_paths(&paths)?;
+    #[cfg(windows)]
+    let _ = terminal;
     let prog = std::path::Path::new(&program);
     if !prog.is_absolute() || !prog.is_file() {
         return Err(format!("not a program file: {program}"));
@@ -135,9 +143,9 @@ pub fn open_with_program(program: String, paths: Vec<String>) -> Result<(), Stri
         if !entry.installed() {
             return Err(format!("{program} isn't an application entry that can be started"));
         }
-        return xdg_apps::launch_entry(&entry, &paths);
+        return xdg_apps::launch_entry(&entry, &paths, terminal.as_deref().unwrap_or(""));
     }
-    let mut cmd = Command::new(prog);
+    let mut cmd = crate::child_env::app_command(prog, false);
     cmd.args(&paths).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if let Some(dir) = paths.first().and_then(|p| std::path::Path::new(p).parent()) {
         cmd.current_dir(dir);
@@ -178,12 +186,12 @@ mod tests {
             (file.as_str(), vec!["-rf".to_string()], "not an absolute path"),
             (file.as_str(), vec!["a.txt".to_string()], "not an absolute path"),
         ] {
-            let err = open_with_program(program.to_string(), paths).unwrap_err();
+            let err = open_with_program(program.to_string(), paths, None).unwrap_err();
             assert!(err.contains(want), "{program}: {err}");
         }
-        let err = open_with_program(s(t.path()), vec![file.clone()]).unwrap_err();
+        let err = open_with_program(s(t.path()), vec![file.clone()], None).unwrap_err();
         assert!(err.contains("not a program file"), "a folder: {err}");
-        let err = open_with_app("x.desktop".into(), vec!["rel".into()]).unwrap_err();
+        let err = open_with_app("x.desktop".into(), vec!["rel".into()], None).unwrap_err();
         assert!(err.contains("not an absolute path"), "{err}");
     }
 
@@ -201,7 +209,7 @@ mod tests {
         .unwrap();
         std::fs::set_permissions(&prog, std::fs::Permissions::from_mode(0o755)).unwrap();
         let file = s(&t.join("a b;$(id).txt"));
-        open_with_program(s(&prog), vec![file.clone()]).unwrap();
+        open_with_program(s(&prog), vec![file.clone()], None).unwrap();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while !out.exists() {
             assert!(std::time::Instant::now() < until, "the program never ran");
@@ -214,7 +222,7 @@ mod tests {
         let entry = t.join("rec.desktop");
         std::fs::write(&entry, format!("[Desktop Entry]\nType=Application\nName=Rec\nExec=\"{}\" --x %f\n", prog.display()))
             .unwrap();
-        open_with_program(s(&entry), vec![file.clone()]).unwrap();
+        open_with_program(s(&entry), vec![file.clone()], None).unwrap();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while !out.exists() {
             assert!(std::time::Instant::now() < until, "the entry never ran");

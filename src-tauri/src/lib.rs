@@ -1,4 +1,5 @@
 mod app_windows;
+mod child_env;
 mod chooser;
 mod cloud;
 mod commands;
@@ -176,6 +177,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             app_windows::quit_app,
             pty::profiles::list_shell_profiles,
             commands::launch::spawn_terminal_profile,
+            commands::launch::external_terminals,
             commands::drag_out::start_drag_out,
             commands::drag_out::drag_out_own,
             commands::clipboard::clipboard_write_files,
@@ -283,6 +285,8 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
     app.run(move |handle, event| match event {
         // Ready comes once, before any window is made.
         tauri::RunEvent::Ready => {
+            #[cfg(target_os = "linux")]
+            app_windows::mint_launch_tokens(handle);
             app_windows::first_windows(handle, launch.take(), saved.take(), token.is_some());
             if let Some(s) = &server {
                 s.attach(handle);
