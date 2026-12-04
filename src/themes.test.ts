@@ -60,6 +60,32 @@ describe("built-in themes", () => {
     expect(has("fg-0", "bg-sel", 4.5)).toBe(true);
   });
 
+  it("holds colored text to 4.5:1 on the list, panels and hover, and on --bg-3 where it's drawn there", () => {
+    const has = (fg: string, bg: string) => CONTRAST_CHECKS.some(c => c[0] === fg && c[1] === bg && c[2] >= 4.5);
+    for (const fg of ["red", "orange", "yellow", "green", "cyan", "blue", "magenta", "accent", "accent-2"])
+      for (const bg of ["bg-0", "bg-1", "bg-2"]) expect(has(fg, bg), `${fg} on ${bg}`).toBe(true);
+    // The branch chip, the Inspector's git chip, a hovered crumb.
+    for (const fg of ["red", "orange", "yellow", "green", "accent"]) expect(has(fg, "bg-3"), `${fg} on bg-3`).toBe(true);
+    // The editor lists failures keyed by the pair, so each pair is checked once.
+    const pairs = CONTRAST_CHECKS.map(c => `${c[0]}/${c[1]}`);
+    expect(new Set(pairs).size).toBe(pairs.length);
+  });
+
+  it("draws a highlighted danger item's red on a surface the red is checked on", () => {
+    // Outside the forced-colors block, every rule for it names its background
+    // and text color as tokens, and that pair is a 4.5:1 check.
+    const app = readFileSync(new URL("./styles/app.css", import.meta.url), "utf8")
+      .replace(/@media \(forced-colors: active\) {[\s\S]*?\n}/, "");
+    const rules = [...app.matchAll(/([^{}]*\.mi\.danger\.hover[^{}]*){([^}]*)}/g)];
+    expect(rules.length).toBeGreaterThanOrEqual(2);
+    for (const [, sel, body] of rules) {
+      const bg = /background:\s*var\(--([\w-]+)\)\s*;/.exec(body)?.[1];
+      const fg = /(?:^|[\s;])color:\s*var\(--([\w-]+)\)\s*;/.exec(body)?.[1];
+      expect(fg, sel.trim()).toBe("red");
+      expect(CONTRAST_CHECKS.some(c => c[0] === fg && c[1] === bg && c[2] >= 4.5), `${sel.trim()}: --${fg} on --${bg}`).toBe(true);
+    }
+  });
+
   it("keeps the order of the text colors: body, secondary, muted, then decoration", () => {
     for (const id of THEME_IDS) {
       const v = tokens(id);
