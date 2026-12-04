@@ -1,18 +1,22 @@
 // The app's side of transfer.ts and names.ts: the real fs calls, the conflict
 // question, the toasts and undo entries every copy/move-into-a-folder shares,
 // and the name checks before creating or renaming.
-import { copyEntry, isAlreadyExists, pathFsType, readDir, realPath } from "./api";
+import { copyEntry, isAlreadyExists, moveEntry, pathFsType, readDir, realPath } from "./api";
+import type { AskHandler } from "./opStore";
 import { dialogs } from "./dialogs/DialogHost";
 import { NameSet, nameProblem, takenProblem } from "./names";
 import { runOp } from "./ops";
+import { count } from "./locale";
 import { basename } from "./paths";
 import { IS_WINDOWS } from "./platform";
 import { pushUndo } from "./state";
-import { movePath, trashPath } from "./tags";
+import { movingTags, trashPath } from "./tags";
 import { hasWindowsNames } from "./winNames";
+import { askAboutItem, askAboutItemOver } from "./itemQuestion";
 import {
   conflictMessage,
   failureDetails,
+  leftDetails,
   summarize,
   type TransferDeps,
   type TransferItem,
@@ -20,6 +24,24 @@ import {
   type TransferResult,
 } from "./transfer";
 import { copyUndo, moveUndo } from "./undoActions";
+
+// Each copy is an op in the tray, with a Cancel; runTransfer stops there.
+// An entry the destination can't hold is asked about through `ask`
+// (itemQuestion.ts).
+const copyAsking = (ask: AskHandler): TransferDeps["copy"] => (src, dst, policy) =>
+  runOp(`copying ${basename(src)}`, track => copyEntry(src, dst, track(), policy), "bytes", ask);
+
+// A move takes the item's tags along (those of what it leaves behind stay);
+// a copy starts untagged, and an item replaced (trashed) loses its tags
+// (tags.ts). Within a drive it's a rename, over before the tray would show
+// it; across drives it's a copy, with the same questions.
+const moveAsking = (ask: AskHandler): TransferDeps["move"] => (src, dst, policy) =>
+  movingTags(src, dst, () =>
+    runOp(`moving ${basename(src)}`, track => moveEntry(src, dst, track(), policy), "bytes", ask));
+
+/** Copy and move for a dialog that runs them itself and stays open (Paste
+ *  Special): as `transferDeps`', with the questions shown over the dialog. */
+export const dialogTransfer = { copy: copyAsking(askAboutItemOver), move: moveAsking(askAboutItemOver) };
 
 /** Copy/move into a folder goes through runTransfer with these, so nothing
  *  lands on an existing name (or on itself) without the user choosing. */
@@ -38,12 +60,8 @@ export const transferDeps: TransferDeps = {
     });
     return id === "skip" || id === "replace" || id === "keep-both" ? id : null;
   },
-  // Each copy is an op in the tray, with a Cancel; runTransfer stops there.
-  copy: (src, dst) =>
-    runOp(`copying ${basename(src)}`, track => copyEntry(src, dst, track())),
-  // A move takes the item's tags along; a copy starts untagged, and an item
-  // replaced (trashed) loses its tags (tags.ts).
-  move: movePath,
+  copy: copyAsking(askAboutItem),
+  move: moveAsking(askAboutItem),
   trash: async p => { await trashPath(p); },
   real: realPath,
   windows: IS_WINDOWS,
@@ -52,18 +70,36 @@ export const transferDeps: TransferDeps = {
 /** Toast the outcome (unless `onlyIfNotable` and it all just worked) and
  *  alert any failures. */
 export function reportTransfer(res: TransferResult, op: TransferOp, onlyIfNotable = false) {
-  const clean = res.skipped.length + res.failed.length + res.replaced.length === 0;
-  if (!(onlyIfNotable && clean)) dialogs.showToast(summarize(res, op, IS_WINDOWS));
+  const clean = res.skipped.length + res.left.length + res.followed + res.failed.length + res.replaced.length === 0;
+  const left = leftDetails(res, op);
+  if (left) {
+    // What the user chose to skip, one question at a time or by "skip
+    // all": the toast counts it by kind, stays longer, and opens the list.
+    dialogs.showToast({
+      ...summarize(res, op, IS_WINDOWS),
+      timeout: SKIPPED_TOAST_MS,
+      action: {
+        label: "show skipped",
+        run: () => { void dialogs.showAlert({ title: `skipped ${count(res.left.length, "item")}`, variant: "warning", message: left }); },
+      },
+    });
+  } else if (!(onlyIfNotable && clean)) dialogs.showToast(summarize(res, op, IS_WINDOWS));
   const details = failureDetails(res, IS_WINDOWS);
   if (details) {
     void dialogs.showAlert({ title: `${op} failed`, variant: "error", message: details });
   }
 }
 
-/** Undo for a finished transfer: delete the new copies, or move items back.
- *  Redo copies or moves them again. Replaced entries stay in the trash. */
+/** How long the toast of a transfer that skipped something stays: long
+ *  enough to reach its "show skipped" button. */
+const SKIPPED_TOAST_MS = 15_000;
+
+/** Undo for a finished transfer: delete the new copies, or move items back
+ *  (into what's left of a folder that was moved in part). Redo copies or
+ *  moves them again, leaving out what was left out. Replaced entries stay
+ *  in the trash. */
 export function pushTransferUndo(res: TransferResult, op: TransferOp, label: string) {
-  const done = res.done.map(({ src, dst }) => ({ src, dst }));
+  const done = res.done.map(item => ({ ...item }));
   if (done.length === 0) return;
   pushUndo(op === "copy" ? copyUndo(label, done) : moveUndo(label, done, "move"));
 }

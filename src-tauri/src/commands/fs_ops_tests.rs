@@ -2,7 +2,7 @@
 
 use crate::commands::testing::{put, read, s, tree, Scratch};
 use super::*;
-use super::tests::copy_entry;
+use super::tests::{copy_entry, move_entry};
 
 #[test]
 fn delete_entry_removes_a_file() {
@@ -450,7 +450,7 @@ fn copy_reports_bytes_up_to_the_total() {
     let d = Scratch::new("copy-progress");
     let (src, size) = tree_with_big_file(&d);
     let (_reg, op, seen) = recorded("c1");
-    copy_path(&s(&src), &s(&d.join("dst")), &op).unwrap();
+    copy_path(&s(&src), &s(&d.join("dst")), &op, Policy::default()).unwrap();
     let seen = events(&seen);
     assert!(seen.iter().all(|p| p.total == Some(size)), "{:?}", seen);
     assert!(seen.windows(2).all(|w| w[0].done <= w[1].done));
@@ -469,7 +469,7 @@ fn cancelled_copy_of_a_file_leaves_no_file() {
     let (src, _) = tree_with_big_file(&d);
     let (_reg, op, _) = cancels_at_first_event("c2");
     let dst = d.join("big-copy.bin");
-    assert_eq!(copy_path(&s(&src.join("sub/big.bin")), &s(&dst), &op), Err(crate::error::AppError::cancelled()));
+    assert_eq!(copy_path(&s(&src.join("sub/big.bin")), &s(&dst), &op, Policy::default()), Err(crate::error::AppError::cancelled()));
     assert!(std::fs::symlink_metadata(&dst).is_err(), "half-written copy left behind");
 }
 
@@ -491,7 +491,7 @@ fn cancelled_copy_of_a_folder_leaves_no_folder() {
         }
     });
     let dst = d.join("dst");
-    assert_eq!(copy_path(&s(&src), &s(&dst), &op), Err(crate::error::AppError::cancelled()));
+    assert_eq!(copy_path(&s(&src), &s(&dst), &op, Policy::default()), Err(crate::error::AppError::cancelled()));
     assert!(std::fs::symlink_metadata(&dst).is_err(), "partial folder left behind");
     assert_eq!(tree(&src), before);
 
@@ -500,7 +500,7 @@ fn cancelled_copy_of_a_folder_leaves_no_folder() {
     let reg = OpRegistry::default();
     reg.cancel("c4");
     let op = reg.start_with(Some("c4".into()), Duration::ZERO, |_| {});
-    assert_eq!(copy_path(&s(&src), &s(&dst), &op), Err(crate::error::AppError::cancelled()));
+    assert_eq!(copy_path(&s(&src), &s(&dst), &op, Policy::default()), Err(crate::error::AppError::cancelled()));
     assert!(std::fs::symlink_metadata(&dst).is_err());
 }
 

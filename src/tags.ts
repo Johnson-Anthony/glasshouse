@@ -9,8 +9,8 @@
 // Policy: docs/decisions/2026-11-13-tags-follow-design.md
 import { useSyncExternalStore } from "react";
 import {
-  deleteEntry, moveEntry, moveToTrash, pathKind, readTags, renameEntry, trashRestore, writeTags,
-  type Trashed, type TrashKey, type TrashResult,
+  deleteEntry, moveBack, moveEntry, moveToTrash, pathKind, readTags, renameEntry, trashRestore, writeTags,
+  type TransferReport, type Trashed, type TrashKey, type TrashResult,
 } from "./api";
 import { normalizePath, parentPath } from "./paths";
 import { IS_WINDOWS } from "./platform";
@@ -156,6 +156,30 @@ export function followingTags(op: Move): Move {
   });
 }
 
+/** `move`, a move of `from` to `to` that may leave part of a folder where
+ *  it was (what the user chose to skip, see transfer.ts): the tags follow
+ *  what moved and stay on what didn't. An item that was skipped whole keeps
+ *  all of its tags. */
+export function movingTags(from: string, to: string, move: () => Promise<TransferReport | void>): Promise<TransferReport | void> {
+  return tracked(async () => {
+    const report = await move();
+    if (report && !report.done) return report;
+    const staying = report ? report.skipped.map(s => s.path) : [];
+    setTags(prev => moveTagKeys(prev, from, to, IS_WINDOWS, staying));
+    return report;
+  });
+}
+
+/** Undo of a move that left part of `to` behind: what's in `from` goes
+ *  back into `to` (api `moveBack`), and its tags with it. `staying` is what
+ *  never left; its tags are as they were. */
+export function moveBackPath(from: string, to: string, staying: readonly string[]): Promise<void> {
+  return tracked(async () => {
+    await moveBack(from, to);
+    setTags(prev => moveTagKeys(prev, from, to, IS_WINDOWS, staying));
+  });
+}
+
 /** `op`, a delete, then the tags of `path` and everything under it go. */
 export function droppingTags<A extends unknown[]>(
   op: (path: string, ...rest: A) => Promise<void>,
@@ -218,7 +242,9 @@ export function restoringTags<A extends unknown[]>(
 }
 
 export const renamePath = followingTags((from, to) => renameEntry(from, to));
-export const movePath = followingTags((from, to) => moveEntry(from, to));
+// With no op id the move can't ask about an entry it can't write, so it
+// moves everything or fails.
+export const movePath = followingTags(async (from, to) => { await moveEntry(from, to); });
 export const deletePath = droppingTags((path: string, recursive: boolean) => deleteEntry(path, recursive));
 export const trashPath = trashingTags(path => moveToTrash(path));
 export const restoreTrashed = restoringTags((keys: TrashKey[], allOrNothing: boolean) => trashRestore(keys, allOrNothing));

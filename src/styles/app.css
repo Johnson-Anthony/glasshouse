@@ -723,7 +723,7 @@ html, body {
  * long names don't push the trailing extension chip out of the .name cell and
  * under the tag column. Without this, flex children keep their content width
  * and the overflow:hidden on .name only hides the tail without ellipsis. */
-.row .name > span:not(.git-dot):not(.ext):not(.link) {
+.row .name > span:not(.git-dot):not(.ext):not(.link):not(.cloud) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -758,6 +758,8 @@ html, body {
   unicode-bidi: isolate;
 }
 .row .link, .miller .link { color: var(--cyan); font-size: calc(11px * var(--fs-k, 1)); flex: none; }
+/* A file whose contents may have to be fetched first (cloud.ts). */
+.row .cloud, .miller .cloud { color: var(--fg-2); font-size: calc(11px * var(--fs-k, 1)); flex: none; }
 .row .size {
   text-align: right;
   color: var(--fg-2);
@@ -973,6 +975,27 @@ html, body {
   filter: drop-shadow(var(--glow));
 }
 .pv-audio audio { width: 100%; max-width: 420px; height: 32px; }
+/* A cloud file's preview waits for this button (FilePreview). */
+.pv-cloud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  text-align: center;
+}
+.pv-cloud button {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 3px 10px;
+  cursor: pointer;
+  border-radius: calc(3px * var(--rk, 1));
+  font: inherit;
+  font-size: calc(10px * var(--fs-k, 1));
+}
+/* Find in Files: the cloud files it left unread. */
+.find-cloud { color: var(--fg-2); margin-top: 6px; }
 .pv-badge {
   position: absolute;
   right: 6px;

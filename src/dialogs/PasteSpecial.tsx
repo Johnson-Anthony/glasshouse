@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { hashSha256 } from "../api";
+import { hashSha256, type TransferPolicy, type TransferReport } from "../api";
 import { isCancelled, runOp } from "../ops";
 import { basename } from "../paths";
 import type { SkipReason, TransferItem, TransferOp, TransferStep } from "../transfer";
@@ -28,8 +28,11 @@ export interface PasteSpecialDialogProps {
   dstDir: string;
   /** Clipboard mode at time of open — "cut" clears clipboard on success. */
   clipboardMode: "copy" | "cut";
-  copyEntry: (from: string, to: string) => Promise<void>;
-  moveEntry: (from: string, to: string) => Promise<void>;
+  /** As transfer.ts `TransferDeps`' copy and move: an entry the
+   *  destination can't hold is asked about, and what was left out is in the
+   *  report. */
+  copyEntry: (from: string, to: string, policy: TransferPolicy) => Promise<TransferReport | void>;
+  moveEntry: (from: string, to: string, policy: TransferPolicy) => Promise<TransferReport | void>;
   trashEntry: (path: string) => Promise<void>;
   /** Picks each item's destination (and asks about conflicts); one step per
    *  item, null if the user cancelled. Rejects if dstDir can't be listed. */
@@ -104,6 +107,10 @@ export function PasteSpecialDialog({
     }
     if (!steps) { setRunning(false); return; }
     let anyFail = false;
+    // Something was skipped at the user's word: a cut isn't over.
+    let anyLeft = false;
+    // "Skip all links" holds for the items after it.
+    let policy: TransferPolicy = {};
     // What was copied or moved, for the undo entry. A copy whose hash didn't
     // match is still a copy.
     const done: PathPair[] = [];
@@ -122,24 +129,35 @@ export function PasteSpecialDialog({
       }
       const dst = step.dst;
       // Say so when the item landed under another name or replaced one.
-      const note = (basename(dst) !== basename(it.path) ? ` as ${basename(dst)}` : "") +
+      const placed = (basename(dst) !== basename(it.path) ? ` as ${basename(dst)}` : "") +
         (step.replace ? " (old one trashed)" : "");
       working[i] = { ...working[i], state: "running" };
       setRows(working.slice());
       try {
         if (step.replace) await trashEntry(step.replace);
+        const report = await (mode === "move" ? moveEntry : copyEntry)(it.path, dst, policy);
+        if (report) policy = report.policy;
+        const left = report?.skipped ?? [];
+        anyLeft ||= left.length > 0;
+        if (report && !report.done) {
+          working[i] = { ...working[i], state: "ok", message: mode === "move" ? "skipped (still where it was)" : "skipped" };
+          setRows(working.slice());
+          continue;
+        }
+        done.push({
+          src: it.path, dst,
+          ...(left.length > 0 ? { left } : {}),
+          ...(report?.followed ? { followed: report.followed } : {}),
+        });
+        const note = placed + (left.length > 0
+          ? ` (${left.length} inside skipped${mode === "move" ? ", still where they were" : ""})`
+          : "");
         if (mode === "move") {
-          await moveEntry(it.path, dst);
-          done.push({ src: it.path, dst });
           working[i] = { ...working[i], state: "ok", message: "moved" + note };
         } else if (mode === "copy") {
-          await copyEntry(it.path, dst);
-          done.push({ src: it.path, dst });
           working[i] = { ...working[i], state: "ok", message: "copied" + note };
         } else {
           // copy + verify
-          await copyEntry(it.path, dst);
-          done.push({ src: it.path, dst });
           if (it.kind === "folder") {
             working[i] = { ...working[i], state: "ok", message: `copied${note} (dir — not hashed)` };
           } else {
@@ -175,7 +193,7 @@ export function PasteSpecialDialog({
     }
     setRunning(false);
     // Only clear clipboard for cut+move when nothing failed; mirrors vanilla Paste.
-    const clear = clipboardMode === "cut" && mode === "move" && !anyFail;
+    const clear = clipboardMode === "cut" && mode === "move" && !anyFail && !anyLeft;
     onDone(clear);
   };
 

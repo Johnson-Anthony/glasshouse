@@ -11,20 +11,28 @@
 // What each action does: docs/decisions/2026-11-12-undo-coverage-policy.md
 
 import {
-  copyEntry, createTextFile, fileStatExtended, makeDir, readDir, readText,
-  rewriteText, setPermissions, writeText, type FileEntry, type Trashed, type TrashKey, type TrashResult,
+  copyEntry, createTextFile, fileStatExtended, makeDir, moveEntry, readDir, readText,
+  rewriteText, setPermissions, writeText,
+  type FileEntry, type SkippedItem, type TransferPolicy, type Trashed, type TrashKey, type TrashResult,
 } from "./api";
 import { renameFailure, renameStepsProblem, reverseRenameSteps, runRenameSteps, type RenameStep } from "./names";
 import { basename, normalizePath, parentPath } from "./paths";
 import { IS_WINDOWS } from "./platform";
 import type { UndoEntry } from "./state";
 import { errText } from "./errors";
-import { deletePath, movePath, renamePath, restoreTrashed, trashPath } from "./tags";
+import { deletePath, moveBackPath, movePath, movingTags, renamePath, restoreTrashed, trashPath } from "./tags";
 
 export interface UndoFs {
   rename(from: string, to: string): Promise<void>;
-  move(from: string, to: string): Promise<void>;
-  copy(from: string, to: string): Promise<void>;
+  /** `policy` (both): what a redo leaves out or follows, as the first run
+   *  did (`redoPolicy`). Nothing here can ask the user, so an entry the
+   *  destination can't hold and the policy doesn't cover fails the step. */
+  move(from: string, to: string, policy?: TransferPolicy): Promise<void>;
+  copy(from: string, to: string, policy?: TransferPolicy): Promise<void>;
+  /** Everything in the folder `from` goes back into the folder `to`, which
+   *  kept `staying` when the rest was moved out. Replaces nothing: if a
+   *  name is taken, nothing moves and it rejects. */
+  moveBack(from: string, to: string, staying: string[]): Promise<void>;
   remove(path: string, recursive: boolean): Promise<void>;
   mkdir(path: string): Promise<void>;
   write(path: string, content: string): Promise<void>;
@@ -44,8 +52,12 @@ const CONTENT_LIMIT = 16 * 1024 * 1024;
 // redo move them back and forth too.
 const realFs: UndoFs = {
   rename: renamePath,
-  move: movePath,
-  copy: copyEntry,
+  move: async (from, to, policy) => {
+    if (policy) await movingTags(from, to, () => moveEntry(from, to, undefined, policy));
+    else await movePath(from, to);
+  },
+  copy: async (from, to, policy) => { await copyEntry(from, to, undefined, policy); },
+  moveBack: moveBackPath,
   remove: deletePath,
   mkdir: makeDir,
   write: createTextFile,
@@ -57,6 +69,21 @@ const realFs: UndoFs = {
 export interface PathPair {
   src: string;
   dst: string;
+  /** Entries of `src` that a copy or move left out because the user chose
+   *  to skip them (transfer.ts `DoneItem`). After a move they're still
+   *  under `src`. */
+  left?: SkippedItem[];
+  /** Links whose target was copied in their place. */
+  followed?: number;
+}
+
+/** What makes a redo of `item` do what the first run did, without asking:
+ *  the same entries left out, links followed if any was. Undefined for an
+ *  item that went whole. */
+export function redoPolicy(item: PathPair): TransferPolicy | undefined {
+  const paths = (item.left ?? []).map(s => s.path);
+  if (paths.length === 0 && !item.followed) return undefined;
+  return item.followed ? { link: "follow", paths } : { paths };
 }
 
 export type Created = { kind: "folder" } | { kind: "file"; content: string };
@@ -96,16 +123,32 @@ async function ensureFree(fs: UndoFs, pairs: Array<{ src?: string; dst: string }
 }
 
 /** Rename or move: undo moves each item back (in reverse order), redo moves
- *  it again. `via` picks the backend command the operation used. */
+ *  it again. `via` picks the backend command the operation used.
+ *
+ *  A folder that was moved in part (`left`: the user skipped entries the
+ *  destination couldn't hold) still exists at `src`, holding what stayed.
+ *  Its undo puts the rest back into it (`moveBack`), and its redo leaves the
+ *  same entries out again. */
 export function moveUndo(label: string, items: PathPair[], via: "rename" | "move", fs: UndoFs = realFs): UndoEntry {
-  const run = async (pairs: PathPair[]) => {
-    await ensureFree(fs, pairs);
-    for (const { src, dst } of pairs) {
-      await (via === "rename" ? fs.rename(src, dst) : fs.move(src, dst));
+  const inPart = (it: PathPair) => (it.left?.length ?? 0) > 0;
+  const redo = async () => {
+    await ensureFree(fs, items);
+    for (const it of items) {
+      await (via === "rename" ? fs.rename(it.src, it.dst) : fs.move(it.src, it.dst, redoPolicy(it)));
     }
   };
-  const back = items.map(({ src, dst }) => ({ src: dst, dst: src })).reverse();
-  return { label, inverse: () => run(back), redo: () => run(items) };
+  const inverse = async () => {
+    const back = [...items].reverse();
+    // What moved whole needs its old name free; what moved in part goes
+    // back into the folder still there, and moveBack itself refuses a
+    // taken name before it moves anything.
+    await ensureFree(fs, back.filter(it => !inPart(it)).map(({ src, dst }) => ({ src: dst, dst: src })));
+    for (const it of back) {
+      if (inPart(it)) await fs.moveBack(it.dst, it.src, it.left!.map(s => s.path));
+      else await (via === "rename" ? fs.rename(it.dst, it.src) : fs.move(it.dst, it.src));
+    }
+  };
+  return { label, inverse, redo };
 }
 
 /** Bulk rename: undo renames each step back, last first; redo runs the steps
@@ -232,10 +275,11 @@ export function madeUndo(label: string, paths: string[], remake: () => Promise<v
 }
 
 /** Copy (paste, duplicate, drag-copy): undo deletes the copies, redo copies
- *  again, with madeUndo's fingerprint check. */
+ *  again, with madeUndo's fingerprint check. A copy that left entries out
+ *  or followed links is redone the same way (`redoPolicy`). */
 export function copyUndo(label: string, items: PathPair[], fs: UndoFs = realFs, limit = FINGERPRINT_LIMIT): UndoEntry {
   const copyAll = async () => {
-    for (const { src, dst } of items) await fs.copy(src, dst);
+    for (const it of items) await fs.copy(it.src, it.dst, redoPolicy(it));
   };
   return madeUndo(label, items.map(({ dst }) => dst), copyAll, { verb: "copied", fs, limit });
 }

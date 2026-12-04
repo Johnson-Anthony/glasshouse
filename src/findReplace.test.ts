@@ -71,6 +71,19 @@ describe("previewMessage", () => {
   });
 });
 
+describe("cloud files a replace didn't read", () => {
+  it("are counted in the confirm, and in the alert when nothing else matched", () => {
+    expect(previewMessage(plan({ cloud_skipped: 3 }), req)).toBe(
+      previewMessage(plan(), req) + "\n\n3 files on a cloud mount weren't searched (they may need downloading), and won't be changed.",
+    );
+    expect(nothingMessage(plan({ files: [], cloud_skipped: 1 }), req)).toBe(
+      'No matches for "foo" in the files that were searched.\n\n' +
+      "1 file on a cloud mount wasn't searched (it may need downloading), and won't be changed.",
+    );
+    expect(nothingMessage(plan({ files: [], cloud_skipped: 0 }), req)).toBe('no matches for "foo"');
+  });
+});
+
 describe("nothingMessage", () => {
   it("says no matches, or lists the files it won't change", () => {
     expect(nothingMessage(plan({ files: [] }), req)).toBe(`no matches for "foo"`);

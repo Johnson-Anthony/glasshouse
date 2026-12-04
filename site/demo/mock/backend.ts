@@ -283,6 +283,18 @@ export function createBackend(hooks: BackendHooks) {
     hash_crc32: a => { const n = must(str(a.path)); return crc32(n.text ?? n.name); },
     // Demo hashes, copies and searches finish at once, so there's nothing to cancel.
     cancel_op: () => null,
+    // The demo's drives take any name and any link, so a copy never asks,
+    // never skips, and no move leaves part of a folder for move_back.
+    answer_op: () => null,
+    move_back: a => {
+      const from = str(a.from);
+      const to = str(a.to);
+      if (vfs.exists(to)) throw `${to} already exists`;
+      vfs.transfer(from, to, true, now());
+      changed(parent(from));
+      changed(parent(to));
+      return null;
+    },
     diff_files: a => {
       const x = must(str(a.a));
       const y = must(str(a.b));

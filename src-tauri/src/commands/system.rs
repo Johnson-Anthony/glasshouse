@@ -153,11 +153,42 @@ pub fn path_fs_type(path: String) -> Result<String, String> {
     }
     #[cfg(not(windows))]
     {
-        // Longest mount-point prefix of `path` wins. /proc/self/mounts escapes
-        // spaces in mount points as \040.
-        let mounts = std::fs::read_to_string("/proc/self/mounts").map_err(|e| e.to_string())?;
-        Ok(fs_type_for(&mounts, &path))
+        Ok(fs_type_of(std::path::Path::new(&path)))
     }
+}
+
+/// The file system type of the mount that holds `path`, or "" when it
+/// can't be told. `path`'s links are resolved first, so a folder reached
+/// through a link to another drive gets that drive's type. The longest
+/// mount-point prefix wins; /proc/self/mounts escapes spaces in mount
+/// points as \040.
+#[cfg(not(windows))]
+pub(crate) fn fs_type_of(path: &std::path::Path) -> String {
+    let real = super::listing::canonicalize_soft(path);
+    #[cfg(debug_assertions)]
+    if let Some(fs) = debug_fs_type(&real, std::env::var(DEBUG_FS_TYPE).ok().as_deref()) {
+        return fs;
+    }
+    std::fs::read_to_string("/proc/self/mounts")
+        .map(|mounts| fs_type_for(&mounts, &real.to_string_lossy()))
+        .unwrap_or_default()
+}
+
+/// Debug builds only: `GLASSHOUSE_DEBUG_FS_TYPE=<folder>=<type>` makes
+/// every path in `<folder>` report `<type>`. The end-to-end test copies
+/// onto a "FAT drive" this way: mounting a real one needs root, which a
+/// test must not use. Release builds don't read it.
+#[cfg(all(not(windows), debug_assertions))]
+const DEBUG_FS_TYPE: &str = "GLASSHOUSE_DEBUG_FS_TYPE";
+
+/// The type `spec` (`<folder>=<type>`) gives the resolved path `real`.
+#[cfg(all(not(windows), debug_assertions))]
+fn debug_fs_type(real: &std::path::Path, spec: Option<&str>) -> Option<String> {
+    let (dir, fs) = spec?.rsplit_once('=')?;
+    if dir.is_empty() || fs.is_empty() {
+        return None;
+    }
+    real.starts_with(super::listing::canonicalize_soft(dir)).then(|| fs.to_string())
 }
 
 // ---------- free space for arbitrary path ----------

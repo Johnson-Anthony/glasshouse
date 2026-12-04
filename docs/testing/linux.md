@@ -249,3 +249,34 @@ What follows the system: the order of names, how sizes, dates and counts are wri
 - [ ] **L18.12** That file: F2 → the question shows `invoice[U+202E]txt.exe`; Edit → Shred… and a paste over a file of the same name ("already exists") → the same. Nothing in any dialog reads "invoiceexe.txt".
 - [ ] **L18.13** A file with a Hebrew or Arabic name and a long one (40+ characters) in a narrow window → the name starts at the left edge of its cell like its neighbours, the extension chip is after it, and the ellipsis is at the right. F2 → the question's quotation marks sit on both sides of the name.
 - [ ] **L18.14** Edit → Shred… on a file → the question says the contents are overwritten 3 times and then deleted, that it can't be undone, and that it can't promise the old data is gone (SSDs, Btrfs and the like, snapshots and backups). On a Btrfs, ZFS or F2FS volume, or an NFS/SMB mount, it also says "This file is on …". Cancel leaves the file; "shred" removes it and the toast says "overwrote and deleted".
+
+## L19. A copy or move that can't take everything
+
+CI runs this against a folder the debug build is told is a FAT drive (e2e flow 8); no real FAT or exFAT drive, and no SMB share, has been used. Make a test folder `mix` in your home: two files, a subfolder with a file, `ln -s` links to a file and to a folder outside it, a file named `a:b.txt` and one named `what?.txt`.
+
+- [ ] **L19.1** Copy `mix` and paste it on a FAT or exFAT USB stick → it stops and asks, one entry at a time. For a link: "can't copy a link", that the drive it's going to can't hold links, and the buttons cancel copy, skip all links, copy all targets, copy target, skip. For a name: "can't copy this name" and the reason, ending "on the drive it's going to". Answer "copy target" for links and "skip" for names → the stick has files with the targets' contents where the links were, and neither bad name. The toast says "copied what 2 links point to, skipped 2 with a name not allowed there" and stays about 15 seconds; "show skipped" lists both paths.
+- [ ] **L19.2** Ctrl+Z → the copy is gone from the stick. Ctrl+Y → it's back, the same as before, and nothing is asked.
+- [ ] **L19.3** **Move:** cut `mix` and paste it on the stick, answering "skip all links" and "skip all such names" → two questions; the stick has the rest; `mix` is still in your home holding only the two links and the two names (in their subfolder, if they were in one). The toast ends "(still where they were)". Ctrl+Z → `mix` is whole again and gone from the stick. Ctrl+Y, Ctrl+Z → the same, with no question.
+- [ ] **L19.4** **Cancel:** at a question choose "cancel copy", then try Esc and the × → nothing of `mix` is left on the stick. In a move → `mix` is whole.
+- [ ] **L19.5** **An SMB share** (mounted with `mount -t cifs`, and one opened through the file manager's "Other Locations", which is under `/run/user/<uid>/gvfs/smb-share:…`): paste `mix` → note for each mount whether it asks about the names, and whether the links are made, asked about, or fail.
+- [ ] **L19.6** In your home: add a named pipe (`mkfifo mix/pipe`) and a file you can't read (`chmod 000 mix/secret`), then copy `mix` to another folder in your home → "can't copy a special file" for the pipe and "can't copy one item" for the file; the links and the odd names copy without a question.
+- [ ] **L19.7** **The other ways in:** drag `mix` onto the stick's folder in the other pane; right-click → Copy to… and Move to…; Edit → Paste Special → each asks the same question. In Paste Special the question shows over its dialog.
+- [ ] **L19.8** **It waits its turn:** copy a large folder that has a link late in it to the stick, and while it runs press F2 on a file and start typing → the question doesn't appear over the rename, and the copy's row in the tray says "waiting for your answer". Finish or cancel the rename → the question appears. Press Enter the moment it does → it isn't answered by that key; Enter again a second later picks "skip".
+- [ ] **L19.9** Two windows: start the copy in one and close that window while its question shows → the copy is cancelled and its half-made folder removed.
+- [ ] **L19.10** With Orca: the question is read as it appears (its title, then the text), the buttons by name, and the closing toast.
+
+## L20. Cloud mounts
+
+No real cloud mount has been used: the rules were tested against mount tables written by hand. Any of these will do; note which you used. `rclone mount <remote>: ~/cloud --vfs-cache-mode full -v` (its log shows each file it opens); onedriver; a Google or Nextcloud account in GNOME's Online Accounts, which appears under `/run/user/<uid>/gvfs/`.
+
+- [ ] **L20.1** Open the mount in glasshouse → every file has a cloud mark after its name; hovering it says "on a cloud mount; may need downloading". Folders have none. A file in your home has none.
+- [ ] **L20.2** Browse: open subfolders, sort, switch views, scroll → rclone's log shows listings, and no file opened or downloaded.
+- [ ] **L20.3** With the preview pane open (View → Inspector), select a text file there → "This file is on a cloud mount. A preview may download it." and a "show preview" button; the log shows nothing opened. Press it → the text shows. Space (Quick Look) on another file → it asks too; on the one already asked for → it shows at once.
+- [ ] **L20.4** Find in Files (Ctrl+Shift+F) from a folder that holds both the mount (or a link to it) and ordinary files → matches from the ordinary files only, with a line "N files on a cloud mount weren't searched (they may need downloading)" and "search them too", which then searches them.
+- [ ] **L20.5** Find & Replace from the same folder → the confirm says how many files weren't searched and won't be changed, and they aren't.
+- [ ] **L20.6** **GVfs is not all cloud:** under `/run/user/<uid>/gvfs/`, a Google Drive or Nextcloud folder (`google-drive:…`, `dav:…` or `davs:…`) → its files are marked. A Windows share (`smb-share:…`), an SFTP server (`sftp:…`) and a phone (`mtp:…`) → not marked, and their previews show at once.
+- [ ] **L20.7** `ln -s ~/cloud/<file> ~/to-cloud` → the link in your home has the cloud mark, and its preview asks. A link to a folder there has none.
+- [ ] **L20.8** A USB stick mounted in a folder inside the cloud mount (if you can arrange it) → its files aren't marked.
+- [ ] **L20.9** Unmount the drive and refresh → the marks are gone from links that pointed there, and the app doesn't stall.
+- [ ] **L20.10** With Orca, ↓ onto a file on the mount → "<name>, on a cloud mount; may need downloading" is part of what's read for the row.
+- [ ] **L20.11** davfs2 and other FUSE clients not on glasshouse's list aren't recognised (a known limit): if you use one, note its type in `/proc/mounts` so it can be added.

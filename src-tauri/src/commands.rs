@@ -4,6 +4,7 @@
 pub mod archive;
 pub mod clipboard;
 pub mod config;
+pub mod copy_items;
 pub mod drag_out;
 #[cfg(windows)]
 pub(crate) mod drive_letters;

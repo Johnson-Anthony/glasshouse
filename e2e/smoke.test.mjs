@@ -6,24 +6,26 @@
 // through the OS clipboard, with another app on the other side (xclip on
 // Linux, PowerShell on Windows). Flow 6 (Linux): a folder reached through a
 // symlink. Flow 7 (Linux, where FUSE can be used): a mount that comes and
-// goes while the app runs. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
+// goes while the app runs. Flow 8 (Linux): a folder copied and moved onto a
+// drive that can't hold its links or some of its names, with the questions
+// that asks. Linux: `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, afterEach, before, test } from "node:test";
 
-import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFixture, makeScratch, osClipboard, startDriver } from "./harness.mjs";
+import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver } from "./harness.mjs";
 import { Keys, Session, WebDriverError, waitFor } from "./webdriver.mjs";
 
 const basename = IS_WINDOWS ? win32.basename : posixBasename;
 const samePath = (a, b) => (IS_WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 
-let scratch, home, fixture, driver, session;
+let scratch, home, fixture, fat, driver, session;
 const notes = [];
 /** Every browser-log entry read so far: the driver hands each out once. */
 const browserLog = [];
@@ -66,6 +68,8 @@ before(async () => {
   if (!IS_WINDOWS) {
     mkdirSync(join(env.XDG_CONFIG_HOME, "gtk-3.0"), { recursive: true });
     writeFileSync(join(env.XDG_CONFIG_HOME, "gtk-3.0", "bookmarks"), `${pathToFileURL(fixture.path).href} fixture\nsftp://example.com/x remote\n`);
+    // The "FAT drive" of flow 8: the app has to hear of it as it starts.
+    fat = makeFatFolder(scratch, env);
   }
   driver = await startDriver({ env, wrap, logFile: join(ARTIFACTS, "driver-and-app.log") });
   const start = { deadlineMs: SESSION_DEADLINE_MS };
@@ -125,6 +129,7 @@ after(async () => {
   }
   if (driver) await driver.stop();
   if (notes.length) writeFileSync(join(ARTIFACTS, "notes.txt"), notes.join("\n") + "\n");
+  if (fat) rmSync(fat.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   if (scratch) rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
@@ -802,6 +807,161 @@ test("a mount that comes and goes", { timeout: 180_000, skip: IS_WINDOWS && "dri
   await waitFor("the second mount to leave the devices", async () => !(await devices()).some(d => d.title === second));
   const dialog = await session.execute(() => [...document.querySelectorAll("button")].some(b => /^(ok|cancel)$/.test(b.textContent.trim()) && b.offsetParent !== null));
   assert.equal(dialog, false, "no dialog about any of it");
+});
+
+// Flow 8. A folder going to a drive that can't hold all of it (copy_items.rs). The
+// copy or move stops at each such entry and asks; what's skipped is counted
+// when it ends, and Undo and Redo keep to what was done. The drive is a
+// folder the debug build takes for FAT (makeFatFolder).
+test("a folder with entries its destination can't hold", { timeout: 180_000, skip: IS_WINDOWS && "an NTFS folder can't hold these names, and a symlink needs a privilege there: hand checks (docs/testing/windows.md)" }, async () => {
+  const dir = join(scratch, "items flow");
+  const things = join(dir, "things");
+  const there = join(fat.path, "things");
+  mkdirSync(join(things, "sub"), { recursive: true });
+  mkdirSync(join(dir, "target folder"));
+  writeFileSync(join(dir, "target.txt"), "target\n");
+  writeFileSync(join(dir, "target folder", "deep.txt"), "deep\n");
+  writeFileSync(join(things, "plain.txt"), "plain\n");
+  writeFileSync(join(things, "bad:name.txt"), "bad\n");
+  writeFileSync(join(things, "sub", "inner.txt"), "inner\n");
+  writeFileSync(join(things, "sub", "also?bad.txt"), "also bad\n");
+  symlinkSync(join(dir, "target.txt"), join(things, "shortcut.txt"));
+  symlinkSync(join(dir, "target folder"), join(things, "sub", "linked folder"), "dir");
+  /** Every entry under `root` as "sub/inner.txt", sorted; a link ends in "@". */
+  const tree = (root, under = "") => readdirSync(join(root, under)).sort().flatMap(name => {
+    const rel = under ? `${under}/${name}` : name;
+    const st = lstatSync(join(root, rel));
+    return st.isSymbolicLink() ? [`${rel}@`] : st.isDirectory() ? [rel, ...tree(root, rel)] : [rel];
+  });
+  const whole = ["bad:name.txt", "plain.txt", "shortcut.txt@", "sub", "sub/also?bad.txt", "sub/inner.txt", "sub/linked folder@"];
+  const stayed = ["bad:name.txt", "shortcut.txt@", "sub", "sub/also?bad.txt", "sub/linked folder@"];
+  const went = ["plain.txt", "sub", "sub/inner.txt"];
+  assert.deepEqual(tree(things), whole);
+
+  const names = () => session.execute(() => [...document.querySelectorAll(".pane .row .name")].map(n => n.textContent.trim()));
+  const goTo = async (path, want) => {
+    await session.chord([Keys.CONTROL, "l"]);
+    const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+      const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+      return message?.parentElement?.querySelector("input") ?? null;
+    }));
+    await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${path}${Keys.ENTER}`);
+    await waitFor(`a listing of ${path}`, async () => {
+      const crumb = await session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+      const listed = await names();
+      return crumb === basename(path) && want.every(w => listed.includes(w));
+    }, { timeoutMs: 45_000 });
+  };
+  const select = async name => session.click(await waitFor(`${name} in the list`, () => session.execute(n =>
+    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, name)));
+  /** The question or alert that's open: its title, text and buttons. */
+  const dialog = () => session.execute(() => {
+    const panel = document.querySelector('[role="alertdialog"]');
+    const message = panel?.querySelector("#dialog-message")?.textContent ?? null;
+    return message === null ? null : {
+      title: panel.querySelector("span").textContent,
+      message,
+      buttons: [...panel.querySelectorAll("button")].map(b => b.textContent),
+    };
+  });
+  const press = async label => session.click(await waitFor(`the button "${label}"`, () => session.execute(want =>
+    [...document.querySelectorAll('[role="alertdialog"] button, .toasts button')].find(b => b.textContent === want) ?? null, label)));
+  /** Answers `count` questions, each by its title, and returns them. */
+  const answer = async (count, byTitle) => {
+    const asked = [];
+    for (let i = 0; i < count; i++) {
+      const q = await waitFor(`question ${i + 1} of ${count}`, async () => {
+        const now = await dialog();
+        return now && !asked.some(a => a.message === now.message) ? now : null;
+      });
+      asked.push(q);
+      const label = byTitle[q.title];
+      assert.ok(label, `a question nobody expected: ${JSON.stringify(q)}`);
+      // It arrived unasked, so it takes no answer in its first half second
+      // (UNASKED_GUARD_MS in src/dialogs/DialogHost.tsx): pressed until it
+      // does. Each press is followed by a look, so none lands on the next
+      // question.
+      await waitFor(`"${label}" to answer question ${i + 1}`, async () => {
+        const button = await session.execute(want =>
+          [...document.querySelectorAll('[role="alertdialog"] button')].find(b => b.textContent === want) ?? null, label);
+        if (button) await session.click(button);
+        return (await dialog())?.message !== q.message;
+      });
+    }
+    await waitFor(`no question after the ${count} expected`, async () => (await dialog()) === null);
+    return asked;
+  };
+  const toast = text => waitFor(`a toast saying "${text}"`, () => session.execute(want =>
+    [...document.querySelectorAll(".toasts > div")].some(t => t.textContent.includes(want)), text));
+
+  // Copy. Each link's target goes in its place, each name is skipped: four
+  // questions, one entry at a time.
+  await goTo(dir, ["things"]);
+  await select("things");
+  await session.chord([Keys.CONTROL, "c"]);
+  await goTo(fat.path, []);
+  await session.chord([Keys.CONTROL, "v"]);
+  let asked = await answer(4, { "can't copy a link": "copy target", "can't copy this name": "skip" });
+  assert.deepEqual(asked.map(q => q.title).sort(), ["can't copy a link", "can't copy a link", "can't copy this name", "can't copy this name"]);
+  const link = asked.find(q => q.message.startsWith('"shortcut.txt"'));
+  assert.match(link.message, /^"shortcut\.txt" is a link, and the drive it's going to can't hold links\./);
+  assert.deepEqual(link.buttons, ["×", "cancel copy", "skip all links", "copy all targets", "copy target", "skip"]);
+  assert.ok(asked.some(q => q.message.startsWith('"bad:name.txt": ')), JSON.stringify(asked.map(q => q.message)));
+  await toast("copied what 2 links point to, skipped 2 with a name not allowed there");
+  await waitFor("the copy in the listing", async () => (await names()).includes("things"));
+  assert.deepEqual(tree(there), ["plain.txt", "shortcut.txt", "sub", "sub/inner.txt", "sub/linked folder", "sub/linked folder/deep.txt"]);
+  assert.equal(readFileSync(join(there, "shortcut.txt"), "utf8"), "target\n", "the link's target, as a file of its own");
+  assert.deepEqual(tree(things), whole, "a copy leaves the folder as it was");
+  // The list of what was skipped, from the toast.
+  await press("show skipped");
+  const list = await waitFor("the list of skipped entries", async () => {
+    const now = await dialog();
+    return now?.title === "skipped 2 items" ? now : null;
+  });
+  assert.match(list.message, /^Skipped 2 with a name not allowed there\. The originals are untouched\./);
+  for (const path of [join(things, "bad:name.txt"), join(things, "sub", "also?bad.txt")]) {
+    assert.ok(list.message.includes(`name: ${path}`), list.message);
+  }
+  await press("ok");
+  await waitFor("the list to close", async () => (await dialog()) === null);
+  // Undo takes the copy away.
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the copy undone", () => !existsSync(there));
+  await waitFor("the listing without it", async () => !(await names()).includes("things"));
+
+  // Move. "Skip all" answers for every link and every such name: two
+  // questions for four entries, which stay in a folder that otherwise left.
+  if (!fat.otherDevice) {
+    assert.ok(!process.env.CI, "CI has /dev/shm on a device of its own");
+    notes.push("no /dev/shm on another device here: the move that leaves entries behind went unchecked");
+    return;
+  }
+  await goTo(dir, ["things"]);
+  await select("things");
+  await session.chord([Keys.CONTROL, "x"]);
+  await goTo(fat.path, []);
+  await session.chord([Keys.CONTROL, "v"]);
+  asked = await answer(2, { "can't move a link": "skip all links", "can't move this name": "skip all such names" });
+  assert.deepEqual(asked.map(q => q.title).sort(), ["can't move a link", "can't move this name"]);
+  await toast("skipped 2 links, 2 with a name not allowed there (still where they were)");
+  assert.deepEqual(tree(there), went);
+  assert.deepEqual(tree(things), stayed, "what was skipped is where it was, and nothing else is");
+  // Undo puts the rest back beside it, and the folder it went to is gone.
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the move undone", () => !existsSync(there) && existsSync(join(things, "plain.txt")));
+  assert.deepEqual(tree(things), whole);
+  assert.equal(readFileSync(join(things, "sub", "inner.txt"), "utf8"), "inner\n");
+  // Redo moves the same entries again, and asks nothing.
+  await session.chord([Keys.CONTROL, "y"]);
+  await waitFor("the move redone", () => existsSync(join(there, "sub", "inner.txt")) && !existsSync(join(things, "plain.txt")));
+  assert.equal(await dialog(), null, "Redo asks nothing: the answers were given");
+  assert.deepEqual(tree(there), went);
+  assert.deepEqual(tree(things), stayed);
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the move undone again", () => !existsSync(there) && existsSync(join(things, "plain.txt")));
+  assert.deepEqual(tree(things), whole);
+  // The cut is over as far as later flows go.
+  osClipboard.putText("flow 8 is done");
 });
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {

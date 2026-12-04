@@ -5,11 +5,16 @@
 // already used, a one-time question when a different item has the name, and
 // a skip for folders pasted into themselves.
 // Policy notes: docs/decisions/2026-11-08-paste-conflicts-policy.md
+// An entry the destination can't hold (a link, a name, a pipe) is asked
+// about by the copy itself, where it meets it (`TransferDeps.copy`); what
+// was skipped comes back here for the closing message and for Undo.
+// docs/decisions/2026-12-04-transfers-and-cloud-item-questions.md
+import type { ItemKind, SkippedItem, TransferPolicy, TransferReport } from "./api";
 import { pathOps } from "./paths";
 import { shownName } from "./bidi";
 import { isCancelled } from "./opStore";
 import { errText } from "./errors";
-import { count } from "./locale";
+import { count, formatCount } from "./locale";
 
 // Path rules follow the `windows` flag each entry point is given (the app
 // passes IS_WINDOWS), so both flavors can be tested on any host.
@@ -217,8 +222,13 @@ export interface TransferDeps {
   list: (dir: string) => Promise<readonly ExistingEntry[]>;
   /** Asked once when `conflicts` is non-empty; null cancels the operation. */
   ask: (conflicts: string[], dstDir: string) => Promise<ConflictPolicy | null>;
-  copy: (src: string, dst: string) => Promise<void>;
-  move: (src: string, dst: string) => Promise<void>;
+  /** Copy or move one item. An entry that can't be written at the
+   *  destination is the dep's to settle (the app asks the user): `policy`
+   *  is what the answers so far settled for every entry of a kind, and the
+   *  report's policy goes to the next item. Resolving with nothing means
+   *  all of it went. Rejects when the item failed or was cancelled. */
+  copy: (src: string, dst: string, policy: TransferPolicy) => Promise<TransferReport | void>;
+  move: (src: string, dst: string, policy: TransferPolicy) => Promise<TransferReport | void>;
   trash: (path: string) => Promise<void>;
   /** `path` with its links resolved, to tell that two paths are one place
    *  (`Places`). Without it, paths are compared as they are written. */
@@ -226,12 +236,29 @@ export interface TransferDeps {
   windows: boolean;
 }
 
+/** An item that was copied or moved, all of it or part. */
+export interface DoneItem {
+  src: string;
+  dst: string;
+  /** Entries inside it that were left out (after a move they're still
+   *  under `src`). Absent when all of it went. */
+  left?: SkippedItem[];
+  /** Links inside it (or itself) whose target was copied in their place. */
+  followed?: number;
+}
+
 export interface TransferResult {
   /** What actually happened, for undo entries. */
-  done: Array<{ src: string; dst: string }>;
+  done: DoneItem[];
   /** Existing entries moved to the trash to make room. */
   replaced: string[];
   skipped: Array<{ src: string; reason: SkipReason }>;
+  /** Every entry left out because it couldn't be written where it was
+   *  going and the user chose to skip it: whole items, and entries inside
+   *  the folders in `done`. By source path; a move left them there. */
+  left: SkippedItem[];
+  /** Links whose target was copied in their place. */
+  followed: number;
   failed: Array<{ src: string; error: string }>;
   /** Set when the user cancelled a copy or move partway: how many items
    *  didn't happen, the cancelled one included. Steps before it stand. */
@@ -295,7 +322,7 @@ export async function runTransfer(
   op: TransferOp,
   deps: TransferDeps,
 ): Promise<TransferResult | null> {
-  const res: TransferResult = { done: [], replaced: [], skipped: [], failed: [] };
+  const res: TransferResult = { done: [], replaced: [], skipped: [], left: [], followed: 0, failed: [] };
   let steps: TransferStep[] | null;
   try {
     steps = await planTransfer(items, dstDir, op, deps);
@@ -306,6 +333,8 @@ export async function runTransfer(
   }
   if (!steps) return null;
   const { basename } = pathOps(deps.windows);
+  // "Skip all links" in one item holds for the items after it.
+  let policy: TransferPolicy = {};
   for (const [i, s] of steps.entries()) {
     if (s.action === "skip") { res.skipped.push({ src: s.src, reason: s.reason }); continue; }
     if (s.replace) {
@@ -321,9 +350,18 @@ export async function runTransfer(
       }
     }
     try {
-      if (op === "copy") await deps.copy(s.src, s.dst);
-      else await deps.move(s.src, s.dst);
-      res.done.push({ src: s.src, dst: s.dst });
+      const report = await (op === "copy" ? deps.copy : deps.move)(s.src, s.dst, policy);
+      const item: DoneItem = { src: s.src, dst: s.dst };
+      if (report) {
+        policy = report.policy;
+        res.left.push(...report.skipped);
+        res.followed += report.followed;
+        // The item itself was skipped: nothing was made of it.
+        if (!report.done) continue;
+        if (report.skipped.length > 0) item.left = report.skipped;
+        if (report.followed > 0) item.followed = report.followed;
+      }
+      res.done.push(item);
     } catch (err) {
       if (isCancelled(err)) {
         // The backend removed the partial copy; the rest doesn't start.
@@ -358,6 +396,39 @@ export function conflictMessage(names: string[], dstDir: string, windows: boolea
     `replace: the existing ones go to the ${trash} first.`;
 }
 
+const KIND_COUNT: Record<ItemKind, (n: number) => string> = {
+  link: n => count(n, "link"),
+  name: n => `${formatCount(n)} with a name not allowed there`,
+  special: n => count(n, "special file"),
+  error: n => `${formatCount(n)} that couldn't be read or written`,
+};
+
+/** "2 links, 1 with a name not allowed there": what was left out, by kind. */
+export function leftByKind(left: readonly SkippedItem[]): string {
+  const kinds: ItemKind[] = ["link", "name", "special", "error"];
+  return kinds
+    .map(k => [k, left.filter(s => s.kind === k).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => KIND_COUNT[k](n))
+    .join(", ");
+}
+
+const KIND_LABEL: Record<ItemKind, string> = { link: "link", name: "name", special: "special file", error: "failed" };
+
+/** The entries a transfer left out, for an alert: how many of each kind,
+ *  where they are now, and their paths, at most `cap` of them. Null when
+ *  nothing was left out. */
+export function leftDetails(res: TransferResult, op: TransferOp, cap = 20): string | null {
+  const n = res.left.length;
+  if (n === 0) return null;
+  const where = op === "move"
+    ? (n === 1 ? "It is still where it was." : "They are still where they were.")
+    : (n === 1 ? "The original is untouched." : "The originals are untouched.");
+  const lines = res.left.slice(0, cap).map(s => `${KIND_LABEL[s.kind]}: ${shownName(s.path)}`);
+  if (n > cap) lines.push(`…and ${formatCount(n - cap)} more`);
+  return `Skipped ${leftByKind(res.left)}. ${where}\n\n${lines.join("\n")}`;
+}
+
 /** One-line toast for a finished transfer. */
 export function summarize(
   res: TransferResult,
@@ -366,7 +437,7 @@ export function summarize(
 ): { message: string; variant: "success" | "info" | "warning" } {
   const reasons = (r: SkipReason) => res.skipped.filter(s => s.reason === r).length;
   const parts: string[] = [];
-  if (res.done.length || res.skipped.length + res.failed.length + (res.cancelled ?? 0) === 0) {
+  if (res.done.length || res.skipped.length + res.left.length + res.failed.length + (res.cancelled ?? 0) === 0) {
     parts.push(`${op === "copy" ? "copied" : "moved"} ${countItems(res.done.length)}`);
   }
   if (res.replaced.length) {
@@ -377,11 +448,15 @@ export function summarize(
   if (reasons("into-itself")) {
     parts.push(`skipped ${reasons("into-itself")}: a folder can't go inside itself`);
   }
+  if (res.followed) parts.push(`copied what ${count(res.followed, "link")} ${res.followed === 1 ? "points" : "point"} to`);
+  if (res.left.length) {
+    parts.push(`skipped ${leftByKind(res.left)}${op === "move" ? " (still where they were)" : ""}`);
+  }
   if (res.failed.length) parts.push(`${res.failed.length} failed`);
   if (res.cancelled) {
     parts.push(`cancelled: ${countItems(res.cancelled)} not ${op === "copy" ? "copied" : "moved"}`);
   }
-  const variant = res.failed.length || reasons("into-itself")
+  const variant = res.failed.length || res.left.length || reasons("into-itself")
     ? "warning"
     : res.done.length ? "success" : "info";
   return { message: parts.join(", "), variant };

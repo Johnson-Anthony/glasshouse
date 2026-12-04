@@ -20,7 +20,7 @@ vi.mock("./log", () => ({ logWarn: vi.fn(), logError: vi.fn(), describeForLog: (
 
 const clip = (cut: boolean, paths: string[], extra: Partial<api.ClipboardFiles> = {}): api.ClipboardFiles =>
   ({ cut, items: paths.map(path => ({ path, folder: path.endsWith("/d") })), gone: 0, other: 0, stamp: 3, ...extra });
-const result = (extra: Partial<TransferResult> = {}): TransferResult => ({ done: [], replaced: [], skipped: [], failed: [], ...extra });
+const result = (extra: Partial<TransferResult> = {}): TransferResult => ({ done: [], replaced: [], skipped: [], left: [], followed: 0, failed: [], ...extra });
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
