@@ -110,6 +110,7 @@ import { cloudSkippedNote } from "./cloud";
 import { dropPaths, dropTargetAt, swallowHandOffClicks } from "./dragDrop";
 import { OsDrop } from "./OsDrop";
 import { count, setDateStyle, validDateStyle } from "./locale";
+import { goHome, nextInRegion, nextRegion, noteFocus, PANE_REGIONS, regionKind, regionOf, regionTarget, setRegionHome } from "./regions";
 
 // xterm is most of the terminal's weight, so the drawer is its own chunk,
 // loaded the first time the terminal opens.
@@ -646,6 +647,19 @@ export function App() {
     return () => window.removeEventListener("glasshouse:set-theme", onSetTheme);
   }, []);
 
+  // Each region gets back the control it had when F6 returns to it.
+  useEffect(() => {
+    const h = (e: FocusEvent) => noteFocus(e.target);
+    document.addEventListener("focusin", h);
+    return () => document.removeEventListener("focusin", h);
+  }, []);
+  // The file list Escape and a closed toast give the focus back to.
+  useEffect(() => {
+    setRegionHome(() => paneRootRefs[layout.focus]?.current?.focus());
+    return () => setRegionHome(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.focus]);
+
   // Mirror focusedPane to the html element so CSS can highlight the active
   // pane border. Effect runs whenever focusedPane changes.
   useEffect(() => {
@@ -714,10 +728,38 @@ export function App() {
         cmdState.contextTarget = null;
       }
 
-      // ── Pane cycling (Tab / Shift+Tab / F6 / Shift+F6) ──────────────────
+      // ── Regions (regions.ts) ────────────────────────────────────────────
+      // F6 / Shift+F6: the next or previous region, from anywhere, the
+      // terminal and text fields included. Tab inside the toolbar, a tab
+      // bar, the Inspector, the status bar or the notifications moves
+      // between that region's controls; Escape there goes back to the list.
+      if (e.key === "F6" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const next = nextRegion(e.target as Element | null, e.shiftKey);
+        if (next) {
+          e.preventDefault();
+          const kind = regionKind(next);
+          if (kind === "sidebar" || kind === "terminal" || kind === "inspector") setFocusedPane(kind);
+          regionTarget(next).focus();
+        }
+        return;
+      }
+      const region = regionOf(e.target);
+      if (region && !PANE_REGIONS.has(regionKind(region) ?? "")) {
+        if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          nextInRegion(region, e.target as Element, e.shiftKey)?.focus();
+          return;
+        }
+        if (e.key === "Escape" && !inText) {
+          goHome();
+          return;
+        }
+      }
+
+      // ── Pane cycling (Tab / Shift+Tab) ──────────────────────────────────
       // Cycles major app panes rather than DOM-focusable controls: the spec
       // (Task #18) specifically rejects the webpage Tab-order behaviour.
-      if (!inText && (e.key === "Tab" || e.key === "F6") && !e.ctrlKey && !e.metaKey) {
+      if (!inText && e.key === "Tab" && !e.ctrlKey && !e.metaKey) {
         // Pass through when xterm owns focus so its keybinds still work.
         const termDrawer = document.querySelector(".term-drawer");
         const termActive = focusedPane === "terminal" && !!termDrawer?.contains(e.target as Node);

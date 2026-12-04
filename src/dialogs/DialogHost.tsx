@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { errText } from "../errors";
+import { goHome } from "../regions";
 import { defused } from "../bidi";
 import { useModal } from "./modal";
 import { onDialogPanels, openDialogPanels, useDialogPanel } from "./dialogPanel";
@@ -232,6 +233,26 @@ export function DialogHost() {
   const promptBusy = useRef(false);
   const [toasts, setToasts] = useState<ToastState[]>([]);
   const toastIdRef = useRef(0);
+  // A toast that goes while the focus is in it hands the focus on: to the
+  // next toast's first control, or back to the file list (regions.ts).
+  const toastsRef = useRef<HTMLDivElement>(null);
+  const refocusToasts = useRef(false);
+  const removeToast = (id: number) => {
+    const box = toastsRef.current?.querySelector(`[data-toast-id="${id}"]`);
+    if (box?.contains(document.activeElement)) refocusToasts.current = true;
+    setToasts((prev) => prev.filter((x) => x.id !== id));
+  };
+  const removeToastRef = useRef(removeToast);
+  removeToastRef.current = removeToast;
+  useLayoutEffect(() => {
+    if (!refocusToasts.current) return;
+    refocusToasts.current = false;
+    const a = document.activeElement;
+    if (a && a !== document.body) return;
+    const last = toastsRef.current?.lastElementChild as HTMLElement | null;
+    if (last) (last.querySelector<HTMLElement>("button") ?? last).focus();
+    else goHome();
+  }, [toasts]);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -300,9 +321,13 @@ export function DialogHost() {
         // A sticky one has no timer: only its "dismiss" button closes it.
         if (t.sticky) return;
         const ms = opts.timeout ?? 2600;
-        window.setTimeout(() => {
-          setToasts((prev) => prev.filter((x) => x.id !== id));
-        }, ms);
+        // Not while the keyboard is in it: it waits until the focus leaves.
+        const expire = () => {
+          const box = toastsRef.current?.querySelector(`[data-toast-id="${id}"]`);
+          if (box?.contains(document.activeElement)) window.setTimeout(expire, 1000);
+          else removeToastRef.current(id);
+        };
+        window.setTimeout(expire, ms);
       },
     };
     dialogApiRef = api;
@@ -631,7 +656,7 @@ export function DialogHost() {
       {/* Always in the page, also when empty: a screen reader only reads
           what's added to a live region that was already there. */}
       {(
-        <div className="toasts" role="status" aria-live="polite" aria-atomic="false" style={{
+        <div ref={toastsRef} className="toasts" role="status" aria-live="polite" aria-atomic="false" aria-label="Notifications" data-region="toasts" style={{
           position: "fixed",
           right: 16, bottom: 44,
           zIndex: 350,
@@ -639,7 +664,7 @@ export function DialogHost() {
           pointerEvents: "none",
         }}>
           {toasts.map(t => (
-            <div key={t.id} style={{
+            <div key={t.id} data-toast-id={t.id} tabIndex={-1} style={{
               background: "var(--bg-2, #16161e)",
               border: `1px solid ${variantColor(t.variant)}`,
               borderRadius: 4,
@@ -657,7 +682,7 @@ export function DialogHost() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (!t.sticky) setToasts(prev => prev.filter(x => x.id !== t.id));
+                    if (!t.sticky) removeToast(t.id);
                     t.action?.run();
                   }}
                   style={toastBtn(variantColor(t.variant))}
@@ -666,7 +691,7 @@ export function DialogHost() {
               {t.sticky && (
                 <button
                   type="button"
-                  onClick={() => setToasts(prev => prev.filter(x => x.id !== t.id))}
+                  onClick={() => removeToast(t.id)}
                   style={toastBtn("var(--fg-3)")}
                 >dismiss</button>
               )}

@@ -143,7 +143,7 @@ export function StatusBar({ items, selectedCount, totalCount, folderSize, select
   const left = items.filter(id => LEFT_ITEMS.has(id));
   const right = items.filter(id => !LEFT_ITEMS.has(id));
   return (
-    <div className="statusbar">
+    <div className="statusbar" role="group" aria-label="Status bar" data-region="status" tabIndex={-1}>
       {left.map(id => <React.Fragment key={id}>{segment(id)}</React.Fragment>)}
       <div className="spacer"></div>
       {right.map(id => <React.Fragment key={id}>{segment(id)}</React.Fragment>)}

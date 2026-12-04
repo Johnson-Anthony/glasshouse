@@ -1094,6 +1094,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
       ref={sidebarRef}
       className="sidebar"
       aria-label="Sidebar"
+      data-region="sidebar"
       tabIndex={-1}
       onMouseDown={() => { if (onActivate) onActivate(); }}
       onFocus={() => { if (onActivate) onActivate(); }}

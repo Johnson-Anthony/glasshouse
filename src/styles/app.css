@@ -2680,6 +2680,16 @@ html.tab-dragging, html.tab-dragging * { cursor: grabbing !important; }
   white-space: nowrap;
 }
 
+/* An empty cell's placeholder dash, drawn here rather than written in the
+   page: WebKitGTK keeps aria-hidden text in a cell's text, so Orca would read
+   it. The "/ ''" gives it no text for assistive technology; an engine that
+   doesn't know that form keeps the plain one. */
+.dash::before {
+  content: "—";
+  content: "—" / "";
+  color: var(--fg-4);
+}
+
 /* The tablist wraps the tabs without a box of its own, so the tab bar's
    layout (and a dragged tab's hit test) is as it was. */
 .tab-list { display: contents; }

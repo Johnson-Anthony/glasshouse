@@ -180,7 +180,12 @@ function TermPane({ profile, cwd, visible, open, follow, screenReader, height, o
 
     // F11 is the window's (Full Screen) here as everywhere: xterm would
     // send it to the shell and stop it, and the keymap would never see it.
-    term.attachCustomKeyEventHandler(e => !(e.key === "F11" && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey));
+    // F6 and Shift+F6 are the window's too: they move to the next region
+    // (regions.ts), so the keyboard can leave the terminal.
+    term.attachCustomKeyEventHandler(e => !(
+      (e.key === "F11" && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) ||
+      (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey)
+    ));
 
     term.onData(d => {
       promptRef.current.input(d, term.buffer.active.type === "alternate");
@@ -461,7 +466,7 @@ export function TerminalDrawer({ open, cwd, profile, follow, screenReader = fals
   };
 
   return (
-    <div ref={drawerRef} className={"term-drawer" + (open && placed ? " open" : "")} style={{ height }}>
+    <div ref={drawerRef} className={"term-drawer" + (open && placed ? " open" : "")} style={{ height }} role="region" aria-label="Terminal" data-region="terminal">
       <div className="term-resize" onMouseDown={onDragStart} title="drag to resize" />
       <div className="term-head">
         {tabs.map(t => {
