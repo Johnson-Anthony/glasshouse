@@ -26,7 +26,8 @@ export function FolderPickerDialog({ initialPath, title, onClose, onPick }: Fold
 
   useEffect(() => {
     void (async () => {
-      setDriveList(await apiDrives());
+      // A volume that isn't mounted has no folder to pick.
+      setDriveList((await apiDrives()).filter(d => d.mounted));
       if (!initialPath) {
         const h = await apiHomeDir();
         if (h) setCwd(h);

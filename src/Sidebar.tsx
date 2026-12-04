@@ -20,17 +20,6 @@ interface TreeNodeState {
   // children are stored in a sibling map keyed by path
 }
 
-function formatSidebarBytes(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0B";
-  const units = ["B", "K", "M", "G", "T", "P"];
-  let v = n;
-  let ui = 0;
-  while (v >= 1024 && ui < units.length - 1) { v /= 1024; ui++; }
-  if (v >= 100) return `${v.toFixed(0)}${units[ui]}`;
-  if (v >= 10) return `${v.toFixed(1)}${units[ui]}`;
-  return `${v.toFixed(1)}${units[ui]}`;
-}
-
 /** Which tags the sidebar and the tag picker always offer, used or not:
  *  a generic set for new users; settings saved before it keep the
  *  original five (TweakState.tagSet). */
@@ -1000,7 +989,6 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
                    onRowContext(e, d.letter, "drive", d);
                  }}
                  style={{gridTemplateColumns: remove ? "16px 1fr auto" : "16px 1fr"}}
-                 aria-label={deviceDescription(d)}
                  title={d.mounted ? displayText(d.letter) : deviceDescription(d)}>
               <span className="ic" aria-hidden="true">{deviceIcon(d)}</span>
               <div className="sb-device-text">

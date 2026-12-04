@@ -265,10 +265,13 @@ fn shows(m: &Mount, viewer: &Viewer) -> bool {
     if PSEUDO.contains(&fs) || is_appimage(m) || in_dot_folder(&m.point) {
         return false;
     }
-    if under_any(&m.point, SYSTEM) && !USER_UNDER_SYSTEM.iter().any(|d| m.point != *d && within(&m.point, d)) {
+    let user_place = user_place(&m.point, viewer);
+    // What's under the viewer's own home is theirs, wherever the home is
+    // (`/var/home/ann` on an image-based system, a service's under `/var/lib`).
+    let in_home = !viewer.home.is_empty() && viewer.home != "/" && m.point != viewer.home && within(&m.point, &viewer.home);
+    if under_any(&m.point, SYSTEM) && !in_home && !USER_UNDER_SYSTEM.iter().any(|d| m.point != *d && within(&m.point, d)) {
         return false;
     }
-    let user_place = user_place(&m.point, viewer);
     if NETWORK.contains(&fs) {
         return true;
     }

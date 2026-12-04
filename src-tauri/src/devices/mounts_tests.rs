@@ -194,6 +194,26 @@ fn a_home_folder_on_a_network_share_is_a_network_row() {
 }
 
 #[test]
+fn a_mount_in_the_home_folder_shows_wherever_the_home_is() {
+    // A home under a folder the system owns: an account under /var/lib, or
+    // a test's scratch home under /tmp.
+    let table = "28 1 259:6 / / rw - ext4 /dev/nvme0n1p6 rw\n\
+                 60 28 0:60 / /tmp rw - tmpfs tmpfs rw\n\
+                 61 60 0:61 / /tmp/scratch/home/remote rw - fuse.sshfs ann@host:/srv rw\n\
+                 62 60 0:62 / /tmp/scratch/home/merged rw - fuse.fuse-overlayfs fuse-overlayfs rw\n\
+                 63 60 0:63 / /tmp/scratch/home/.cache/doc rw - fuse.portal portal rw\n\
+                 64 60 0:64 / /tmp/elsewhere rw - fuse.sshfs ann@host:/srv rw\n\
+                 65 28 0:65 / /var/lib/kiosk/share rw - cifs //nas/share rw\n";
+    assert_eq!(
+        rows(table, "/tmp/scratch/home"),
+        want(&[("/", Kind::Disk), ("/tmp/scratch/home/merged", Kind::Other), ("/tmp/scratch/home/remote", Kind::Network)])
+    );
+    assert_eq!(rows(table, "/var/lib/kiosk"), want(&[("/", Kind::Disk), ("/var/lib/kiosk/share", Kind::Network)]));
+    // For anyone else, none of them is a place of theirs.
+    assert_eq!(rows(table, "/home/ann"), want(&[("/", Kind::Disk)]));
+}
+
+#[test]
 fn zfs_datasets_show_outside_the_system_folders() {
     let table = "28 1 0:30 / / rw - zfs rpool/ROOT/ubuntu rw,xattr\n\
 29 28 0:31 / /home rw - zfs rpool/home rw\n\

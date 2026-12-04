@@ -2,11 +2,12 @@
 // The sidebar tree against a fake disk: it watches the open folders on show,
 // lists a folder again when the watcher reports it, drops what it kept for a
 // folder that's gone, and a row whose folder is gone goes away when clicked
-// instead of opening.
+// instead of opening. And the DEVICES group: it's told about changes only
+// while it's on show, and nothing is mounted except by a click.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileEntry } from "./api";
+import type { Drive, FileEntry } from "./api";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -14,6 +15,7 @@ import type { FileEntry } from "./api";
 const fake = vi.hoisted(() => ({
   folders: new Set<string>(),
   onFsChanged: [] as Array<(e: { payload: string }) => void>,
+  onDevices: [] as Array<(e: { payload: unknown }) => void>,
 }));
 vi.mock("./api", () => {
   const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
@@ -30,6 +32,8 @@ vi.mock("./api", () => {
     pathKind: vi.fn(async (p: string) => (fake.folders.has(p) ? "folder" : null)),
     homeDir: vi.fn(async () => "/h"),
     drives: vi.fn(async () => []),
+    devicesWatch: vi.fn(async () => {}),
+    devicesUnwatch: vi.fn(async () => {}),
     listWslDistros: vi.fn(async () => []),
     pickDirectory: vi.fn(async () => null),
     watchDir: vi.fn(async () => {}),
@@ -40,13 +44,23 @@ vi.mock("./api", () => {
   };
 });
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (_name: string, cb: (e: { payload: string }) => void) => {
+  listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
+    if (name === "devices-changed") {
+      fake.onDevices.push(cb);
+      return () => { fake.onDevices = fake.onDevices.filter(f => f !== cb); };
+    }
     fake.onFsChanged.push(cb);
     return () => { fake.onFsChanged = fake.onFsChanged.filter(f => f !== cb); };
   }),
 }));
+// Mounting and ejecting themselves are the backend's.
+vi.mock("./deviceActions", () => ({
+  mountDevice: vi.fn(async () => "/run/media/ann/DATA"),
+  removeDevice: vi.fn(async () => true),
+}));
 
-import { readDir, unwatchDir, watchDir } from "./api";
+import { devicesUnwatch, devicesWatch, drives, readDir, unwatchDir, watchDir } from "./api";
+import { mountDevice, removeDevice } from "./deviceActions";
 import { REFRESH_GAP_MS } from "./refreshGate";
 import { Sidebar } from "./Sidebar";
 
@@ -76,6 +90,7 @@ beforeEach(async () => {
   localStorage.clear();
   fake.folders = new Set(["/h", "/h/a", "/h/a/x", "/h/b"]);
   fake.onFsChanged = [];
+  fake.onDevices = [];
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -228,5 +243,165 @@ describe("the sidebar's tags", () => {
   it("keeps the original five for settings saved before", async () => {
     await show({ tags: { "/h/a": ["school"] }, tagSet: "classic" });
     expect(tagRows()).toEqual(["project0", "school1", "secret0", "review0", "archive0"]);
+  });
+});
+
+describe("the sidebar's devices", () => {
+  const GB = 1024 ** 3;
+  const device = (over: Partial<Drive>): Drive => ({
+    letter: "/", label: "", total: 100 * GB, free: 40 * GB, fs: "ext4", id: "mount:/", kind: "disk",
+    mounted: true, can_mount: false, can_unmount: false, can_eject: false, ...over,
+  });
+  const ROOT = device({});
+  const STICK = device({ letter: "/run/media/ann/STICK", label: "STICK", fs: "vfat", id: "/org/freedesktop/UDisks2/block_devices/sdb1", kind: "removable", can_unmount: true, can_eject: true });
+  const DATA = device({ letter: "", label: "DATA", fs: "ntfs", id: "/org/freedesktop/UDisks2/block_devices/sdc1", kind: "removable", mounted: false, can_mount: true });
+
+  const group = () => host.querySelector('[data-sb-group-title="DEVICES"]')!.closest(".sb-group")!;
+  const deviceRows = () => [...group().querySelectorAll<HTMLElement>(".sb-device")];
+  const names = () => deviceRows().map(r => r.querySelector(".sb-device-name")!.textContent);
+  const rowNamed = (name: string) => deviceRows().find(r => r.querySelector(".sb-device-name")!.textContent === name)!;
+  // The backend's new list, as its watcher sends it.
+  const announce = async (list: unknown) => {
+    act(() => { for (const cb of fake.onDevices) cb({ payload: list }); });
+    await settle();
+  };
+  const setVisibility = async (state: "visible" | "hidden") => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await settle();
+  };
+  afterEach(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  });
+
+  it("asks to be told about changes while the group is on show, and reads the list once", () => {
+    expect(vi.mocked(devicesWatch)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(drives)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(devicesUnwatch)).not.toHaveBeenCalled();
+    expect(fake.onDevices).toHaveLength(1);
+  });
+
+  it("shows each new list the backend sends", async () => {
+    await announce([ROOT, STICK, DATA]);
+    expect(names()).toEqual(["/", "STICK", "DATA"]);
+    expect(rowNamed("STICK").querySelector(".sb-device-detail")!.textContent).toBe("60.0G / 100G · vfat");
+    expect(rowNamed("DATA").querySelector(".sb-device-detail")!.textContent).toBe("not mounted · ntfs");
+    expect(rowNamed("DATA").classList.contains("unmounted")).toBe(true);
+    // A mounted row's tooltip is where it is.
+    expect(rowNamed("STICK").title).toBe("/run/media/ann/STICK");
+    // The stick is pulled out.
+    await announce([ROOT]);
+    expect(names()).toEqual(["/"]);
+  });
+
+  it("stops being told while the group is collapsed", async () => {
+    await click(host.querySelector('[data-sb-group-title="DEVICES"]')!);
+    expect(vi.mocked(devicesUnwatch)).toHaveBeenCalledTimes(1);
+    expect(fake.onDevices).toHaveLength(0);
+    expect(deviceRows()).toHaveLength(0);
+    await click(host.querySelector('[data-sb-group-title="DEVICES"]')!);
+    expect(vi.mocked(devicesWatch)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(drives)).toHaveBeenCalledTimes(2); // what changed meanwhile
+    expect(fake.onDevices).toHaveLength(1);
+  });
+
+  it("stops being told while the window is hidden, and catches up when it's back", async () => {
+    await setVisibility("hidden");
+    expect(vi.mocked(devicesUnwatch)).toHaveBeenCalledTimes(1);
+    expect(fake.onDevices).toHaveLength(0);
+    vi.mocked(drives).mockResolvedValueOnce([ROOT, STICK]);
+    await setVisibility("visible");
+    expect(vi.mocked(devicesWatch)).toHaveBeenCalledTimes(2);
+    expect(names()).toEqual(["/", "STICK"]);
+  });
+
+  it("stops being told when the sidebar goes", () => {
+    act(() => root.unmount());
+    expect(vi.mocked(devicesUnwatch)).toHaveBeenCalledTimes(1);
+    expect(fake.onDevices).toHaveLength(0);
+    root = createRoot(host);
+  });
+
+  it("opens a mounted device on a click, mounting nothing", async () => {
+    await announce([ROOT, STICK, DATA]);
+    await click(rowNamed("STICK"));
+    expect(goTo).toHaveBeenCalledWith("/run/media/ann/STICK");
+    expect(vi.mocked(mountDevice)).not.toHaveBeenCalled();
+  });
+
+  it("mounts a device that isn't mounted only when its row is clicked, then opens it", async () => {
+    await announce([ROOT, STICK, DATA]);
+    // Listing it, and every list after, mounts nothing.
+    await announce([ROOT, DATA]);
+    expect(vi.mocked(mountDevice)).not.toHaveBeenCalled();
+    await click(rowNamed("DATA"));
+    expect(vi.mocked(mountDevice)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mountDevice)).toHaveBeenCalledWith(DATA);
+    expect(goTo).toHaveBeenCalledWith("/run/media/ann/DATA");
+  });
+
+  it("goes nowhere when the mount was declined", async () => {
+    vi.mocked(mountDevice).mockResolvedValueOnce(null);
+    await announce([ROOT, DATA]);
+    await click(rowNamed("DATA"));
+    expect(vi.mocked(mountDevice)).toHaveBeenCalledTimes(1);
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing to click on a volume that can't be mounted from here", async () => {
+    await announce([ROOT, { ...DATA, can_mount: false }]);
+    await click(rowNamed("DATA"));
+    expect(vi.mocked(mountDevice)).not.toHaveBeenCalled();
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it("has a button that ejects a removable drive without opening it", async () => {
+    await announce([ROOT, STICK, device({ letter: "/mnt/share", id: "mount:/mnt/share", kind: "network", fs: "nfs4" })]);
+    expect(rowNamed("/").querySelector(".sb-eject")).toBeNull();
+    expect(rowNamed("share").querySelector(".sb-eject")).toBeNull();
+    const button = rowNamed("STICK").querySelector<HTMLButtonElement>(".sb-eject")!;
+    expect(button.getAttribute("aria-label")).toBe("Eject STICK");
+    await click(button);
+    expect(vi.mocked(removeDevice)).toHaveBeenCalledWith(STICK, "Eject");
+    expect(goTo).not.toHaveBeenCalled();
+    // The list is read again once it's done.
+    expect(vi.mocked(drives)).toHaveBeenCalledTimes(2);
+  });
+
+  it("unmounts with the button where the drive can't be ejected", async () => {
+    const part = { ...STICK, can_eject: false };
+    await announce([ROOT, part]);
+    const button = rowNamed("STICK").querySelector<HTMLButtonElement>(".sb-eject")!;
+    expect(button.getAttribute("aria-label")).toBe("Unmount STICK");
+    await click(button);
+    expect(vi.mocked(removeDevice)).toHaveBeenCalledWith(part, "Unmount");
+  });
+
+  it("shows a label as text, whatever it holds", async () => {
+    const markup = '<img src=x onerror="window.pwned=1"><b>bold</b>';
+    await announce([ROOT, { ...STICK, label: markup }, { ...DATA, label: `A${String.fromCharCode(0x202e)}B${String.fromCharCode(0x07)}` }]);
+    expect(names()).toEqual(["/", markup, "AB"]);
+    expect(group().querySelector("img, b")).toBeNull();
+    expect((window as { pwned?: number }).pwned).toBeUndefined();
+  });
+
+  it("takes a list that isn't one as no devices", async () => {
+    await announce([ROOT, STICK]);
+    await announce("not a list");
+    expect(deviceRows()).toHaveLength(0);
+    await announce([null, 7, { letter: "/mnt/x" }]);
+    expect(names()).toEqual(["x"]);
+  });
+
+  it("passes the device to the row's menu", async () => {
+    const onRowContext = vi.fn();
+    act(() => root.render(
+      <Sidebar activePath="/elsewhere" onGoTo={goTo} pins={[]} onAddPin={noop} tags={{}} onRowContext={onRowContext}
+               savedRemotes={[]} onOpenConnectDialog={noop} onRemoteClick={noop} />,
+    ));
+    await announce([ROOT, DATA]);
+    act(() => { rowNamed("DATA").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    expect(onRowContext).toHaveBeenCalledTimes(1);
+    expect(onRowContext.mock.calls[0].slice(1)).toEqual(["", "drive", DATA]);
   });
 });

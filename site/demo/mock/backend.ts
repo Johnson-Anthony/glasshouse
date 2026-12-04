@@ -6,10 +6,11 @@ import { GitRepo } from "./git";
 import { FakeShell } from "./shell";
 import { Vfs, basename, join, parent, type VNode } from "./vfs";
 
+// What the app lists on Linux: the system's own partitions (/boot/efi) don't show.
+const fixed = { kind: "disk", mounted: true, can_mount: false, can_unmount: false, can_eject: false };
 const DRIVES = [
-  { letter: "/", label: "", total: 512e9, free: 301e9, fs: "ext4" },
-  { letter: "/boot/efi", label: "", total: 536e6, free: 498e6, fs: "vfat" },
-  { letter: "/mnt/data", label: "data", total: 2e12, free: 1.1e12, fs: "btrfs" },
+  { ...fixed, letter: "/", label: "", total: 512e9, free: 301e9, fs: "ext4", id: "mount:/" },
+  { ...fixed, letter: "/mnt/data", label: "data", total: 2e12, free: 1.1e12, fs: "btrfs", id: "mount:/mnt/data" },
 ];
 
 /** The drive a path is on: the longest mount point holding it. */
