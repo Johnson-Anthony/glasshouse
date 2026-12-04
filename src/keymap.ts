@@ -2,7 +2,7 @@
 // findBinding() for the first binding an event matches, calls preventDefault
 // and either dispatches its command label (`send`) or runs one of the few
 // App-local actions that aren't commands (`run`). Stateful or DOM-bound keys
-// stay in App: the second key of a Ctrl+G git chord, Tab/F6 pane cycling,
+// stay in App: the second key of a Ctrl+G git chord, Tab/F6 pane and region moves,
 // and Escape (which closes overlays without consuming the key).
 //
 // Matching: modifiers named in `combo` must be down, the others must be up
@@ -146,7 +146,7 @@ const BINDINGS: KeyBinding[] = [
   { combo: "F2", any: ["Ctrl", "Shift", "Alt"], pane: true, send: "Rename" },
   { combo: "F1", any: ["Ctrl", "Shift", "Alt"], run: "cheatsheet" },
   { combo: "Ctrl+?", any: ["Shift", "Alt"], run: "cheatsheet" },
-  // F6 cycles panes (in App), so Move to… has no key.
+  // F6 moves between regions (in App), so Move to… has no key.
   { combo: "Shift+Delete", any: ["Ctrl", "Alt"], pane: true, send: "Delete Permanently", cheat: { label: "Delete permanently", group: "Edit", keys: "Shift+Del" } },
   { combo: "Delete", any: ["Ctrl", "Alt"], pane: true, send: "Move to Trash" },
   { combo: "Backspace", any: ["Shift"], send: "Up", cheat: { label: "Open parent", group: "Navigate" } },
@@ -178,6 +178,14 @@ const CODE_CHEATS: CheatEntry[] = [
   { label: "Close a menu", keys: "Esc", group: "Menus" },
   { label: "Jump to a file by name", keys: "Type its first letters", group: "Navigate" },
   { label: "Clear the selection", keys: "Esc", group: "Edit" },
+  // Regions (regions.ts, App.tsx).
+  { label: "Next or previous part of the window (tab bar, toolbar, sidebar, files, Inspector, terminal, status bar, notifications)", keys: "F6 or Shift+F6", group: "Navigate" },
+  { label: "Sidebar, file panes and terminal in turn", keys: "Tab or Shift+Tab", group: "Navigate" },
+  { label: "Next control in the toolbar, a tab bar, the Inspector, the status bar or a notification", keys: "Tab", group: "Navigate" },
+  { label: "Back to the file list from the toolbar, a tab bar, the Inspector or the status bar", keys: "Esc", group: "Navigate" },
+  { label: "Sidebar: walk the groups and rows; open or close one", keys: "↑ ↓ → ←", group: "Navigate" },
+  { label: "Sidebar: a row's or a group's menu", keys: "Menu or Shift+F10", group: "Menus" },
+  { label: "Sidebar: move a group", keys: "Alt+↑ Alt+↓", group: "View" },
   // Miller columns (FilePane's `millerKeys`).
   { label: "Miller columns: parent folder, open, down, up", keys: "h l j k or ← → ↓ ↑", group: "Navigate" },
 ];

@@ -141,6 +141,9 @@ describe("the list modes: a grid", () => {
     expect(file.querySelector(".ic")!.getAttribute("aria-label")).toBeNull();
     expect(file.querySelector(".ic i")!.getAttribute("aria-hidden")).toBe("true");
     expect(dir.querySelector(".c-tag span")!.getAttribute("aria-hidden")).toBe("true");
+    // The dashes are drawn by CSS: no text in the cell (WebKitGTK would read it).
+    expect(dir.querySelector(".c-tag")!.textContent).toBe("");
+    expect(dir.querySelector(".c-tag .dash")).not.toBeNull();
     expect(file.querySelector(".c-git")!.getAttribute("aria-label")).toBe("modified");
     expect(file.querySelector(".name")!.textContent).toBe("notes.md");
   });
@@ -302,6 +305,9 @@ describe("the card modes: a listbox", () => {
     expect(dir.querySelector(".ic")!.getAttribute("aria-hidden")).toBe("true");
     expect(dir.querySelector(".name")!.textContent).toBe("src, folder");
     expect(file.querySelector(".name")!.textContent).toBe("a.txt");
+    // Named whole too, as WebKitGTK leaves the hidden ", folder" out.
+    expect(dir.getAttribute("aria-label")).toBe("src, folder");
+    expect(file.hasAttribute("aria-label")).toBe(false);
     expect(active()).toBe(dir);
   });
 });

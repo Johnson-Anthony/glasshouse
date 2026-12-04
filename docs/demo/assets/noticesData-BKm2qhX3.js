@@ -1,4 +1,4 @@
-import{n as t,o,q as i,I as r}from"./index-3NePj5mF.js";const s=`# Bundled fonts: sources and licenses
+import{n as t,o,q as i,I as r}from"./index-Dxe-ULkc.js";const s=`# Bundled fonts: sources and licenses
 
 Every font file in this folder, where it came from, and the license texts that cover it. \`src/offline.test.ts\` checks that each font file is listed here and that every linked file exists.
 
