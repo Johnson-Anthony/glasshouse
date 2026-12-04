@@ -95,6 +95,8 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **The open and save dialog appears with the folder already listed.** A folder that takes long to list shows the dialog at once, with the folder loading.
+- The log records how long each open and save dialog took to show its files, step by step, and warns when one takes over a second.
 - **Double-clicking a zip opens it in glasshouse.** To go back to the old behaviour, set Preferences → files → open archives to "with the default app". Open With is unchanged.
 - Enter on a tar.gz, tar.zst or 7z offers Extract Here, Extract To… or the default app.
 - Open With no longer lists apps meant only for another desktop.
@@ -158,6 +160,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **glasshouse's open and save dialog no longer stutters or sits empty for a second when an app opens it.** It now draws without the GPU, which on some graphics drivers could hold the dialog's start for about a second.
 - **Linux AppImage: programs glasshouse starts** (Open With apps, terminals, scripts, git, archive tools, the terminal panel's shell) **now get your session's environment instead of the AppImage's,** so they use your theme and system libraries and start in the right folder.
 - Linux AppImage: apps started from glasshouse no longer keep its image mounted after it quits.
 - **The terminal panel had no `TERM` when glasshouse was started from the app menu,** so colors and full-screen programs didn't work. It now sets `TERM=xterm-256color` and `COLORTERM=truecolor`.

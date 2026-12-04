@@ -51,8 +51,9 @@ pub const READ_CAP: u64 = 256 * 1024 * 1024;
 const INDEX_READ_CAP: u64 = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 500_000;
 
-/// How many archives' indexes are kept.
-const KEPT: usize = 4;
+/// How many archives' indexes are kept. Tests share the one cache and run
+/// side by side, so there it holds enough that none pushes out another's.
+const KEPT: usize = if cfg!(test) { 256 } else { 4 };
 
 /// The most bytes of a link entry's target that are read.
 const LINK_TARGET_MAX: u64 = 4096;

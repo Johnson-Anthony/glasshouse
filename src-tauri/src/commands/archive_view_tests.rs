@@ -10,6 +10,12 @@ use crate::commands::copy_items::Rules;
 use crate::commands::fs_ops::copy_path;
 use crate::commands::testing::{put, read, s, tree, Scratch};
 
+/// `rel` under `base` one name at a time, so the result has the platform's
+/// separator throughout, as the paths the code gives back do.
+fn under(base: &Path, rel: &str) -> PathBuf {
+    rel.split('/').fold(base.to_path_buf(), |p, name| p.join(name))
+}
+
 /// A zip of `entries` (a name ending in `/` is a folder), deflated.
 fn zipped(path: &Path, entries: &[(&str, &str)]) {
     let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
@@ -173,7 +179,7 @@ fn a_listing_has_the_folder_s_entries_and_the_folders_only_names_imply() {
     let docs = list(&zip.join("docs"));
     assert_eq!(docs.archive.as_ref().unwrap().inner, "docs");
     assert_eq!(names(&docs), ["a.md", "deep/"]);
-    assert_eq!(docs.entries.iter().find(|e| e.name == "deep").unwrap().path, s(&zip.join("docs/deep")));
+    assert_eq!(docs.entries.iter().find(|e| e.name == "deep").unwrap().path, s(&under(&zip, "docs/deep")));
     assert_eq!(names(&list(&zip.join("docs/deep"))), ["b.rs"]);
     assert_eq!(names(&list(&zip.join("empty"))), [] as [&str; 0]);
 
@@ -350,7 +356,7 @@ fn an_encrypted_entry_is_listed_and_says_it_needs_a_password() {
     let report = extract(&zip.join("box"), &d.join("box"), &op).unwrap();
     assert!(report.done);
     assert_eq!(report.skipped.len(), 1);
-    assert_eq!(report.skipped[0].path, s(&zip.join("box/secret.txt")));
+    assert_eq!(report.skipped[0].path, s(&under(&zip, "box/secret.txt")));
     let asked = lock(&asked).clone();
     assert_eq!(asked[0]["kind"], "error");
     assert_eq!(asked[0]["canFollow"], false);
@@ -639,7 +645,7 @@ fn place_kind_measure_and_the_name_search_go_by_the_index() {
 
     let mut found = search_names(&s(&zip), "readme", 50, &Op::untracked()).unwrap().unwrap();
     found.sort();
-    assert_eq!(found, [s(&zip.join("docs/Readme.md")), s(&zip.join("docs/deep/readme-old.md"))]);
+    assert_eq!(found, [s(&under(&zip, "docs/Readme.md")), s(&under(&zip, "docs/deep/readme-old.md"))]);
     assert_eq!(search_names(&s(&zip.join("docs/deep")), "readme", 50, &Op::untracked()).unwrap().unwrap().len(), 1);
     assert_eq!(search_names(&s(&zip), "e", 1, &Op::untracked()).unwrap().unwrap().len(), 1);
     assert!(search_names(&s(d.path()), "readme", 50, &Op::untracked()).is_none());

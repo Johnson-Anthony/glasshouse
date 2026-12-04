@@ -213,6 +213,62 @@ describe("useTabState seed", () => {
     // The seed's lists aren't the tab's: navigating left them as they were.
     expect(seed.back).toEqual(["/x"]);
   });
+
+  const remount = (s: TabSeed) => {
+    act(() => root.unmount());
+    vi.mocked(readDir).mockClear();
+    seed = s;
+    root = createRoot(host);
+    act(() => root.render(<Host />));
+  };
+  const blank = { back: [], forward: [], search: "", tagFilter: null };
+
+  it("with the rows already listed, renders them at once and doesn't list again", async () => {
+    remount({ ...blank, listed: { hidden: true, entries: [entry("/w", "seeded")] } });
+    // The first render, before any timer or promise.
+    expect(tab.state.entries.map(e => e.name)).toEqual(["seeded"]);
+    expect([tab.state.loading, tab.state.showHidden]).toEqual([false, true]);
+    await settle();
+    expect(reads()).toBe(0);
+    expect(tab.state.entries.map(e => e.name)).toEqual(["seeded"]);
+    // A refresh lists as usual, with the seed's Show Hidden.
+    act(() => tab.actions.refresh());
+    await settle();
+    expect(vi.mocked(readDir).mock.calls).toEqual([["/w", true]]);
+    expect(tab.state.entries.map(e => e.name)).toEqual(["a", "b", "c"]);
+  });
+
+  it("with the listing still running, shows the folder loading and takes that listing, with no debounce", async () => {
+    let done!: (rows: FileEntry[]) => void;
+    const pending = new Promise<FileEntry[]>(r => { done = r; });
+    remount({ ...blank, listed: { hidden: false, pending } });
+    expect([tab.state.loading, tab.state.entries.length]).toEqual([true, 0]);
+    await act(async () => { done([entry("/w", "late")]); await pending; });
+    // Before the 60 ms debounce could have run.
+    expect(tab.state.entries.map(e => e.name)).toEqual(["late"]);
+    expect(tab.state.loading).toBe(false);
+    await settle();
+    expect(reads()).toBe(0);
+  });
+
+  it("shows a seeded listing's error as the tab's own", async () => {
+    remount({ ...blank, listed: { hidden: false, pending: Promise.reject(new Error("no such folder")) } });
+    await settle();
+    expect(tab.state.loading).toBe(false);
+    expect(tab.state.error).toContain("no such folder");
+    expect(reads()).toBe(0);
+  });
+
+  it("lists afresh once Show Hidden or the folder changes", async () => {
+    remount({ ...blank, listed: { hidden: false, entries: [entry("/w", "seeded")] } });
+    act(() => tab.actions.setShowHidden(true));
+    await settle();
+    expect(vi.mocked(readDir).mock.calls).toEqual([["/w", true]]);
+    act(() => tab.actions.setShowHidden(false));
+    await settle();
+    expect(vi.mocked(readDir).mock.calls).toEqual([["/w", true], ["/w", false]]);
+    expect(tab.state.entries.map(e => e.name)).toEqual(["a", "b", "c"]);
+  });
 });
 
 describe("useTabState in a background tab", () => {

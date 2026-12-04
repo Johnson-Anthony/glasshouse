@@ -177,9 +177,15 @@ impl OpRegistry {
     /// as an op that can't ask does. Returns how many were waiting.
     pub fn orphan_window(&self, window: &str) -> usize {
         let mut waiting = 0;
-        for entry in lock(&self.entries).values().filter(|e| e.window.as_deref() == Some(window)) {
-            let mut slot = lock(&entry.asking.slot);
-            slot.orphan = true;
+        let entries = lock(&self.entries);
+        let of_window = || entries.values().filter(|e| e.window.as_deref() == Some(window));
+        // Every op of the window first, then the wake-ups: whoever is woken
+        // finds all of them already unable to ask.
+        for entry in of_window() {
+            lock(&entry.asking.slot).orphan = true;
+        }
+        for entry in of_window() {
+            let slot = lock(&entry.asking.slot);
             if slot.waiting.is_some() {
                 waiting += 1;
                 entry.cancel.store(true, Ordering::SeqCst);
