@@ -49,8 +49,10 @@ pub fn valid_label(label: &str) -> bool {
 pub enum Start {
     /// One tab at home: New Window, a plain second launch.
     Plain,
-    /// The paths another app or the command line handed over.
-    Launch { launch: LaunchRequest },
+    /// The paths another app or the command line handed over, or the ones a
+    /// window asked for (`new_window`); `terminal`: with its terminal shown
+    /// (Terminal → Open in New Window).
+    Launch { launch: LaunchRequest, terminal: bool },
     /// Its tabs, as saved or as it last reported them (a page that loads
     /// again keeps its tabs). The page checks the record field by field.
     Restore { session: Value },
@@ -419,7 +421,7 @@ pub fn first_windows(app: &AppHandle, launch: Option<LaunchRequest>, saved: Opti
     let owner = app.state::<Session>().is_owner();
     let fit = if owner { Fit::First } else { Fit::Other };
     if let Some(launch) = launch {
-        let _ = open(app, None, Start::Launch { launch }, None, false, fit);
+        let _ = open(app, None, Start::Launch { launch, terminal: false }, None, false, fit);
         return;
     }
     if !owner {
@@ -447,7 +449,7 @@ pub fn first_windows(app: &AppHandle, launch: Option<LaunchRequest>, saved: Opti
 /// start would have, and saves every window from then on.
 pub fn handed_off(app: &AppHandle, launch: Option<LaunchRequest>, token: Option<String>) {
     if let Some(launch) = launch {
-        let _ = open(app, None, Start::Launch { launch }, token, true, Fit::Other);
+        let _ = open(app, None, Start::Launch { launch, terminal: false }, token, true, Fit::Other);
         return;
     }
     let session = app.state::<Session>();
@@ -535,25 +537,31 @@ pub fn session_report(app: AppHandle, window: WebviewWindow, windows: State<'_, 
 }
 
 /// File → New Window: a window with one tab at home, or with `paths` (the
-/// sidebar's Open in New Window). Async: on Windows, making a webview from
-/// a command on the main thread deadlocks.
+/// sidebar's Open in New Window), or with `paths` and its terminal shown
+/// (Terminal → Open in New Window). Async: on Windows, making a webview
+/// from a command on the main thread deadlocks.
 #[tauri::command(async)]
-pub fn new_window(app: AppHandle, paths: Option<Vec<String>>) -> Result<(), String> {
-    let paths: Vec<String> = paths.unwrap_or_default();
-    let start = if paths.is_empty() {
-        Start::Plain
-    } else {
-        let mut ok = Vec::new();
-        let mut skipped = Vec::new();
-        for p in paths.iter().take(100) {
-            match crate::startup::bus_path(p) {
-                Ok(p) => ok.push(p),
-                Err(why) => skipped.push(format!("{p}: {why}")),
-            }
-        }
-        Start::Launch { launch: LaunchRequest { mode: LaunchMode::Open, paths: ok, skipped } }
-    };
+pub fn new_window(app: AppHandle, paths: Option<Vec<String>>, terminal: Option<bool>) -> Result<(), String> {
+    let start = requested_start(&paths.unwrap_or_default(), terminal.unwrap_or(false), crate::startup::bus_path);
     open(&app, None, start, None, true, Fit::Other).map(|_| ())
+}
+
+/// What a window asked for with `paths` opens with. `check` is
+/// `startup::bus_path`: a path it refuses is named in the new window, not
+/// opened.
+fn requested_start(paths: &[String], terminal: bool, check: impl Fn(&str) -> Result<String, String>) -> Start {
+    if paths.is_empty() && !terminal {
+        return Start::Plain;
+    }
+    let mut ok = Vec::new();
+    let mut skipped = Vec::new();
+    for p in paths.iter().take(100) {
+        match check(p) {
+            Ok(p) => ok.push(p),
+            Err(why) => skipped.push(format!("{p}: {why}")),
+        }
+    }
+    Start::Launch { launch: LaunchRequest { mode: LaunchMode::Open, paths: ok, skipped }, terminal }
 }
 
 /// Quit: every window closes, and all of them stay in the session.
@@ -640,7 +648,7 @@ mod tests {
     }
 
     fn launch(path: &str) -> Start {
-        Start::Launch { launch: LaunchRequest { mode: LaunchMode::Open, paths: vec![path.into()], skipped: vec![] } }
+        Start::Launch { launch: LaunchRequest { mode: LaunchMode::Open, paths: vec![path.into()], skipped: vec![] }, terminal: false }
     }
 
     #[test]
@@ -779,5 +787,40 @@ mod tests {
         // A focus change to a window that isn't open is ignored.
         reg.focus("main-9");
         assert_eq!(reg.focused.as_deref(), Some("main-3"));
+    }
+
+    #[test]
+    fn a_window_asked_for_opens_with_its_paths_and_its_terminal() {
+        let check = |p: &str| if p.starts_with('/') { Ok(p.to_string()) } else { Err("not a URI or an absolute path".to_string()) };
+        let paths = |ps: &[&str]| ps.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+        // File → New Window.
+        assert_eq!(requested_start(&[], false, check), Start::Plain);
+        // The sidebar's Open in New Window.
+        assert_eq!(requested_start(&paths(&["/a"]), false, check), launch("/a"));
+        // Terminal → Open in New Window: the tab's folder, terminal shown.
+        let with_terminal = requested_start(&paths(&["/a"]), true, check);
+        assert_eq!(
+            with_terminal,
+            Start::Launch { launch: LaunchRequest { mode: LaunchMode::Open, paths: paths(&["/a"]), skipped: vec![] }, terminal: true }
+        );
+        // The page reads `terminal` beside `launch` (src/api.ts's WindowStartKind).
+        assert_eq!(
+            serde_json::to_value(&with_terminal).unwrap(),
+            json!({ "kind": "launch", "launch": { "mode": "open", "paths": ["/a"], "skipped": [] }, "terminal": true })
+        );
+        assert_eq!(serde_json::to_value(launch("/a")).unwrap()["terminal"], json!(false));
+        // With no folder to open it's still a window with a terminal, at home.
+        assert_eq!(
+            requested_start(&[], true, check),
+            Start::Launch { launch: LaunchRequest { mode: LaunchMode::Open, paths: vec![], skipped: vec![] }, terminal: true }
+        );
+        // A path that can't be opened is named, not opened.
+        assert_eq!(
+            requested_start(&paths(&["rel", "/b"]), true, check),
+            Start::Launch {
+                launch: LaunchRequest { mode: LaunchMode::Open, paths: paths(&["/b"]), skipped: paths(&["rel: not a URI or an absolute path"]) },
+                terminal: true
+            }
+        );
     }
 }
