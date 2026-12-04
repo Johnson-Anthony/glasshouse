@@ -23,17 +23,17 @@ export interface ThumbRow {
   kind: string;
   ext: string;
   cloud?: boolean;
-  entry?: Pick<FileEntry, "path" | "size" | "modified_ms" | "lossy" | "name">;
+  entry?: Pick<FileEntry, "path" | "size" | "modified_ms" | "lossy">;
 }
 
-/** Whether `row` may have a thumbnail: a picture by its extension, not a
- *  folder, not a cloud file (nothing reads one unasked), and with a name
- *  that can address the file. */
+/** Whether `row` may have a thumbnail: a picture by its extension (the
+ *  row's `ext`, which a dot file like `.png` doesn't have), not a folder,
+ *  not a cloud file (nothing reads one unasked), and with a name that can
+ *  address the file. */
 export function thumbnailable(row: ThumbRow): boolean {
   const e = row.entry;
-  if (!e || row.kind === "folder" || row.cloud || e.lossy) return false;
-  const dot = e.name.lastIndexOf(".");
-  return dot > 0 && THUMB_EXTS.has(e.name.slice(dot + 1).toLowerCase());
+  if (!e || typeof e.path !== "string" || row.kind === "folder" || row.cloud || e.lossy) return false;
+  return THUMB_EXTS.has((row.ext ?? "").toLowerCase());
 }
 
 /** A row's key: its path, size and time, so a changed file is asked again. */

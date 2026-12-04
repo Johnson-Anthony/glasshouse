@@ -12,9 +12,10 @@ vi.mock("./api");
 
 const row = (name: string, over: Partial<ThumbRow> & { size?: number; time?: number; lossy?: boolean } = {}): ThumbRow => ({
   kind: over.kind ?? "img",
-  ext: name.slice(name.lastIndexOf(".") + 1),
+  // As entryName splits it: a dot file has no extension.
+  ext: name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".") + 1) : "",
   cloud: over.cloud,
-  entry: { name, path: `/pics/${name}`, size: over.size ?? 10, modified_ms: over.time ?? 1, lossy: over.lossy ?? false },
+  entry: { path: `/pics/${name}`, size: over.size ?? 10, modified_ms: over.time ?? 1, lossy: over.lossy ?? false },
 });
 
 /** The backend's answers, by path; each resolves when `answer` is called. */
