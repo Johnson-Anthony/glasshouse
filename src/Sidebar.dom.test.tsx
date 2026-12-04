@@ -189,11 +189,12 @@ describe("the sidebar tree", () => {
 
   it("does the same for Enter on such a row", async () => {
     fake.folders.delete("/h/b");
-    const aside = host.querySelector<HTMLElement>("[tabindex='-1']")!;
-    const key = (k: string) => act(() => { aside.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
-    // The cursor starts on the first row (/h); /h/b is two down.
+    // The focus starts on the first row (/h); /h/b is two down.
+    act(() => rowOf("/h").focus());
+    const key = (k: string) => act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
     key("ArrowDown");
     key("ArrowDown");
+    expect(document.activeElement).toBe(rowOf("/h/b"));
     key("Enter");
     await settle();
     expect(goTo).not.toHaveBeenCalled();
@@ -403,5 +404,140 @@ describe("the sidebar's devices", () => {
     act(() => { rowNamed("DATA").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
     expect(onRowContext).toHaveBeenCalledTimes(1);
     expect(onRowContext.mock.calls[0].slice(1)).toEqual(["", "drive", DATA]);
+  });
+
+  it("is a tree item named by the device, its line the description; Shift+F10 opens its menu, with Eject", async () => {
+    const onRowContext = vi.fn();
+    act(() => root.render(
+      <Sidebar activePath="/elsewhere" onGoTo={goTo} pins={[]} onAddPin={noop} tags={{}} onRowContext={onRowContext}
+               savedRemotes={[]} onOpenConnectDialog={noop} onRemoteClick={noop} />,
+    ));
+    await announce([ROOT, STICK]);
+    const row = rowNamed("STICK");
+    expect(row.getAttribute("role")).toBe("treeitem");
+    expect(document.getElementById(row.getAttribute("aria-labelledby")!)!.textContent).toBe("STICK");
+    expect(document.getElementById(row.getAttribute("aria-describedby")!)!.textContent).not.toBe("");
+    // The eject button is named and out of the Tab order.
+    expect(row.querySelector(".sb-eject")!.getAttribute("tabindex")).toBe("-1");
+    act(() => row.focus());
+    act(() => { row.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); });
+    expect(onRowContext).toHaveBeenCalledTimes(1);
+    const [at, path, kind, dev] = onRowContext.mock.calls[0];
+    expect([path, kind, dev]).toEqual([STICK.letter, "drive", STICK]);
+    expect(at.keyboard).toBe(true);
+    act(() => { row.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })); });
+    expect(onRowContext).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the sidebar as a tree", () => {
+  const tree = () => host.querySelector<HTMLElement>("[role=tree]")!;
+  const header = (key: string) => host.querySelector<HTMLElement>(`[data-sb-group-title="${key}"]`)!.closest<HTMLElement>("[role=treeitem]")!;
+  const nameOf = (item: HTMLElement) => document.getElementById(item.getAttribute("aria-labelledby")!)!.textContent;
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); });
+
+  it("is one named tree; each group's header is a level-1 item named in words, with its rows in a group below it", () => {
+    expect(tree().getAttribute("aria-label")).toBe("Places");
+    const headers = [...tree().querySelectorAll<HTMLElement>("[aria-level='1']")];
+    expect(headers.map(nameOf)).toEqual(["Pinned", "Tree", "Tags", "Devices", "Remote"]);
+    expect(headers.every(h => h.getAttribute("role") === "treeitem" && h.getAttribute("aria-expanded") === "true")).toBe(true);
+    const root = rowOf("/h");
+    expect(root.getAttribute("role")).toBe("treeitem");
+    expect(root.getAttribute("aria-level")).toBe("2");
+    expect(root.closest("[role=group]")!.parentElement).toBe(header("TREE"));
+    // Glyphs aren't read.
+    expect(root.querySelector(".chev")!.getAttribute("aria-hidden")).toBe("true");
+    expect(root.querySelector(".ic")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("gives tree rows their level, place among siblings and expanded state, and marks the shown folder", async () => {
+    act(() => root.render(
+      <Sidebar activePath="/h/a" onGoTo={goTo} pins={[]} onAddPin={noop} tags={{}}
+               savedRemotes={[]} onOpenConnectDialog={noop} onRemoteClick={noop} />,
+    ));
+    await toggle("/h/a");
+    const a = rowOf("/h/a");
+    expect([a.getAttribute("aria-level"), a.getAttribute("aria-posinset"), a.getAttribute("aria-setsize")]).toEqual(["3", "1", "2"]);
+    expect(a.getAttribute("aria-expanded")).toBe("true");
+    expect(a.getAttribute("aria-current")).toBe("location");
+    expect(rowOf("/h/a/x").getAttribute("aria-level")).toBe("4");
+    expect(rowOf("/h/b").getAttribute("aria-current")).toBeNull();
+    // Only one item is in the Tab order: the shown folder's.
+    expect([...tree().querySelectorAll("[tabindex='0']")]).toEqual([a]);
+  });
+
+  it("names the header's buttons in words, outside the header's own name", () => {
+    const pinned = header("PINNED");
+    expect(nameOf(pinned)).toBe("Pinned");
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>(".sb-title button")].map(b => b.getAttribute("aria-label"));
+    expect(buttons).toEqual(["Pin current folder", "Tree options", "Add remote server"]);
+    expect([...host.querySelectorAll(".sb-title button")].every(b => b.getAttribute("tabindex") === "-1")).toBe(true);
+  });
+
+  it("walks headers and rows with the arrow keys, the focus on each item", async () => {
+    // The sidebar given the focus (F6, Tab) puts it on an item.
+    act(() => host.querySelector<HTMLElement>("aside")!.focus());
+    expect(document.activeElement).toBe(header("PINNED"));
+    press("ArrowDown"); // no pins: on to the Tree header
+    expect(document.activeElement).toBe(header("TREE"));
+    press("ArrowRight"); // open: to its first row
+    expect(document.activeElement).toBe(rowOf("/h"));
+    press("ArrowLeft"); // /h is open: collapses it
+    await settle();
+    expect(rowOf("/h").getAttribute("aria-expanded")).toBe("false");
+    press("ArrowLeft"); // closed: up to the header
+    expect(document.activeElement).toBe(header("TREE"));
+    press("ArrowLeft"); // collapses the group
+    expect(header("TREE").getAttribute("aria-expanded")).toBe("false");
+    expect(rows()).toEqual([]);
+    press("Enter"); // and opens it again
+    expect(header("TREE").getAttribute("aria-expanded")).toBe("true");
+    press("End");
+    expect(document.activeElement).toBe(header("REMOTE"));
+    press("Home");
+    expect(document.activeElement).toBe(header("PINNED"));
+  });
+
+  it("moves a group with Alt+Down, keeping the focus on its header", async () => {
+    act(() => header("PINNED").focus());
+    press("ArrowDown", { altKey: true });
+    await settle();
+    expect([...tree().querySelectorAll<HTMLElement>("[aria-level='1']")].map(nameOf).slice(0, 2)).toEqual(["Tree", "Pinned"]);
+    expect(document.activeElement).toBe(header("PINNED"));
+  });
+
+  it("opens a header's menu with Shift+F10: its actions and moving the group, as a menu", async () => {
+    act(() => header("TREE").focus());
+    press("F10", { shiftKey: true });
+    await settle();
+    const menu = host.querySelector<HTMLElement>("[role=menu]")!;
+    expect(menu).not.toBeNull();
+    expect(document.activeElement).toBe(menu);
+    const items = [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]")];
+    expect(items.map(i => i.textContent)).toEqual(["Show hidden", "Show files", "Follow active tab", "Collapse all", "Refresh", "Change root…", "Move group up", "Move group down"]);
+    expect(items[0].getAttribute("role")).toBe("menuitemcheckbox");
+    expect(items[0].getAttribute("aria-checked")).toBe("false");
+    // Enter on the first item turns Show hidden on, and the focus goes back.
+    press("Enter");
+    await settle();
+    expect(host.querySelector("[role=menu]")).toBeNull();
+    expect(document.activeElement).toBe(header("TREE"));
+    press("F10", { shiftKey: true });
+    await settle();
+    expect(host.querySelector("[role=menuitemcheckbox]")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("runs Pin current folder from the Pinned header's menu", async () => {
+    const onAddPin = vi.fn();
+    act(() => root.render(
+      <Sidebar activePath="/elsewhere" onGoTo={goTo} pins={[]} onAddPin={onAddPin} tags={{}}
+               savedRemotes={[]} onOpenConnectDialog={noop} onRemoteClick={noop} />,
+    ));
+    act(() => header("PINNED").focus());
+    press("ContextMenu");
+    await settle();
+    press("Enter");
+    expect(onAddPin).toHaveBeenCalledTimes(1);
   });
 });

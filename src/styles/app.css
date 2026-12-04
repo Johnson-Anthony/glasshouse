@@ -571,10 +571,19 @@ html, body {
   color: var(--fg-3);
   display: flex; justify-content: space-between;
 }
-.sb-title:focus-visible {
+/* A group is the tree item its header names: the keyboard's focus ring
+   goes round the header, not the whole group. */
+.sb-group:focus { outline: none; }
+.sb-group:focus-visible > .sb-title {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+.sb-title-actions { display: flex; gap: 6px; align-items: center; }
+.sb-title-btn {
+  background: none; border: 0; padding: 0 2px; margin: 0;
+  color: var(--fg-3); font: inherit; cursor: pointer; line-height: 1;
+}
+.sb-title-btn:hover { color: var(--fg-0); }
 .sb-drop-indicator {
   height: 2px;
   background: var(--accent);
@@ -597,14 +606,18 @@ html, body {
   color: var(--accent);
   border-left-color: var(--accent);
 }
-.sb-item.sb-item-focused,
-.tree-row.sb-item-focused {
+/* The item the keyboard is on (a click focuses an item too, but draws no
+   ring: :focus-visible). */
+.sb-item:focus { outline: none; }
+.tree-row:focus { outline: none; }
+.sb-item:focus-visible,
+.tree-row:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
   background: color-mix(in oklch, var(--accent) 14%, transparent);
 }
 /* The current place's accent text is checked on --bg-2, not on the tint. */
-.sb-item.active.sb-item-focused { background: var(--bg-2); }
+.sb-item.active:focus-visible { background: var(--bg-2); }
 .sb-item .badge {
   font-size: calc(10px * var(--fs-k, 1));
   background: var(--bg-3);
@@ -2536,7 +2549,7 @@ html[data-focused-pane="terminal"] .term-drawer {
     color: HighlightText;
   }
   .row.selected * { color: HighlightText !important; }
-  .row.focused, .sb-item.sb-item-focused, .tree-row.sb-item-focused { outline: 2px solid CanvasText; }
+  .row.focused, .sb-item:focus-visible, .tree-row:focus-visible, .sb-group:focus-visible > .sb-title { outline: 2px solid CanvasText; }
   :is(.git-dot, .tag .dot, .prefs-theme .dots i, .prefs-accent i) { forced-color-adjust: none; }
   :is([data-icons="color"], [data-icons="mono"]) .row .ic::before { forced-color-adjust: none; background: CanvasText; }
   :is([data-icons="color"], [data-icons="mono"]) .row.selected .ic::before { background: HighlightText; }

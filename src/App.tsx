@@ -1047,7 +1047,7 @@ export function App() {
     openCtxMenu(e, CONTEXT_EMPTY);
   };
 
-  const onSidebarContext = (e: React.MouseEvent, path: string, rowKind: SidebarRowKind, device?: Drive) => {
+  const onSidebarContext = (e: MenuAnchor, path: string, rowKind: SidebarRowKind, device?: Drive) => {
     cmdState.contextTarget = { kind: "sidebar", path, rowKind, device };
     let menu: MenuItemDef[];
     switch (rowKind) {
