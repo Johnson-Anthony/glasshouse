@@ -108,7 +108,7 @@ describe("PreferencesDialog", () => {
     });
     await mount();
     await category("terminal");
-    expect(labels()).toEqual(["follow folder", "external terminal"]);
+    expect(labels()).toEqual(["follow folder", "screen reader mode", "external terminal"]);
     expect([...group("external terminal").querySelectorAll("button")].map(b => b.textContent))
       .toEqual(["automatic: Ptyxis", "Ptyxis", "kitty"]);
     expect(pressed("external terminal")).toEqual(["automatic: Ptyxis"]);
@@ -366,6 +366,8 @@ describe("PreferencesDialog", () => {
   });
 
   it("terminal: screen reader mode is off until turned on, and found by filter", async () => {
+    // No external terminals to offer (Windows, or none found): no row for them.
+    vi.mocked(externalTerminals).mockResolvedValue(null);
     await mount();
     await category("terminal");
     expect(labels()).toEqual(["follow folder", "screen reader mode"]);

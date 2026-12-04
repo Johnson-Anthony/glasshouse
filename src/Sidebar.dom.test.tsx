@@ -17,7 +17,10 @@ const fake = vi.hoisted(() => ({
   onFsChanged: [] as Array<(e: { payload: string }) => void>,
   onDevices: [] as Array<(e: { payload: unknown }) => void>,
 }));
-vi.mock("./api", () => {
+// Over the real module: the group menus (menus.tsx) bring in modules that
+// read other api functions as they load.
+vi.mock("./api", async importOriginal => {
+  const real = await importOriginal<typeof import("./api")>();
   const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
   const readDir = vi.fn(async (p: string): Promise<FileEntry[]> => {
     if (!fake.folders.has(p)) throw new Error(`read_dir(${p}): No such file or directory (os error 2)`);
@@ -27,6 +30,7 @@ vi.mock("./api", () => {
     }));
   });
   return {
+    ...real,
     readDir,
     listDir: vi.fn(async (p: string) => readDir(p).catch(() => [])),
     pathKind: vi.fn(async (p: string) => (fake.folders.has(p) ? "folder" : null)),
