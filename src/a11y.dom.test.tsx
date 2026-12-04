@@ -354,14 +354,23 @@ describe("DialogHost", () => {
     expect(region.getAttribute("role")).toBe("status");
     expect(region.getAttribute("aria-live")).toBe("polite");
     expect(region.textContent).toBe("");
-    await act(async () => { dialogs.showToast({ message: "copied 2 items", variant: "success", timeout: 5 }); });
-    // The same element: what's added to it is what's read.
-    expect(host.querySelector(".toasts")).toBe(region);
-    expect(region.textContent).toBe("●copied 2 items");
-    expect(region.querySelector("[aria-hidden=true]")!.textContent).toBe("●");
-    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect(region.textContent).toBe("");
-    expect(host.querySelector(".toasts")).toBe(region);
+    // The test's own clock: with a real 5 ms timeout a slow machine had
+    // closed the toast before the first look at it.
+    vi.useFakeTimers();
+    try {
+      await act(async () => { dialogs.showToast({ message: "copied 2 items", variant: "success", timeout: 500 }); });
+      // The same element: what's added to it is what's read.
+      expect(host.querySelector(".toasts")).toBe(region);
+      expect(region.textContent).toBe("●copied 2 items");
+      expect(region.querySelector("[aria-hidden=true]")!.textContent).toBe("●");
+      await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+      expect(region.textContent).toBe("●copied 2 items");
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(region.textContent).toBe("");
+      expect(host.querySelector(".toasts")).toBe(region);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
