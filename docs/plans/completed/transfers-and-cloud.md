@@ -58,13 +58,16 @@ For the report: how tasks 51 (thumbnails) and 25 (folder size) should use the cl
 
 - 2026-12-04, after `main` moved to c2dd4c7 (devices and locale-and-names merged): `main` merged into the branch, on the lead's word. What changed here for it: counts go through `locale.ts` (`count`, `formatCount`: "2 links", "skipped 2 items", the tray's note), names and paths in the question and in the skipped list through `shownName` (`bidi.ts`), and every dialog's text through main's `defused`, kept alongside the queue in `DialogHost.tsx`. `cloud.rs` no longer parses the mount table itself: it takes mount points and types, and reads `/proc/self/mountinfo` with the devices list's `parse_mountinfo`. The e2e flow is flow 8 (flow 7 is the devices flow), and the hand checks are W19, W20, L19 and L20.
 
+- 2026-12-04, later: `main` merged again at 28f3642 (the list-gap fix in `paneWindow.ts`, task 55 in the backlog); no conflict, no Rust change. The frontend, e2e and site checks were run again on that tree and the demo rebuilt.
+
 **The lead's conditions:** 1 (count per kind, the list from the toast, "still where they were", the tray's "skipped N"): `transfer.ts` `summarize`/`leftDetails`, `transferUi.ts` `reportTransfer`, `OpsTray.tsx`. 2 (GVfs by backend): `cloud.rs` `GVFS_CLOUD`, with the list and the reasons in the cloud-flag decision. 3 (wording per platform): `src/cloud.ts`, in the row's name through `CloudMark`. 4 (the queue keeps the focus rules): `dialogs/queue.dom.test.tsx`.
 
-**Checks** are in the handoff report (the last commit's message names what was run).
+**Checks**, on the tree merged with `main` at 28f3642 (Rust on the tree merged at c2dd4c7; nothing in `src-tauri` changed between them): clippy with `-D warnings` clean; cargo test 556 passed, 6 ignored; `pnpm build` ok; vitest 102 files, 1485 passed, 2 skipped; `check:wiring` 0 problems; `notices --check` up to date; debug build ok; e2e 15 of 15; `site:build` ok; `site:capture check` 25 pass; `site:capture a11y` 26 pass.
 
 **Not built or run:** anything on Windows. `cloud.rs`, `winpath.rs` and `remove_non_folder` pass clippy for `x86_64-pc-windows-msvc` in a scratch crate; the rest of the `cfg(windows)` code (links that need Developer Mode, the name check on every destination, the attributes from a real OneDrive folder) is first compiled by Windows CI and first run by hand checks W19 and W20. No real FAT drive, SMB share or cloud mount on Linux (L19, L20).
 
 **Left for others:**
 - Task 25 (folder size) and task 51 (thumbnails): how to use the cloud flag is in the cloud-flag decision's "For other tasks".
-- Task 39 (names in dialog text): the new dialog and toast text puts names in as `"${name}"`, like the confirm dialogs.
+- Task 39 (names in dialog text): the question and the skipped list show names through `shownName`, and every dialog through `defused`. The backend's sentence in a question (`message`) gets `defused` only.
+- Task 55 (archives open inside glasshouse): what an extraction needs from `copy_items.rs` and `runTransfer` to reuse the questions, the closing count and undo is in the item-questions decision's "For task 55".
 - Known limits are listed at the end of each decision file. The two most likely to be met: Undo refuses a move in which a followed folder link's target had skips, and the skipped list is only reachable from the toast (15 s).
