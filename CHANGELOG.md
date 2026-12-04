@@ -6,6 +6,9 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### New
 
+- **Grid, Icons and Tiles show a small picture of each image file** (png, jpeg, gif, webp, bmp, ico, svg) instead of its icon. Pictures are made in the background, only for files near the screen, and kept in the app's cache folder.
+- **Preferences → files → thumbnails:** on local drives (the default), everywhere, or off, with "clear thumbnail cache" beside it. Network drives get thumbnails only with "everywhere"; cloud files never get one. A private tab adds nothing to the cache.
+- The Inspector shows a thumbnail for an image too large to preview in full.
 - **Properties adds up a folder's size as it opens:** the total to the byte, how many files and folders, and on Linux the space it takes on disk. Its progress shows in the operations tray with a cancel, and closing the dialog stops it.
 - The Inspector can count the selected folder's size with its "count" button.
 - A folder's size says what it couldn't count: folders it couldn't read, other drives mounted inside, and cloud folders. Cloud folders are counted only when you ask, because reading them goes over the network.
