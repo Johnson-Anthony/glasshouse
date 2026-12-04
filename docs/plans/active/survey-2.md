@@ -35,7 +35,7 @@ On 2026-11-11, four read-only agents surveyed the app (at `45ea31b`): frontend b
 | 22 | os-drag-drop | both | M–L | merged (`cool-satoshi-4102fc`, 11-13; drag out and in confirmed by the user on niri) |
 | 23 | miller-parity | frontend | M | merged (`modest-nobel-8ee21d`, 11-13) |
 | 24 | tags-follow | frontend | M | merged (`festive-leakey-a10edf`, 11-13) |
-| 25 | folder-size | both | S–M | running (12-04, release push) |
+| 25 | folder-size | both | S–M | merged 12-04 (`claude/folder-size`; plan in `docs/plans/completed/folder-size.md`) |
 | **Wave 6: tests, CI and dependencies** |||||
 | 26 | test-gaps | both | S | queued |
 | 27 | ci-hygiene | CI | S | merged (7bb4385) |
