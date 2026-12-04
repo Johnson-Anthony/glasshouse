@@ -294,3 +294,12 @@ The `cfg(windows)` code of these (Copy as UNC's mapped drives) has not been buil
 - [ ] **W22.7** Map a second share while glasshouse runs, switch to another app and back, then open it → Copy as UNC is offered there. Disconnect it (`net use Y: /delete`) and come back → it isn't. A share mapped as a folder inside it (Y:\sub) → the path includes `sub`.
 - [ ] **W22.8** **Zoom Pane, the terminal's window and the arrow keys:** L23.6 to L23.9 in [linux.md](linux.md), on Windows (Terminal → Open in New Window opens PowerShell, or the default shell profile, in the folder). With NVDA, each arrow key in Icons reads the focused file's name.
 - [ ] **W22.9** **From 0.2.0:** as L23.10. Copy Path (WSL) shows no Ctrl+Alt+C hint, and Ctrl+Alt+C (AltGr+C on many layouts) types nothing odd into a text field.
+
+## W23. Programs glasshouse starts
+
+Every process now starts through one module (`child_env.rs`), which changes nothing on Windows; this branch's Windows code wasn't built before CI. Check that nothing else changed:
+
+- [ ] **W23.1** Right-click a folder → Open in Terminal → Windows Terminal opens there (or PowerShell, without Windows Terminal), with no console window flashing first.
+- [ ] **W23.2** The drawer's ↗ button on a PowerShell, a Command Prompt and a WSL tab → each opens in an external terminal in the folder.
+- [ ] **W23.3** Reveal in Explorer → Explorer selects the file. A git folder shows its status, a git command from the Git menu runs, and compressing a folder and extracting an archive work, none with a console window.
+- [ ] **W23.4** Edit → Preferences → terminal has no "external terminal" row.

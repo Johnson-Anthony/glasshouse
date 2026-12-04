@@ -261,7 +261,7 @@ impl FileManager1 {
 
 /// The command for a window process opening `paths`.
 fn window_command(exe: &Path, mode: LaunchMode, paths: &[String], startup_id: &str) -> Command {
-    let mut cmd = Command::new(exe);
+    let mut cmd = crate::child_env::own_command(exe);
     match mode {
         LaunchMode::Open => {}
         LaunchMode::Select => {
@@ -303,7 +303,7 @@ fn spawn_window(exe: &Path, mode: LaunchMode, paths: &[String], startup_id: &str
 pub(crate) fn start(service: Service, wait: Duration) -> Result<Option<i32>, String> {
     use std::os::unix::process::CommandExt;
     let exe = crate::startup::self_exe()?;
-    let mut child = Command::new(exe)
+    let mut child = crate::child_env::own_command(exe)
         .args(["--dbus", service.arg()])
         .process_group(0)
         .stdin(Stdio::null())

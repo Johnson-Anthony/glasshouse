@@ -234,10 +234,10 @@ pub fn take_activation_token() {
     const GTK3_KEY: &str = "DESKTOP_STARTUP_ID";
     const WAYLAND_KEY: &str = "XDG_ACTIVATION_TOKEN";
     let wayland = std::env::var(WAYLAND_KEY).ok().filter(|t| !t.is_empty());
-    std::env::remove_var(WAYLAND_KEY);
+    crate::child_env::set_for_self(WAYLAND_KEY, None);
     let have = std::env::var(GTK3_KEY).is_ok_and(|t| !t.is_empty());
     if let (false, Some(token)) = (have, wayland) {
-        std::env::set_var(GTK3_KEY, token);
+        crate::child_env::set_for_self(GTK3_KEY, Some(token.as_ref()));
     }
 }
 

@@ -92,6 +92,7 @@ import {
   clipboardCutPasted,
   mappedShares,
   windowStart,
+  setExternalTerminal,
   type FileEntry,
   type BlameLine,
   type FindMatch,
@@ -123,6 +124,7 @@ const TWEAK_DEFAULTS: TweakState = {
   foldersFirst: true,
   dateFormat: "system",
   termFollow: true,
+  extTerminal: "",
   zoom: ZOOM_DEFAULT,
   showSidebar: true,
   showInspector: true,
@@ -139,6 +141,7 @@ function readTweaks(raw: string | null): TweakState {
   return saved ? {
     ...TWEAK_DEFAULTS, ...saved, ...migrateLook(saved), zoom: validZoom(saved.zoom),
     dateFormat: validDateStyle(saved.dateFormat),
+    extTerminal: typeof saved.extTerminal === "string" ? saved.extTerminal : "",
     // Only a saved false hides a panel.
     showSidebar: saved.showSidebar !== false,
     showInspector: saved.showInspector !== false,
@@ -623,6 +626,8 @@ export function App() {
   }, [state.zoom]);
   // Saved, and the same in every window.
   useSharedSetting("glasshouse.tweaks", state, setState, readTweaks);
+  // The launch commands in api.ts send it along.
+  useEffect(() => setExternalTerminal(state.extTerminal), [state.extTerminal]);
 
   // Preferences → Updates: off unless the user turned it on.
   useAutoUpdateCheck(state.autoUpdate, found => {

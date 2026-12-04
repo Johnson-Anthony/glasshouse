@@ -425,6 +425,13 @@ pub(crate) struct DesktopEntry {
     /// `NoDisplay=true`: a handler that menus and choosers leave out, though
     /// it can still be a type's default.
     pub no_display: bool,
+    /// `OnlyShowIn=`, lowercased: the desktops whose menus and choosers
+    /// show it. None when the key is absent.
+    pub only_show_in: Option<Vec<String>>,
+    /// `NotShowIn=`, lowercased: the desktops that leave it out.
+    pub not_show_in: Vec<String>,
+    /// `StartupNotify=true`: it answers a startup-notification ID.
+    pub startup_notify: bool,
     pub is_app: bool,
     /// Unaliased by `AppIndex::load`.
     pub mime_types: Vec<String>,
@@ -518,6 +525,9 @@ pub(crate) fn parse_entry(id: &str, path: &Path, text: &str, locales: &[String])
         let key = key.trim_end();
         let value = unescape_value(value.trim_start());
         let truthy = value == "true" || value == "1";
+        let desktops = || -> Vec<String> {
+            value.split(';').map(str::trim).filter(|d| !d.is_empty()).map(str::to_ascii_lowercase).collect()
+        };
         match key {
             "Type" => e.is_app = value == "Application",
             "Exec" => e.exec = Some(value),
@@ -526,6 +536,9 @@ pub(crate) fn parse_entry(id: &str, path: &Path, text: &str, locales: &[String])
             "Terminal" => e.terminal = truthy,
             "Hidden" => e.hidden = truthy,
             "NoDisplay" => e.no_display = truthy,
+            "OnlyShowIn" => e.only_show_in = Some(desktops()),
+            "NotShowIn" => e.not_show_in = desktops(),
+            "StartupNotify" => e.startup_notify = truthy,
             "Icon" => e.icon = Some(value).filter(|v| !v.is_empty()),
             "MimeType" => {
                 e.mime_types = value.split(';').map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect()
@@ -577,6 +590,22 @@ impl DesktopEntry {
             && !self.hidden
             && self.exec.as_deref().is_some_and(|x| !x.trim().is_empty())
             && self.try_exec.as_deref().is_none_or(program_exists)
+    }
+
+    /// Whether menus and choosers on this desktop show it. `desktops` is
+    /// `XDG_CURRENT_DESKTOP`, lowercased, in order: the first of them that
+    /// `OnlyShowIn` or `NotShowIn` names decides, as GLib does it. With
+    /// none named, an entry with `OnlyShowIn` is for some other desktop.
+    pub fn shown_in(&self, desktops: &[String]) -> bool {
+        for d in desktops {
+            if self.only_show_in.as_ref().is_some_and(|only| only.contains(d)) {
+                return true;
+            }
+            if self.not_show_in.contains(d) {
+                return false;
+            }
+        }
+        self.only_show_in.is_none()
     }
 }
 
@@ -632,6 +661,8 @@ pub(crate) struct AppIndex {
     entries: Vec<DesktopEntry>,
     by_id: HashMap<String, usize>,
     lists: Vec<MimeAppsList>,
+    /// `XdgDirs::desktops`.
+    desktops: Vec<String>,
 }
 
 /// `*.desktop` files under `dir` as (ID, path), sorted by ID. Subfolders
@@ -662,7 +693,7 @@ fn desktop_files(dir: &Path) -> Vec<(String, PathBuf)> {
 impl AppIndex {
     pub fn load(dirs: &XdgDirs, db: &MimeDb) -> Self {
         let locales = current_locale_keys();
-        let mut idx = AppIndex::default();
+        let mut idx = AppIndex { desktops: dirs.desktops.clone(), ..Default::default() };
         for base in dirs.data() {
             for (id, path) in desktop_files(&base.join("applications")) {
                 if idx.by_id.contains_key(&id) {
@@ -735,12 +766,14 @@ impl AppIndex {
     }
 
     /// Every app for the chain: the default first, then each type's
-    /// associations, nearest type first. `NoDisplay` entries are left out
-    /// unless one is the default, as GTK's chooser does.
+    /// associations, nearest type first. `NoDisplay` entries and those
+    /// for another desktop (`OnlyShowIn`, `NotShowIn`) are left out unless
+    /// one is the default, as GTK's chooser does.
     pub fn apps_for(&self, chain: &[String]) -> Vec<AppChoice> {
         let default = self.default_for(chain);
         let mut out: Vec<AppChoice> = Vec::new();
-        let others = chain.iter().flat_map(|t| self.associations(t)).filter(|e| !e.no_display);
+        let shown = |e: &&DesktopEntry| !e.no_display && e.shown_in(&self.desktops);
+        let others = chain.iter().flat_map(|t| self.associations(t)).filter(shown);
         for e in default.into_iter().chain(others) {
             if !out.iter().any(|a| a.id == e.id) {
                 out.push(AppChoice {
@@ -947,11 +980,12 @@ fn resolve_program(prog: &str) -> Result<PathBuf, String> {
 
 /// Start `entry` on `files` (absolute paths), detached from the app: in its
 /// own session, stdio closed, reaped when it exits. `Terminal=true` entries
-/// run inside a terminal emulator. The working folder is `Path=`, else the
-/// first file's folder.
+/// run inside a terminal emulator: `terminal`, the one picked in
+/// Preferences, or "" for `terminals::pick`'s. The working folder is
+/// `Path=`, else the first file's folder.
 #[cfg(not(windows))]
-pub(crate) fn launch_entry(entry: &DesktopEntry, files: &[String]) -> Result<(), String> {
-    use std::process::{Command, Stdio};
+pub(crate) fn launch_entry(entry: &DesktopEntry, files: &[String], terminal: &str) -> Result<(), String> {
+    use std::process::Stdio;
     if let Some(f) = files.iter().find(|f| !Path::new(f).is_absolute()) {
         return Err(format!("not an absolute path: {f}"));
     }
@@ -966,9 +1000,9 @@ pub(crate) fn launch_entry(entry: &DesktopEntry, files: &[String]) -> Result<(),
         let program = resolve_program(prog).map_err(|e| format!("{}: {}", entry.name, e))?;
         let mut cmd = if entry.terminal {
             let cwd = cwd.as_deref().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-            super::launch::linux_terminal_command(&cwd, Some((&program.to_string_lossy(), args)))?
+            super::terminals::command(terminal, &cwd, Some((&program.to_string_lossy(), args)))?
         } else {
-            let mut c = Command::new(&program);
+            let mut c = crate::child_env::app_command(&program, entry.startup_notify);
             c.args(args);
             c
         };

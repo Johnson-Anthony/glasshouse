@@ -1115,14 +1115,13 @@ pub fn create_shortcut(target: String, link_path: String) -> Result<(), String> 
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        use std::process::Command;
 
         // The paths go in through environment variables, never into the
         // script text: PowerShell also reads ‘ ’ ‚ ‛ as quotes, so doubling
         // ASCII `'` still let a filename close the string and run code.
         let script = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:GLASSHOUSE_LINK); \
                       $s.TargetPath = $env:GLASSHOUSE_TARGET; $s.Save()";
-        let out = Command::new("powershell.exe")
+        let out = crate::child_env::command("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("GLASSHOUSE_LINK", &link_path)
             .env("GLASSHOUSE_TARGET", &target)

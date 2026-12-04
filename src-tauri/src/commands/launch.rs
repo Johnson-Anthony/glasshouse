@@ -19,14 +19,18 @@ pub(crate) fn reap(mut child: std::process::Child) {
 /// `opened: false` means no app is set for its type, so the UI can offer
 /// Open With; see `open_with::open_default`.
 #[tauri::command(async)]
-pub fn open_with_default(path: String, as_text: Option<bool>) -> Result<super::open_with::OpenOutcome, String> {
-    super::open_with::open_default(path, as_text.unwrap_or(false))
+pub fn open_with_default(
+    path: String,
+    as_text: Option<bool>,
+    terminal: Option<String>,
+) -> Result<super::open_with::OpenOutcome, String> {
+    super::open_with::open_default(path, as_text.unwrap_or(false), terminal)
 }
 
 /// Hand `path` to xdg-open without waiting for it.
 #[cfg(not(windows))]
 pub(super) fn xdg_open(path: &str) -> Result<(), String> {
-    std::process::Command::new("xdg-open")
+    crate::child_env::app_command("xdg-open", false)
         .arg(path)
         .spawn()
         .map(reap)
@@ -57,7 +61,7 @@ pub fn reveal_in_explorer(path: String) -> Result<Revealed, String> {
         super::win_reveal::select_in_explorer(&path)
             .or_else(|e| {
                 log::warn!("reveal: the shell call failed ({e}); starting explorer /select");
-                std::process::Command::new("explorer.exe")
+                crate::child_env::command("explorer.exe")
                     .arg("/select,")
                     .arg(&path)
                     .spawn()
@@ -73,9 +77,12 @@ pub fn reveal_in_explorer(path: String) -> Result<Revealed, String> {
         }
         // D-Bus activation of a cold file manager can take seconds, so
         // don't wait for it here.
+        // Asked for here, while the click that started this is the newest
+        // input: the file manager's window comes to the front with it.
+        let token = crate::child_env::activation_token(std::ffi::OsStr::new("org.freedesktop.FileManager1"), false);
         std::thread::spawn(move || {
             let p = Path::new(&path);
-            if let Err(e) = show_items_dbus(p) {
+            if let Err(e) = show_items_dbus(p, token.as_deref().unwrap_or("")) {
                 log::warn!("reveal: FileManager1.ShowItems failed ({e}); opening the parent");
                 let _ = open_parent(p);
             }
@@ -91,9 +98,10 @@ pub fn reveal_in_explorer(path: String) -> Result<Revealed, String> {
 /// Ask the desktop's file manager (Nautilus, Dolphin, Caja, Nemo, Thunar…) to
 /// open the item's folder with the item selected. The path is deliberately
 /// not canonicalized, so a symlink is shown as itself rather than its target
-/// (the opener plugin's reveal resolves links first).
+/// (the opener plugin's reveal resolves links first). `startup_id` is the
+/// activation token its window gets focus with, or "".
 #[cfg(target_os = "linux")]
-fn show_items_dbus(path: &Path) -> Result<(), String> {
+fn show_items_dbus(path: &Path, startup_id: &str) -> Result<(), String> {
     let uri = url::Url::from_file_path(path)
         .map_err(|_| format!("not an absolute path: {}", path.display()))?;
     let conn = zbus::blocking::Connection::session().map_err(|e| e.to_string())?;
@@ -102,7 +110,7 @@ fn show_items_dbus(path: &Path) -> Result<(), String> {
         "/org/freedesktop/FileManager1",
         Some("org.freedesktop.FileManager1"),
         "ShowItems",
-        &(vec![uri.as_str()], ""),
+        &(vec![uri.as_str()], startup_id),
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
@@ -112,7 +120,7 @@ fn show_items_dbus(path: &Path) -> Result<(), String> {
 #[cfg(not(windows))]
 fn open_parent(p: &Path) -> Result<(), String> {
     let target = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(p);
-    std::process::Command::new("xdg-open")
+    crate::child_env::app_command("xdg-open", false)
         .arg(target)
         .spawn()
         .map(reap)
@@ -124,101 +132,6 @@ fn open_parent(p: &Path) -> Result<(), String> {
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-/// Build a command that opens a visible terminal emulator, optionally running
-/// `run` inside it. Probes $TERMINAL first, then common emulators; per-emulator
-/// flags for cwd and command execution since there is no cross-terminal standard.
-#[cfg(not(windows))]
-pub(super) fn linux_terminal_command(
-    cwd: &str,
-    run: Option<(&str, &[String])>,
-) -> Result<std::process::Command, String> {
-    let mut candidates: Vec<String> = Vec::new();
-    if let Ok(t) = std::env::var("TERMINAL") {
-        if !t.trim().is_empty() {
-            candidates.push(t);
-        }
-    }
-    for c in [
-        "kitty",
-        "alacritty",
-        "foot",
-        "wezterm",
-        "konsole",
-        "gnome-terminal",
-        "xfce4-terminal",
-        "x-terminal-emulator",
-        "xterm",
-    ] {
-        candidates.push(c.to_string());
-    }
-    let term = candidates
-        .into_iter()
-        .find(|c| which::which(c).is_ok())
-        .ok_or_else(|| "no terminal emulator found — set $TERMINAL".to_string())?;
-    Ok(terminal_command_for(&term, cwd, run))
-}
-
-/// The command for terminal emulator `term` (a name or path) with the
-/// flags it takes for `cwd` and `run`.
-#[cfg(not(windows))]
-fn terminal_command_for(
-    term: &str,
-    cwd: &str,
-    run: Option<(&str, &[String])>,
-) -> std::process::Command {
-    let name = std::path::Path::new(term)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or(term)
-        .to_string();
-
-    let mut cmd = std::process::Command::new(term);
-    if !cwd.is_empty() {
-        cmd.current_dir(cwd);
-        match name.as_str() {
-            "kitty" => {
-                cmd.args(["--directory", cwd]);
-            }
-            "alacritty" | "foot" => {
-                cmd.args(["--working-directory", cwd]);
-            }
-            "konsole" => {
-                cmd.args(["--workdir", cwd]);
-            }
-            "gnome-terminal" | "xfce4-terminal" => {
-                cmd.arg(format!("--working-directory={}", cwd));
-            }
-            // wezterm gets --cwd below; the rest inherit the process cwd.
-            _ => {}
-        }
-    }
-    match (name.as_str(), run) {
-        ("wezterm", run) => {
-            cmd.arg("start");
-            if !cwd.is_empty() {
-                cmd.args(["--cwd", cwd]);
-            }
-            if let Some((prog, args)) = run {
-                cmd.arg("--").arg(prog).args(args);
-            }
-        }
-        (_, None) => {}
-        ("kitty" | "foot", Some((prog, args))) => {
-            cmd.arg(prog).args(args);
-        }
-        ("gnome-terminal", Some((prog, args))) => {
-            cmd.arg("--").arg(prog).args(args);
-        }
-        ("xfce4-terminal", Some((prog, args))) => {
-            cmd.arg("-x").arg(prog).args(args);
-        }
-        (_, Some((prog, args))) => {
-            cmd.arg("-e").arg(prog).args(args);
-        }
-    }
-    cmd
-}
-
 /// Carries the folder to a PowerShell started via `cmd /C start` (see
 /// `spawn_terminal`), so the path never appears on cmd's command line.
 #[cfg(any(windows, test))]
@@ -229,17 +142,21 @@ const PS_CWD_ENV: &str = "GLASSHOUSE_CWD";
 const PS_CD_FROM_ENV: &str =
     "Set-Location -LiteralPath $env:GLASSHOUSE_CWD; Remove-Item Env:GLASSHOUSE_CWD";
 
-/// Open a terminal window at `path`. Prefers Windows Terminal, then pwsh, then powershell.
+/// Open a terminal window at `path`. Windows prefers Windows Terminal, then
+/// pwsh, then powershell. Linux starts `terminal`, the one picked in
+/// Preferences, or with none the one `terminals::pick` finds.
 #[tauri::command(async)]
-pub fn spawn_terminal(path: String) -> Result<(), String> {
+pub fn spawn_terminal(path: String, terminal: Option<String>) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use crate::child_env::command;
         use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
+        let _ = terminal;
 
         // 1) Windows Terminal — spawns its own visible window, no creation_flags.
         if which::which("wt.exe").is_ok() || which::which("wt").is_ok() {
-            let child = Command::new("wt.exe")
+            let child = command("wt.exe")
                 .arg("-d")
                 .arg(wt_escape(&path))
                 .stdin(Stdio::null())
@@ -263,7 +180,7 @@ pub fn spawn_terminal(path: String) -> Result<(), String> {
         //    The folder goes in through PS_CWD_ENV, never on cmd's command
         //    line, where `&` or `^` in a folder name would run commands.
         if which::which("pwsh.exe").is_ok() || which::which("pwsh").is_ok() {
-            let child = Command::new("cmd")
+            let child = command("cmd")
                 .args(["/C", "start", "", "pwsh.exe", "-NoExit", "-Command", PS_CD_FROM_ENV])
                 .env(PS_CWD_ENV, &path)
                 .creation_flags(CREATE_NO_WINDOW)
@@ -284,7 +201,7 @@ pub fn spawn_terminal(path: String) -> Result<(), String> {
 
         // 3) powershell.exe — always present on Windows. Same env-var cd as
         //    pwsh (Windows PowerShell 5.1 has no -WorkingDirectory anyway).
-        let child = Command::new("cmd")
+        let child = command("cmd")
             .args(["/C", "start", "", "powershell.exe", "-NoExit", "-Command", PS_CD_FROM_ENV])
             .env(PS_CWD_ENV, &path)
             .creation_flags(CREATE_NO_WINDOW)
@@ -299,7 +216,7 @@ pub fn spawn_terminal(path: String) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         use std::process::Stdio;
-        let mut cmd = linux_terminal_command(&path, None)?;
+        let mut cmd = super::terminals::command(terminal.as_deref().unwrap_or(""), &path, None)?;
         let child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -308,6 +225,31 @@ pub fn spawn_terminal(path: String) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         reap(child);
         Ok(())
+    }
+}
+
+/// What Preferences → terminal offers for "Open in Terminal" on Linux.
+/// Empty on Windows, which has its own order (`spawn_terminal`).
+#[derive(Debug, Default, serde::Serialize)]
+pub struct ExternalTerminals {
+    /// The terminals installed here, as (id, label). The id is what
+    /// `spawn_terminal` and the Open With commands take as `terminal`.
+    pub installed: Vec<(String, String)>,
+    /// What "automatic" starts now, if anything.
+    pub automatic: Option<String>,
+    /// Why automatic finds nothing: an unusable `$TERMINAL`, or no terminal.
+    pub problem: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn external_terminals() -> ExternalTerminals {
+    #[cfg(not(windows))]
+    {
+        super::terminals::list()
+    }
+    #[cfg(windows)]
+    {
+        ExternalTerminals::default()
     }
 }
 
@@ -339,7 +281,7 @@ const VSCODE_NAMES: &[&str] = &["code", "codium", "code-oss"];
 /// Open VS Code at `path` (file or folder).
 #[tauri::command(async)]
 pub fn spawn_vscode(path: String) -> Result<(), AppError> {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     let program = require_tool(
         VSCODE_NAMES,
@@ -354,7 +296,7 @@ pub fn spawn_vscode(path: String) -> Result<(), AppError> {
         // through cmd.exe itself and escapes the arguments for cmd's parser.
         // A hand-built `cmd /C code.cmd <path>` didn't, so `&` in a path ran
         // commands. CREATE_NO_WINDOW hides the transient launcher console.
-        let child = Command::new(&program)
+        let child = crate::child_env::command(&program)
             .arg(&path)
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
@@ -367,7 +309,7 @@ pub fn spawn_vscode(path: String) -> Result<(), AppError> {
     }
     #[cfg(not(windows))]
     {
-        let child = Command::new(&program)
+        let child = crate::child_env::app_command(&program, false)
             .arg(&path)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -496,7 +438,7 @@ fn run_capped(
 /// is the folder it runs in.
 #[tauri::command(async)]
 pub fn run_script(script: String, targets: Vec<String>, cwd: Option<String>) -> Result<String, String> {
-    use std::process::Command;
+    use crate::child_env::command;
 
     let cwd = cwd.filter(|d| !d.is_empty());
     let script = resolve_script(&script, cwd.as_deref())?;
@@ -506,20 +448,20 @@ pub fn run_script(script: String, targets: Vec<String>, cwd: Option<String>) -> 
     {
         use std::os::windows::process::CommandExt;
         if lower.ends_with(".ps1") {
-            cmd = Command::new("powershell.exe");
+            cmd = command("powershell.exe");
             cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", &script]);
         } else {
             // Batch files too: std runs them through cmd.exe and escapes the
             // targets for cmd's parser. `cmd /C <script> <targets>` didn't,
             // so `&` in a selected file's name ran commands.
-            cmd = Command::new(&script);
+            cmd = command(&script);
         }
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     #[cfg(not(windows))]
     {
         let _ = lower;
-        cmd = Command::new(&script);
+        cmd = command(&script);
     }
     for t in &targets {
         cmd.arg(t);
@@ -612,7 +554,7 @@ pub fn open_url(url: String) -> Result<(), AppError> {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
+        crate::child_env::command("open")
             .arg(&url)
             .spawn()
             .map(reap)
@@ -620,7 +562,7 @@ pub fn open_url(url: String) -> Result<(), AppError> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        std::process::Command::new("xdg-open")
+        crate::child_env::app_command("xdg-open", false)
             .arg(&url)
             .spawn()
             .map(reap)
@@ -643,20 +585,23 @@ fn wt_escape(s: &str) -> String {
     s.replace(';', "\\;")
 }
 
-/// Launch a terminal profile in `cwd`. Prefers Windows Terminal (`wt.exe`);
-/// falls back to `cmd /C start`. Never flashes a console window.
+/// Launch a terminal profile in `cwd`. Windows prefers Windows Terminal
+/// (`wt.exe`) and falls back to `cmd /C start`, never flashing a console
+/// window. Linux: in `terminal`, as `spawn_terminal`.
 #[tauri::command(async)]
-pub fn spawn_terminal_profile(profile: ShellProfile, cwd: String) -> Result<(), String> {
+pub fn spawn_terminal_profile(profile: ShellProfile, cwd: String, terminal: Option<String>) -> Result<(), String> {
     check_profile(&profile, &detect_shells())?;
     #[cfg(windows)]
     {
+        use crate::child_env::command;
         use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
+        let _ = terminal;
 
         let have_wt = which::which("wt.exe").is_ok() || which::which("wt").is_ok();
 
         if have_wt {
-            let mut cmd = Command::new("wt.exe");
+            let mut cmd = command("wt.exe");
             cmd.arg("-d").arg(wt_escape(&cwd));
             match profile.kind.as_str() {
                 "wsl" => {
@@ -702,7 +647,7 @@ pub fn spawn_terminal_profile(profile: ShellProfile, cwd: String) -> Result<(), 
         if !on_cmd_line.all(|a| is_cmd_inert(a)) {
             return Err("spawn_terminal_profile: without Windows Terminal, this profile can't be launched safely (cmd.exe would interpret its path)".into());
         }
-        let mut cmd = Command::new("cmd");
+        let mut cmd = command("cmd");
         cmd.arg("/C").arg("start").arg("");
         match profile.kind.as_str() {
             "wsl" => {
@@ -738,7 +683,7 @@ pub fn spawn_terminal_profile(profile: ShellProfile, cwd: String) -> Result<(), 
         use crate::pty::profiles::profile_program;
         use std::process::Stdio;
         let prog = profile_program(&profile);
-        let mut cmd = linux_terminal_command(&cwd, Some((prog, &profile.args)))?;
+        let mut cmd = super::terminals::command(terminal.as_deref().unwrap_or(""), &cwd, Some((prog, &profile.args)))?;
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -925,7 +870,3 @@ mod tests {
         assert!(run.incomplete);
     }
 }
-
-#[cfg(test)]
-#[path = "launch_tests.rs"]
-mod launch_tests;

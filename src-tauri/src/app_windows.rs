@@ -585,8 +585,16 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// From here on, a program glasshouse starts (`child_env::app_command`)
+/// gets an activation token of its own, so its window opens focused.
+#[cfg(target_os = "linux")]
+pub(crate) fn mint_launch_tokens(app: &AppHandle) {
+    activation::mint_for_launches(app);
+}
+
 /// Focus with a second launch's startup ID, on Linux: GTK takes it from the
-/// display, as GtkApplication does when another instance hands it one.
+/// display, as GtkApplication does when another instance hands it one. The
+/// other direction too: a token for a program this app starts.
 #[cfg(target_os = "linux")]
 mod activation {
     use std::ffi::{c_char, CString};
@@ -638,6 +646,49 @@ mod activation {
                 set(ptr, id.as_ptr());
             }
         });
+    }
+
+    /// How long a launch waits for its token. The main thread answers in
+    /// well under a millisecond unless it's busy, and then the program
+    /// starts without one rather than late.
+    const TOKEN_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
+
+    /// Makes this app what `child_env` asks for a token. GDK is only used
+    /// on the main thread, and commands run on others, so the question
+    /// goes there and the answer comes back over a channel.
+    pub fn mint_for_launches(app: &AppHandle) {
+        let app = app.clone();
+        crate::child_env::set_token_source(move |program, startup_notify| {
+            let program = program.to_os_string();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let asked = app.run_on_main_thread(move || {
+                let _ = tx.send(launch_token(&program, startup_notify));
+            });
+            asked.ok()?;
+            rx.recv_timeout(TOKEN_WAIT).ok().flatten()
+        });
+    }
+
+    /// A token for starting `program`, from GDK's launch context: on
+    /// Wayland an xdg-activation token tied to the click or key press
+    /// that's the newest input (GTK 3.24.30 and later; None before), on
+    /// X11 a startup-notification ID, which GDK also announces. X11 only
+    /// for a program known to answer one (`startup_notify`): the desktop
+    /// shows a busy pointer until it does, for up to half a minute.
+    fn launch_token(program: &std::ffi::OsStr, startup_notify: bool) -> Option<String> {
+        use gtk::gio;
+        use gtk::gio::prelude::*;
+        let display = gdk::Display::default()?;
+        match backend()? {
+            "wayland" => {}
+            _ if startup_notify => {}
+            _ => return None,
+        }
+        let context = display.app_launch_context()?;
+        // Only X11 reads it, for the name and program in its announcement.
+        let name = std::path::Path::new(program).file_name().map(|n| n.to_string_lossy().into_owned());
+        let info = gio::AppInfo::create_from_commandline(program, name.as_deref(), gio::AppInfoCreateFlags::NONE).ok()?;
+        context.startup_notify_id(&info, &[]).map(|id| id.to_string())
     }
 
     /// The window is up: X11's launch feedback ends. On Wayland the

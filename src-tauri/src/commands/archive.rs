@@ -205,9 +205,9 @@ fn copy_file_into(zipw: &mut impl std::io::Write, src: &Path) -> Result<(), Stri
 /// text on non-zero exit. Uses CREATE_NO_WINDOW on Windows so no console
 /// pops up when spawned from the GUI.
 fn run_archive_tool(program: &str, args: &[&str]) -> Result<(), String> {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::child_env::command(program);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
     #[cfg(windows)]
@@ -253,9 +253,9 @@ impl PipedTar {
         stdout: std::process::Stdio,
     ) -> Result<Self, String> {
         use std::io::Read;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
-        let mut cmd = Command::new("tar");
+        let mut cmd = crate::child_env::command("tar");
         cmd.args(args)
             .stdin(stdin)
             .stdout(stdout)
