@@ -29,6 +29,7 @@ import {
 } from "../api";
 import { SHRED_PASSES, shredMessage } from "../shred";
 import { errText } from "../errors";
+import { logWarn } from "../log";
 import { pastedText } from "../clipboard";
 import { markIrreversible, pushUndo } from "../state";
 import { contentUndo, createUndo, madeUndo, moveUndo } from "../undoActions";
@@ -153,13 +154,15 @@ async function pasteAsLinks(
     return;
   }
   const made: Array<{ target: string; link: string }> = [];
+  let firstError: unknown;
   for (const p of paths) {
     const link = joinPath(ctx.cwd, basename(p) + suffix);
     try {
       await create(p, link);
       made.push({ target: p, link });
     } catch (e) {
-      console.error(`[misc] ${noun} failed`, p, e);
+      logWarn(`${noun} ${link}: ${errText(e)}`);
+      firstError ??= e;
     }
   }
   if (made.length > 0) {
@@ -171,8 +174,17 @@ async function pasteAsLinks(
       needs: hard ? made.map(m => m.target) : [],
     }));
   }
-  dialogs.showToast({ message: `created ${made.length} of ${count(paths.length, noun)}`, variant: "success" });
   ctx.refresh();
+  if (made.length === paths.length) {
+    dialogs.showToast({ message: `created ${count(made.length, noun)}`, variant: "success" });
+    return;
+  }
+  // The first failure says why (a name already taken, no permission, links
+  // the drive can't hold); the rest are usually the same.
+  dialogs.showToast({
+    message: `created ${made.length} of ${count(paths.length, noun)}: ${errText(firstError)}`,
+    variant: made.length > 0 ? "warning" : "error",
+  });
 }
 
 async function createPythonModule(ctx: HandlerCtx): Promise<void> {
@@ -348,7 +360,7 @@ export const miscHandler: Handler = async (label, ctx) => {
     case "Shred…": {
       const target = ctx.firstPath;
       if (!target) {
-        console.log("[misc] shred: nothing selected");
+        dialogs.showToast({ message: "select a file to shred", variant: "info" });
         return true;
       }
       // Whatever the backend sends that isn't a type name counts as unknown.
@@ -372,14 +384,19 @@ export const miscHandler: Handler = async (label, ctx) => {
     }
 
     case "Create Symlink…": {
+      // The selected item is the usual target, and the link goes in this
+      // folder under a name that's free here (the target's own, or
+      // "name (2)" beside it).
       const target = await dialogs.showPrompt({
         title: "create symlink",
         message: "target file or folder:",
+        initialValue: ctx.firstPath,
         placeholder: IS_WINDOWS ? "C:\\path\\to\\target" : "/path/to/target",
         validate: (v) => v.trim() ? null : "target required",
       });
       if (target == null || target.trim() === "") return true;
-      const defLink = joinPath(ctx.cwd, basename(target.trim()));
+      const taken = await namesIn(ctx.cwd);
+      const defLink = joinPath(ctx.cwd, freeNewName(basename(target.trim()), false, n => taken.has(n)));
       const linkPath = await dialogs.showPrompt({
         title: "create symlink",
         message: "link path:",

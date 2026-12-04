@@ -30,6 +30,11 @@ const row = (name: string, over: Partial<FileRow> = {}, dir = "/w"): Row => ({
 const make = (n: number, dir = "/w") => Array.from({ length: n }, (_, i) => row("f" + String(i).padStart(5, "0"), {}, dir));
 
 const ROW_H = 26, VIEW_H = 260;
+// The card modes' layout, which a test sets: cards to a row (0: no layout,
+// every card at the top left, as happy-dom has it), and the distance from
+// one row of cards to the next.
+const cards = { cols: 0, pitch: 100 };
+const cardAt = (el: HTMLElement) => (cards.cols && el.classList.contains("row") ? [...el.parentElement!.querySelectorAll(".row")].indexOf(el) : -1);
 const stubs: Array<[string, PropertyDescriptor | undefined]> = [];
 beforeAll(() => {
   const stub = (prop: string, get: (el: HTMLElement) => number) => {
@@ -39,6 +44,8 @@ beforeAll(() => {
   stub("clientHeight", el => (el.classList.contains("rows") ? VIEW_H : 0));
   stub("clientWidth", el => (el.classList.contains("rows") ? 400 : 0));
   stub("offsetHeight", el => (el.classList.contains("row") ? ROW_H : 0));
+  stub("offsetTop", el => { const i = cardAt(el); return i < 0 ? 0 : Math.floor(i / cards.cols) * cards.pitch; });
+  stub("offsetLeft", el => { const i = cardAt(el); return i < 0 ? 0 : (i % cards.cols) * 100; });
 });
 afterAll(() => {
   for (const [prop, d] of stubs) if (d) Object.defineProperty(HTMLElement.prototype, prop, d);
@@ -77,6 +84,8 @@ afterEach(() => {
   host.remove();
   document.querySelectorAll("[data-announce]").forEach(n => n.remove());
   vi.restoreAllMocks();
+  cards.cols = 0;
+  cards.pitch = 100;
 });
 
 const mount = (files: Row[], path = "/w") => act(() => root.render(<Host files={files} path={path} />));
@@ -102,8 +111,10 @@ const active = () => {
   expect(el, `aria-activedescendant="${id}" names an element in the page`).not.toBeNull();
   return el;
 };
-// The card modes' `.rows` isn't display: block.
-const cardMode = () => {
+// The card modes' `.rows` isn't display: block. `cols`: the cards are laid
+// out that many to a row.
+const cardMode = (cols = 0) => {
+  cards.cols = cols;
   const real = window.getComputedStyle;
   vi.spyOn(window, "getComputedStyle").mockImplementation(((el: Element, pseudo?: string | null) => {
     const cs = real(el, pseudo);
@@ -295,6 +306,160 @@ describe("the card modes: a listbox", () => {
   });
 });
 
+describe("the card modes: the arrow keys across rows of columns", () => {
+  // Ten files, four to a row:
+  //   0 1 2 3
+  //   4 5 6 7
+  //   8 9
+  const start = (cols = 4, n = 10) => {
+    cardMode(cols);
+    mount(make(n));
+    pane().focus();
+  };
+  /** The focused card, by aria-activedescendant. */
+  const at = () => active()!.dataset.orig;
+  const selected = () => rows().filter(r => r.getAttribute("aria-selected") === "true").map(r => r.dataset.orig);
+
+  it("Left and Right step through the files as they read; Up and Down move a row of cards", () => {
+    start();
+    key("ArrowRight");
+    expect(at()).toBe("1");
+    key("ArrowDown");
+    expect(at()).toBe("5");
+    key("ArrowDown");
+    expect(at()).toBe("9");
+    // The last row: nowhere further down.
+    key("ArrowDown");
+    expect(at()).toBe("9");
+    key("ArrowUp");
+    expect(at()).toBe("5");
+    key("ArrowLeft");
+    expect(at()).toBe("4");
+    // Left of a row's first card is the card before it, a row up.
+    key("ArrowLeft");
+    expect(at()).toBe("3");
+    key("ArrowRight");
+    expect(at()).toBe("4");
+    // The selection goes with the focus, as in the list modes.
+    expect(selected()).toEqual(["4"]);
+    expect(current().anchor).toBe(4);
+  });
+
+  it("stops at the first row and the first file, with the focus still on the pane", () => {
+    start();
+    expect(key("ArrowUp").defaultPrevented).toBe(true);
+    expect(at()).toBe("0");
+    key("ArrowLeft");
+    expect(at()).toBe("0");
+    expect(document.activeElement).toBe(pane());
+  });
+
+  it("moves by the columns laid out when the key is pressed", () => {
+    start(3);
+    key("ArrowDown");
+    expect(at()).toBe("3");
+    // The window got wider: five cards to a row now.
+    cards.cols = 5;
+    key("ArrowDown");
+    expect(at()).toBe("8");
+    key("ArrowUp");
+    expect(at()).toBe("3");
+  });
+
+  it("goes Down to the last file from above the gap in a short last row", () => {
+    start();
+    key("ArrowRight");
+    key("ArrowRight");
+    key("ArrowRight");
+    key("ArrowDown");
+    expect(at()).toBe("7");
+    key("ArrowDown");
+    expect(at()).toBe("9");
+  });
+
+  it("Home and End go to the first and last file; the page keys move the rows that fit", () => {
+    // 260px of view, 100px from row to row: two rows a page.
+    start(4, 30);
+    key("PageDown");
+    expect(at()).toBe("8");
+    key("PageDown");
+    expect(at()).toBe("16");
+    key("End");
+    expect(at()).toBe("29");
+    key("PageUp");
+    expect(at()).toBe("21");
+    key("Home");
+    expect(at()).toBe("0");
+    expect(selected()).toEqual(["0"]);
+  });
+
+  it("with Shift, selects from where it started to the focus, in reading order", () => {
+    start();
+    key("ArrowRight");
+    key("ArrowDown", { shiftKey: true });
+    expect(at()).toBe("5");
+    expect(selected()).toEqual(["1", "2", "3", "4", "5"]);
+    key("ArrowLeft", { shiftKey: true });
+    expect(selected()).toEqual(["1", "2", "3", "4"]);
+    // Back past the start: the range turns round it.
+    key("ArrowUp", { shiftKey: true });
+    expect(at()).toBe("0");
+    expect(selected()).toEqual(["0", "1"]);
+    key("End", { shiftKey: true });
+    expect(selected()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    // A plain arrow starts over from the card it reaches.
+    key("ArrowUp");
+    expect(selected()).toEqual(["5"]);
+  });
+
+  it("with Ctrl, moves the focus and leaves the selection; Ctrl+Space adds or removes the focused file", () => {
+    start();
+    key("ArrowRight");
+    key("ArrowDown", { ctrlKey: true });
+    expect(at()).toBe("5");
+    expect(selected()).toEqual(["1"]);
+    key(" ", { ctrlKey: true });
+    expect(selected()).toEqual(["1", "5"]);
+    key("ArrowRight", { ctrlKey: true });
+    key("ArrowRight", { ctrlKey: true });
+    expect(at()).toBe("7");
+    key(" ", { ctrlKey: true });
+    expect(selected()).toEqual(["1", "5", "7"]);
+    key(" ", { ctrlKey: true });
+    expect(selected()).toEqual(["1", "5"]);
+    // Shift from there selects from the card last picked.
+    key("ArrowDown", { shiftKey: true });
+    expect(selected()).toEqual(["7", "8", "9"]);
+  });
+
+  it("leaves Alt with an arrow to Back, Forward and Open Parent", () => {
+    start();
+    key("ArrowRight");
+    for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      const e = key(k, { altKey: true });
+      expect(e.defaultPrevented, k).toBe(false);
+      expect(at(), k).toBe("1");
+    }
+    expect(selected()).toEqual(["1"]);
+  });
+
+  it("is one column in the list modes: Left and Right move nothing there", () => {
+    mount(make(10));
+    pane().focus();
+    key("ArrowDown");
+    expect(key("ArrowRight").defaultPrevented).toBe(false);
+    key("ArrowLeft");
+    expect(at()).toBe("1");
+    // Ctrl and Ctrl+Space work the same in a list.
+    key("ArrowDown", { ctrlKey: true });
+    key("ArrowDown", { ctrlKey: true });
+    expect(at()).toBe("3");
+    expect(selected()).toEqual(["1"]);
+    key(" ", { ctrlKey: true });
+    expect(selected()).toEqual(["1", "3"]);
+  });
+});
+
 describe("column headers", () => {
   it("say how their column is sorted", () => {
     mount(make(3));
@@ -440,12 +605,21 @@ describe("10,000 rows", () => {
   });
 
   it("re-renders two rows in a card mode too, where every row is in the page", () => {
-    cardMode();
+    cardMode(4);
     mount(make(2_000));
     expect(rows().length).toBe(2_000);
     typeCalls.n = 0;
-    key("ArrowDown");
+    key("ArrowRight");
     expect(typeCalls.n).toBe(2);
     expect(active()!.dataset.orig).toBe("1");
+    // A row of cards down: still only the card left and the card reached.
+    typeCalls.n = 0;
+    key("ArrowDown");
+    expect(typeCalls.n).toBe(2);
+    expect(active()!.dataset.orig).toBe("5");
+    typeCalls.n = 0;
+    key("PageDown");
+    expect(typeCalls.n).toBe(2);
+    expect(active()!.dataset.orig).toBe("13");
   });
 });

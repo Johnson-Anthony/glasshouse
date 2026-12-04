@@ -186,7 +186,7 @@ html, body {
 /* The frame (html[data-frame]): this accent outline with round corners
    (classic), a plain line, or none; none when maximized. */
 [data-frame="line"] .app { border-color: var(--line-strong); border-radius: 0; box-shadow: none; }
-[data-frame="flat"] .app, [data-maximized="on"] .app { border: 0; border-radius: 0; box-shadow: none; }
+[data-frame="flat"] .app, [data-maximized="on"] .app, [data-fullscreen="on"] .app { border: 0; border-radius: 0; box-shadow: none; }
 
 /* ------- Titlebar with tabs ------- */
 .titlebar {
@@ -199,6 +199,24 @@ html, body {
   border-bottom: 1px solid var(--line);
   user-select: none;
 }
+
+/* Full screen's way back for a mouse (components.tsx Titlebar): shown only
+   while the window is full screen, whatever html[data-controls] is. */
+.fs-exit {
+  order: 1;
+  flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 9px;
+  border: 1px solid var(--line-strong); border-radius: calc(4px * var(--rk, 1));
+  background: var(--bg-2); color: var(--fg-1);
+  font: inherit; font-size: calc(11px * var(--fs-k, 1));
+  cursor: pointer;
+}
+.fs-exit svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.fs-exit:hover { background: var(--bg-3); color: var(--fg-0); border-color: var(--accent); }
+.fs-exit:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+/* The Windows-style controls sit flush right, with no padding of their own. */
+[data-controls="windows"] .fs-exit { margin-right: 6px; }
 
 /* Window controls (components.tsx WindowControls), drawn per
    html[data-controls]. The base is the classic macOS-style dots on the left. */
@@ -1919,8 +1937,8 @@ html[data-display-mode="compact-list"] .row {
 
 /* Details (rows) is the baseline — no override needed */
 
-/* Grid (thumbs): card grid */
-html[data-display-mode="grid-thumbs"] .pane .rows {
+/* Grid: card grid (thumbnails are survey-3 task 51) */
+html[data-display-mode="grid"] .pane .rows {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   grid-auto-rows: 120px;
@@ -1928,7 +1946,7 @@ html[data-display-mode="grid-thumbs"] .pane .rows {
   padding: 8px;
   align-content: start;
 }
-html[data-display-mode="grid-thumbs"] .pane .row {
+html[data-display-mode="grid"] .pane .row {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1940,17 +1958,17 @@ html[data-display-mode="grid-thumbs"] .pane .row {
   border-radius: calc(4px * var(--rk, 1));
   grid-template-columns: none;
 }
-html[data-display-mode="grid-thumbs"] .pane .row .ic {
+html[data-display-mode="grid"] .pane .row .ic {
   font-size: calc(32px * var(--fs-k, 1));
   margin-bottom: 6px;
 }
-html[data-display-mode="grid-thumbs"] .pane .row .ext,
-html[data-display-mode="grid-thumbs"] .pane .row .date,
-html[data-display-mode="grid-thumbs"] .pane .row .size,
-html[data-display-mode="grid-thumbs"] .pane .row .tag {
+html[data-display-mode="grid"] .pane .row .ext,
+html[data-display-mode="grid"] .pane .row .date,
+html[data-display-mode="grid"] .pane .row .size,
+html[data-display-mode="grid"] .pane .row .tag {
   display: none;
 }
-html[data-display-mode="grid-thumbs"] .pane .pane-head {
+html[data-display-mode="grid"] .pane .pane-head {
   display: none;
 }
 
@@ -2078,17 +2096,6 @@ html[data-display-mode="tiles"] .pane .pane-head {
 }
 .miller .mp-line { color: var(--fg-3); margin-bottom: 4px; }
 .miller .mp-line span { color: var(--fg-1); margin-left: 6px; }
-
-/* Tree Flat: denser rows + subtle tint */
-html[data-display-mode="tree-flat"] {
-  --row-h: 20px;
-}
-html[data-display-mode="tree-flat"] .pane .row {
-  font-size: calc(11px * var(--fs-k, 1));
-}
-html[data-display-mode="tree-flat"] .pane {
-  border-top: 2px solid var(--green);
-}
 
 /* ------- View > Layout ------- */
 /* Tree + Pane + Inspector is the baseline — no override */
@@ -2427,10 +2434,10 @@ html[data-focused-pane="terminal"] .term-drawer {
 
 /* ---- File-list rows ---- */
 /* Grid lines, in the list display modes only. */
-:root:is([data-grid="rows"], [data-grid="both"]):not([data-display-mode="grid-thumbs"]):not([data-display-mode="icons"]):not([data-display-mode="tiles"]) .pane .row {
+:root:is([data-grid="rows"], [data-grid="both"]):not([data-display-mode="grid"]):not([data-display-mode="icons"]):not([data-display-mode="tiles"]) .pane .row {
   box-shadow: inset 0 -1px 0 var(--line);
 }
-:root[data-grid="both"]:not([data-display-mode="grid-thumbs"]):not([data-display-mode="icons"]):not([data-display-mode="tiles"]) :is(.pane .row, .pane-head) > :not(:first-child):not(:nth-child(2)) {
+:root[data-grid="both"]:not([data-display-mode="grid"]):not([data-display-mode="icons"]):not([data-display-mode="tiles"]) :is(.pane .row, .pane-head) > :not(:first-child):not(:nth-child(2)) {
   align-self: stretch;
   display: flex; align-items: center;
   box-shadow: inset 1px 0 0 var(--line);
@@ -2620,6 +2627,12 @@ html[data-focused-pane="terminal"] .term-drawer {
 }
 /* The pane without the focus: its shown tab is marked, but not lit. */
 .split-pane:not(.focused) > .tabs .tab.active::after { background: var(--fg-4); box-shadow: none; }
+/* Zoom Pane (View → Split): the focused pane has the whole file area; the
+   other stays in the page, with its tabs and scroll position, unseen. */
+.split-pane[hidden] { display: none; }
+/* The zoomed pane's button to show both again. */
+.tab-btn.zoom-on { width: auto; padding: 0 7px; gap: 5px; display: inline-flex; align-items: center; color: var(--accent); }
+.tab-btn.zoom-on svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.2; }
 
 /* A tab being dragged (tabDrag.ts): where it goes in a tab bar, and the
    part of the file area a drop there takes. */

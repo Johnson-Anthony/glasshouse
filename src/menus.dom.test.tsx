@@ -5,7 +5,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextMenu, Menubar, resolveChecked, type MenuToggleState } from "./menus";
-import { CONTEXT_EMPTY, MENUS, type MenuItemDef } from "./data";
+import { CONTEXT_EMPTY, MENUS, hiddenCommands, type MenuItemDef } from "./data";
 import { holdModal } from "./dialogs/modal";
 import type { TweakState } from "./components";
 
@@ -414,6 +414,62 @@ describe("menubar", () => {
     await act(async () => root.render(<Menubar onOpenPalette={() => {}} onCommand={onCommand} toggles={{ sidebarVisible: false, inspectorVisible: true, statusBarVisible: false }} />));
     await click(titleEl("View"));
     expect(ticked().filter(l => ["Sidebar", "Inspector", "Status Bar"].includes(l!))).toEqual(["Inspector"]);
+  });
+
+  it("leaves out what would do nothing now: the split commands unsplit, Copy as UNC off a network drive", async () => {
+    const render = (hidden: ReadonlySet<string>, toggles: MenuToggleState = {}) =>
+      act(async () => root.render(<Menubar onOpenPalette={() => {}} onCommand={onCommand} toggles={toggles} hidden={hidden} />));
+    const subItems = () => [...host.querySelectorAll(".mi .dropdown .mi")].map(labelOf);
+    await render(hiddenCommands({ split: false, unc: false }));
+    await click(titleEl("View"));
+    await hover(mi("Split"));
+    // No separator left over a part with nothing in it.
+    expect(subItems()).toEqual(["Split Side by Side", "Split Top and Bottom"]);
+    expect(host.querySelectorAll(".mi .dropdown .sep, .mi .dropdown .menu-sep").length).toBe(0);
+
+    // Split: they're all there, and Zoom Pane says whether it's on.
+    await render(hiddenCommands({ split: true, unc: false }), { split: "row", paneZoom: true });
+    await hover(mi("Split"));
+    expect(subItems()).toEqual(["Split Side by Side", "Split Top and Bottom", "Focus Other Pane", "Zoom Pane", "Swap Panes", "Close Split"]);
+    expect(ticked(true)).toEqual(["Split Side by Side", "Zoom Pane"]);
+    await render(hiddenCommands({ split: true, unc: false }), { split: "row", paneZoom: false });
+    await hover(mi("Split"));
+    expect(ticked(true)).toEqual(["Split Side by Side"]);
+  });
+
+  it("Full Screen is ticked while the window is full screen", async () => {
+    const render = (fullScreen: boolean) =>
+      act(async () => root.render(<Menubar onOpenPalette={() => {}} onCommand={onCommand} toggles={{ fullScreen }} />));
+    await render(true);
+    await click(titleEl("View"));
+    expect(ticked()).toContain("Full Screen");
+    await render(false);
+    expect(ticked()).not.toContain("Full Screen");
+  });
+
+  it("Display Mode ticks the saved mode, and what an old name became", async () => {
+    await act(async () => root.render(<Menubar onOpenPalette={() => {}} onCommand={onCommand} />));
+    await click(titleEl("View"));
+    const modes = async (saved: string | null) => {
+      if (saved === null) localStorage.removeItem("glasshouse.displayMode");
+      else localStorage.setItem("glasshouse.displayMode", saved);
+      // Closing and opening the submenu draws it again.
+      await hover(mi("Layout"));
+      await hover(mi("Display Mode"));
+      return ticked(true);
+    };
+    try {
+      expect(await modes(null)).toEqual(["Details (rows)"]);
+      expect(await modes("Tiles")).toEqual(["Tiles"]);
+      expect(await modes("Grid (thumbs)")).toEqual(["Grid"]);
+      expect(await modes("Tree Flat")).toEqual(["Compact List"]);
+      expect(await modes("no such mode")).toEqual(["Details (rows)"]);
+    } finally {
+      localStorage.removeItem("glasshouse.displayMode");
+    }
+    expect([...host.querySelectorAll(".mi .dropdown .mi")].map(labelOf)).toEqual([
+      "Details (rows)", "Compact List", "Icons", "Tiles", "Grid", "Miller Columns (ranger)",
+    ]);
   });
 });
 
