@@ -433,7 +433,7 @@ describe("the sidebar's devices", () => {
 describe("the sidebar as a tree", () => {
   const tree = () => host.querySelector<HTMLElement>("[role=tree]")!;
   const header = (key: string) => host.querySelector<HTMLElement>(`[data-sb-group-title="${key}"]`)!.closest<HTMLElement>("[role=treeitem]")!;
-  const nameOf = (item: HTMLElement) => document.getElementById(item.getAttribute("aria-labelledby")!)!.textContent;
+  const nameOf = (item: HTMLElement) => item.getAttribute("aria-label");
   const press = (key: string, init: KeyboardEventInit = {}) =>
     act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); });
 

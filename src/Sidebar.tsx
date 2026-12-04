@@ -10,7 +10,7 @@ import { isModalOpen } from "./dialogs/modal";
 import { RefreshGate } from "./refreshGate";
 import { dropTree, pruneUnder } from "./treeRefresh";
 import { pruneGoneTags } from "./tags";
-import { inNameOrder } from "./locale";
+import { count, inNameOrder } from "./locale";
 import { ContextMenu } from "./menus";
 import { isContextMenuKey, type MenuAnchor } from "./menuNav";
 import type { MenuItemDef } from "./data";
@@ -863,14 +863,14 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
    *  stay out of the Tab order (Shift+F10 opens the same actions). */
   const renderGroup = (key: SbGroupKey, actions: React.ReactNode, rows: React.ReactNode) => {
     const open = !sbCollapsed[key];
-    const labelId = `${uid}-${key}`;
     return (
       <div
         key={key}
         role="treeitem"
         aria-level={1}
         aria-expanded={open}
-        aria-labelledby={labelId}
+        // A label, not the drawn text: Chromium reads the capitals CSS draws.
+        aria-label={GROUP_NAMES[key]}
         {...navProps(navStart[key])}
         className={"sb-group" + (sbDragging === key ? " sb-group-dragging" : "")}
       >
@@ -885,7 +885,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
             <span aria-hidden="true" style={{ display: "inline-block", width: 10, textAlign: "center", color: "var(--fg-3)" }}>
               {open ? "▾" : "▸"}
             </span>
-            <span id={labelId}>{GROUP_NAMES[key]}</span>
+            <span>{GROUP_NAMES[key]}</span>
           </span>
           {actions && <span className="sb-title-actions">{actions}</span>}
         </div>
@@ -981,6 +981,7 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
       <div key={i}
            role="treeitem"
            aria-level={2}
+           aria-label={`${t.label}, ${count(t.count, "item")}`}
            aria-current={activeTagFilter === t.label ? "true" : undefined}
            {...navProps(navIdx)}
            className={"sb-item" + (activeTagFilter === t.label ? " active" : "")}

@@ -566,7 +566,7 @@ async function axTree(cdp) {
   };
 }
 
-const VK = { ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Escape: 27, Enter: 13, Delete: 46, Home: 36, End: 35, F2: 113, " ": 32, ",": 188, "\\": 220 };
+const VK = { ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Escape: 27, Enter: 13, Delete: 46, Home: 36, End: 35, F2: 113, F6: 117, F10: 121, Tab: 9, " ": 32, ",": 188, "\\": 220 };
 const CODE = { " ": "Space", ",": "Comma", "\\": "Backslash" };
 async function press(cdp, key, { ctrl = false, shift = false } = {}) {
   const letter = key.length === 1 && !(key in VK);
@@ -726,6 +726,110 @@ async function checkA11y(cdp, base, dump) {
   ok("the breadcrumb is a named nav of buttons", (crumbs?.find("button").length ?? 0) >= 2, crumbs?.find("button").map(b => b.name).join(" / "));
   const glyphs = buttons.filter(n => n && !/[\p{L}\p{N}]/u.test(n));
   ok("no button is named by a glyph alone", glyphs.length === 0, glyphs.join(" "));
+
+  // The sidebar: one tree, its groups' headers named in words.
+  const PRIVATE = /[-]|[\u{F0000}-\u{FFFFD}]/u;
+  const places = t.role("tree").find(x => x.name === "Places");
+  const items = places?.find("treeitem") ?? [];
+  const groups = items.filter(x => x.value("level") === 1);
+  ok("the sidebar is a tree whose groups are level-1 items named in words, expanded",
+    groups.map(g => g.name).join(",") === "Pinned,Tree,Tags,Devices,Remote" && groups.every(g => g.is("expanded")), groups.map(g => g.name).join(","));
+  ok("its rows are named items below them, no glyph read", items.length > groups.length + 5 && items.every(x => x.name && !PRIVATE.test(x.name)) && items.filter(x => x.value("level") >= 2).length === items.length - groups.length,
+    items.filter(x => !x.name || PRIVATE.test(x.name)).map(x => JSON.stringify(x.name)).join(" "));
+  const device = items.find(x => x.name === "/");
+  ok("a device row is named by the device, its sizes and file system the description", device && /ext4/.test(device.description), `${device?.name}: ${device?.description}`);
+
+  // F6 and Shift+F6: every region in screen order, from the file list.
+  const regionNow = () => evaluate(cdp, `document.activeElement?.closest("[data-region]")?.getAttribute("data-region") ?? ""`);
+  const visited = [];
+  for (let i = 0; i < 6; i++) {
+    await press(cdp, "F6");
+    visited.push(await regionNow());
+  }
+  ok("F6 goes round the regions in screen order and back to the list", visited.join(" ") === "inspector status tabs toolbar sidebar files", visited.join(" "));
+  t = await when(onList);
+  ok("…where the grid has the focus again", onList(t), t.focused?.role);
+  await press(cdp, "F6", { shift: true });
+  t = await when(tree => tree.focused?.role === "treeitem");
+  const firstItem = t.focused;
+  ok("Shift+F6 from the list puts the focus on a sidebar item", firstItem?.role === "treeitem" && await regionNow() === "sidebar", `${firstItem?.role} ${JSON.stringify(firstItem?.name)}`);
+  await press(cdp, "ArrowDown");
+  t = await when(tree => tree.focused?.role === "treeitem" && tree.focused.dom !== firstItem?.dom);
+  ok("Down moves the focus to the next item", t.focused?.role === "treeitem" && t.focused.dom !== firstItem?.dom, JSON.stringify(t.focused?.name));
+  await press(cdp, "Home");
+  t = await when(tree => tree.focused?.name === "Pinned");
+  ok("Home goes to the first group's header", t.focused?.role === "treeitem" && t.focused.name === "Pinned" && t.focused.value("level") === 1);
+  await press(cdp, "F10", { shift: true });
+  t = await when(tree => tree.focused?.role === "menu");
+  const groupMenu = t.focused;
+  const pinItem = active(t, groupMenu);
+  ok("Shift+F10 on a header opens its menu, the first action named", groupMenu?.role === "menu" && pinItem?.name === "Pin current folder", pinItem?.name);
+  await press(cdp, "Escape");
+  t = await when(tree => tree.focused?.name === "Pinned");
+  ok("Escape closes it, the focus back on the header", t.focused?.role === "treeitem" && t.focused.name === "Pinned", t.focused?.name);
+  await press(cdp, "ArrowDown");
+  await press(cdp, "F10", { shift: true });
+  t = await when(tree => tree.focused?.role === "menu");
+  ok("Shift+F10 on a row opens the row's menu", t.focused?.role === "menu" && active(t, t.focused)?.role?.startsWith("menuitem"), active(t, t.focused)?.name);
+  await press(cdp, "Escape");
+  await when(tree => tree.focused?.role === "treeitem");
+  await press(cdp, "Tab");
+  t = await when(onList);
+  ok("Tab from the sidebar goes to the file list, as before", onList(t), t.focused?.role);
+
+  // Tab inside the toolbar, Escape back.
+  await press(cdp, "F6", { shift: true });
+  await press(cdp, "F6", { shift: true });
+  const inToolbar = [await regionNow()];
+  for (let i = 0; i < 3; i++) {
+    await press(cdp, "Tab");
+    inToolbar.push(await regionNow());
+  }
+  ok("Tab moves between the toolbar's controls and stays in it", inToolbar.every(r => r === "toolbar"), inToolbar.join(" "));
+  await press(cdp, "Escape");
+  t = await when(onList);
+  ok("Escape there goes back to the file list", onList(t), t.focused?.role);
+
+  // A toast: a stop while it shows, and it stays while the focus is in it.
+  await press(cdp, "z", { ctrl: true });
+  const toastText = () => evaluate(cdp, `document.querySelector(".toasts")?.textContent ?? ""`);
+  const toastShown = await toastText();
+  // After the Inspector and the status bar: the notifications, last.
+  for (let i = 0; i < 3; i++) await press(cdp, "F6");
+  const toastRegion = await regionNow();
+  await sleep(3500);
+  const stays = await toastText();
+  ok("F6 reaches a shown toast after the status bar, and it stays while it has the focus",
+    toastShown && toastRegion === "toasts" && stays === toastShown, `${toastRegion}: ${JSON.stringify(stays)}`);
+  await press(cdp, "Escape");
+  t = await when(onList);
+  ok("Escape from the toast goes back to the list", onList(t), t.focused?.role);
+
+  // The menubar: titles only, and the highlighted one named.
+  const menubar = t.role("menubar")[0];
+  const titles = menubar?.find("menuitem") ?? [];
+  ok("the menubar holds its titles only; the palette button is beside it",
+    menubar?.name && titles.length >= 8 && menubar.find("button").length === 0 && t.role("button").some(b => /palette/i.test(b.name)), titles.map(x => x.name).join(","));
+  await press(cdp, "F10");
+  t = await when(tree => active(tree, tree.role("menubar")[0])?.role === "menuitem");
+  ok("F10 highlights the first title, which the menubar names", active(t, t.role("menubar")[0])?.name === titles[0]?.name, active(t, t.role("menubar")[0])?.name);
+  await press(cdp, "ArrowDown");
+  t = await when(tree => { const a = active(tree, tree.role("menubar")[0]); return a && a.name !== titles[0]?.name; });
+  const firstEntry = active(t, t.role("menubar")[0]);
+  ok("Down opens the menu and names its first item", firstEntry?.role?.startsWith("menuitem") && t.role("menu").length === 1, firstEntry?.name);
+  await press(cdp, "Escape");
+  await press(cdp, "Escape");
+  t = await when(onList);
+  ok("two Escapes leave the menubar for the list", onList(t), t.focused?.role);
+
+  // Miller Columns: the outer columns are named.
+  await press(cdp, "7", { ctrl: true });
+  t = await when(tree => tree.role("list").some(l => l.name.startsWith("Parent folder")));
+  const parent = t.role("list").find(l => l.name.startsWith("Parent folder"));
+  const right = [...t.role("list"), ...t.role("group")].find(l => /^(Contents|Details) of /.test(l.name));
+  ok("Miller Columns names its parent and right-hand columns", parent && right && t.role("grid").length === 1, `${parent?.name} | ${right?.name}`);
+  await press(cdp, "1", { ctrl: true });
+  await when(onList);
 
   // Split view.
   await press(cdp, "\\", { ctrl: true });
