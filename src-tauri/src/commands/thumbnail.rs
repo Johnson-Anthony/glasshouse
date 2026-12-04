@@ -329,10 +329,14 @@ struct Mounts {
     all: Vec<crate::devices::mounts::Mount>,
 }
 
+/// The last mounts read, and when.
+#[cfg(target_os = "linux")]
+type MountsAt = Option<(std::time::Instant, Arc<Mounts>)>;
+
 #[cfg(target_os = "linux")]
 fn mounts() -> Arc<Mounts> {
     use std::time::Instant;
-    static MOUNTS: std::sync::OnceLock<Mutex<Option<(Instant, Arc<Mounts>)>>> = std::sync::OnceLock::new();
+    static MOUNTS: std::sync::OnceLock<Mutex<MountsAt>> = std::sync::OnceLock::new();
     let mut m = lock(MOUNTS.get_or_init(Default::default));
     if let Some((at, mounts)) = m.as_ref() {
         if at.elapsed().as_secs() < 5 {
