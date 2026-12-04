@@ -1443,6 +1443,9 @@ export interface TweakState extends LookState {
   dateFormat: DateStyle;
   /** The terminal types a `cd` when the active tab's folder changes. */
   termFollow: boolean;
+  /** The terminal gives a screen reader its output (xterm's screen reader
+   *  mode). Off unless the user turns it on: it costs work on every output. */
+  termScreenReader: boolean;
   /** The window's zoom, as a factor (1 = 100%; see zoom.ts). */
   zoom: number;
   /** View → Sidebar, Inspector, Status Bar. */

@@ -123,6 +123,7 @@ const TWEAK_DEFAULTS: TweakState = {
   foldersFirst: true,
   dateFormat: "system",
   termFollow: true,
+  termScreenReader: false,
   zoom: ZOOM_DEFAULT,
   showSidebar: true,
   showInspector: true,
@@ -1516,6 +1517,7 @@ export function App() {
             cwd={activeHandle?.state.path ?? ""}
             profile={termProfile}
             follow={state.termFollow}
+            screenReader={state.termScreenReader === true}
             height={termHeight}
             onHeightChange={setTermHeight}
             onClose={() => setTermOpen(false)}

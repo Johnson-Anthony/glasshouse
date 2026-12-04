@@ -23,6 +23,10 @@ export interface TerminalDrawerProps {
   profile: ShellProfile | null;
   /** Follow Folder: type a `cd` when the active tab's folder changes. */
   follow: boolean;
+  /** Preferences → terminal → screen reader mode: xterm keeps a text copy
+   *  of the screen for assistive technology and says new output. Off by
+   *  default, as that's work on every write. */
+  screenReader?: boolean;
   height: number;
   onHeightChange: (h: number) => void;
   onClose: () => void;
@@ -98,6 +102,7 @@ interface TermPaneProps {
   visible: boolean;
   open: boolean;
   follow: boolean;
+  screenReader: boolean;
   height: number;
   onExit: () => void;
 }
@@ -110,7 +115,7 @@ const hasMode = (params: (number | number[])[], mode: number) => params.some(p =
  *  mounted (their sessions keep running) and are hidden with
  *  visibility:hidden rather than display:none, so the element stays
  *  measurable and FitAddon stays accurate on hidden tabs. */
-function TermPane({ profile, cwd, visible, open, follow, height, onExit }: TermPaneProps) {
+function TermPane({ profile, cwd, visible, open, follow, screenReader, height, onExit }: TermPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -164,6 +169,7 @@ function TermPane({ profile, cwd, visible, open, follow, height, onExit }: TermP
       allowProposedApi: true,
       convertEol: false,
       scrollback: 5000,
+      screenReaderMode: screenReader,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -284,6 +290,12 @@ function TermPane({ profile, cwd, visible, open, follow, height, onExit }: TermP
     return () => obs.disconnect();
   }, []);
 
+  // Screen reader mode as Preferences changes it, in every open terminal.
+  useEffect(() => {
+    const term = termRef.current;
+    if (term && term.options.screenReaderMode !== screenReader) term.options.screenReaderMode = screenReader;
+  }, [screenReader]);
+
   // A folder change is followed or dropped as it happens. A skipped one is
   // never replayed, so opening the drawer or switching tabs doesn't cd a
   // shell you left somewhere on purpose; only a busy shell catches up, at
@@ -325,7 +337,7 @@ function TermPane({ profile, cwd, visible, open, follow, height, onExit }: TermP
   );
 }
 
-export function TerminalDrawer({ open, cwd, profile, follow, height, onHeightChange, onClose }: TerminalDrawerProps) {
+export function TerminalDrawer({ open, cwd, profile, follow, screenReader = false, height, onHeightChange, onClose }: TerminalDrawerProps) {
   const [profiles, setProfiles] = useState<ShellProfile[]>([]);
   const [tabs, setTabs] = useState<TermTab[]>([]);
   const [activeKey, setActiveKey] = useState(0);
@@ -506,6 +518,7 @@ export function TerminalDrawer({ open, cwd, profile, follow, height, onHeightCha
             visible={t.key === activeKey}
             open={open}
             follow={follow}
+            screenReader={screenReader}
             height={height}
             onExit={() => markDead(t.key)}
           />

@@ -180,6 +180,9 @@ export function PreferencesDialog({ open, state, setState, onClose, onCheckUpdat
                   <Row label="follow folder" hint="cd to the active tab's folder">
                     <Choice label="follow folder" value={state.termFollow} options={OFF_ON} onPick={set("termFollow")} />
                   </Row>
+                  <Row label="screen reader mode" hint="lets a screen reader read the output; a little slower" keys="accessibility orca nvda narrator">
+                    <Choice label="screen reader mode" value={state.termScreenReader} options={OFF_ON} onPick={set("termScreenReader")} />
+                  </Row>
                 </Section>
               )}
               {shows("integration") && integration?.supported && (

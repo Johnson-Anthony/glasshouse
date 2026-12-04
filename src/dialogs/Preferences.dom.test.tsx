@@ -24,6 +24,7 @@ const START: TweakState = {
   foldersFirst: true,
   dateFormat: "system",
   termFollow: true,
+  termScreenReader: false,
   zoom: 1,
   showSidebar: true,
   showInspector: true,
@@ -304,6 +305,7 @@ describe("PreferencesDialog", () => {
     await click(button("folders first", "off"));
     await category("terminal");
     await click(button("follow folder", "off"));
+    await click(button("screen reader mode", "on"));
     expect(latest).toEqual({
       ...START,
       windowControls: "windows",
@@ -319,7 +321,23 @@ describe("PreferencesDialog", () => {
       hidden: true,
       foldersFirst: false,
       termFollow: false,
+      termScreenReader: true,
     });
+  });
+
+  it("terminal: screen reader mode is off until turned on, and found by filter", async () => {
+    await mount();
+    await category("terminal");
+    expect(labels()).toEqual(["follow folder", "screen reader mode"]);
+    expect(pressed("screen reader mode")).toEqual(["off"]);
+    expect(host.textContent).toContain("lets a screen reader read the output");
+    await click(button("screen reader mode", "on"));
+    expect(latest.termScreenReader).toBe(true);
+    expect(pressed("screen reader mode")).toEqual(["on"]);
+    await click(button("screen reader mode", "off"));
+    expect(latest.termScreenReader).toBe(false);
+    await type(host.querySelector<HTMLInputElement>(".prefs-filter")!, "nvda");
+    expect(labels()).toEqual(["screen reader mode"]);
   });
 
   it("shows and hides each status bar item, in the bar's order", async () => {
