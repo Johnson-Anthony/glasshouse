@@ -1361,19 +1361,41 @@ export interface ChooserAnswer {
   currentFilter: number | null;
 }
 
-/** The dialog this window is, or null for a normal window. */
-export function chooserRequest(): Promise<ChooserView | null> {
-  return safe(() => invoke<ChooserView | null>("chooser_request"), null);
+/** What the dialog's first render needs (src-tauri/src/chooser.rs). */
+export interface ChooserStart {
+  view: ChooserView;
+  home: string | null;
+  locale: SystemLocale;
+  /** The folder it opens in. */
+  folder: string;
+  /** Its rows, when they came quickly; else ask chooserFirstListing. */
+  entries: FileEntry[] | null;
 }
 
-/** The page has rendered: show the dialog (on the caller's window). */
-export function chooserReady(): Promise<void> {
-  return safe(() => invoke<void>("chooser_ready"), undefined);
+/** The dialog this window is, with its start folder and (usually) that
+ *  folder's rows; null for a normal window. `lastFolders`: the folder last
+ *  picked, per app ID. */
+export function chooserStart(lastFolders: Record<string, string>, showHidden: boolean): Promise<ChooserStart | null> {
+  return safe(() => invoke<ChooserStart | null>("chooser_start", { lastFolders, showHidden }), null);
 }
 
-/** Its first frame is on screen (logs the time it took). */
-export function chooserPainted(): Promise<void> {
-  return safe(() => invoke<void>("chooser_painted"), undefined);
+/** The start folder's rows when chooserStart came without them: the
+ *  listing it began. Rejects as readDir does. */
+export function chooserFirstListing(path: string, showHidden: boolean): Promise<FileEntry[]> {
+  return invoke<FileEntry[]>("chooser_first_listing", { path, showHidden });
+}
+
+/** The page has rendered: show the dialog (on the caller's window). With
+ *  `settled` false its rows haven't come yet, and the backend waits a
+ *  moment for a second call that says they have. */
+export function chooserReady(settled?: boolean): Promise<void> {
+  return safe(() => invoke<void>("chooser_ready", { settled: settled ?? null }), undefined);
+}
+
+/** The page drew its first frame with its rows, at `frameMs` (ms since the
+ *  epoch); the backend logs the time to that frame on screen. */
+export function chooserPainted(frameMs: number): Promise<void> {
+  return safe(() => invoke<void>("chooser_painted", { frameMs: Math.round(frameMs) }), undefined);
 }
 
 /** Answers the app and closes the dialog. */

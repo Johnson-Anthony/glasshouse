@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shownName } from "../bidi";
 import { FilePane, Toolbar } from "../components";
 import { Sidebar } from "../Sidebar";
-import { useTabState } from "../state";
+import { useTabState, type SeedListing, type TabSeed } from "../state";
 import { DialogHost, dialogs } from "../dialogs/DialogHost";
 import { isModalOpen } from "../dialogs/modal";
 import {
@@ -49,14 +49,20 @@ interface Props {
   view: ChooserView;
   home: string | null;
   settings: ChooserSettings;
+  /** The folder it opens in (chooser.rs `start_folder`). */
+  start: string;
+  /** That folder's listing, already asked for: its rows, or the promise
+   *  of them. */
+  listed: SeedListing;
 }
 
-export function Chooser({ view, home, settings }: Props) {
+export function Chooser({ view, home, settings, start, listed }: Props) {
   const req = view.request;
   const saving = req.kind === "save";
   const folders = req.directory || req.kind === "saveFiles";
-  const start = useMemo(() => L.startFolder(req, L.lastFolder(req.appId), home, ops), [req, home]);
-  const tab = useTabState(start, false, true);
+  // Read on mount only.
+  const [seed] = useState<TabSeed>(() => ({ back: [], forward: [], search: "", tagFilter: null, listed }));
+  const tab = useTabState(start, false, true, undefined, seed);
   const { state: ts, actions: ta } = tab;
 
   const [showHidden, setShowHidden] = useState(settings.hidden);
@@ -338,10 +344,12 @@ export function Chooser({ view, home, settings }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Shown once rendered; the time to the first frame with the folder listed
-  // is logged by the backend.
+  // Shown once rendered with the folder's rows (they usually come with the
+  // start), or a moment after rendering without them (chooser.rs
+  // SHOW_WAIT). The frame the rows are first drawn in goes to the backend,
+  // which logs the time to it on screen.
   useEffect(() => {
-    void chooserReady();
+    if (ts.loading) void chooserReady(false);
     if (saving) {
       const el = nameRef.current;
       if (el) {
@@ -357,7 +365,8 @@ export function Chooser({ view, home, settings }: Props) {
   useEffect(() => {
     if (painted.current || ts.loading) return;
     painted.current = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => { void chooserPainted(); }));
+    void chooserReady(true);
+    requestAnimationFrame(at => { void chooserPainted(performance.timeOrigin + at); });
   }, [ts.loading]);
 
   // ---------- the window ----------

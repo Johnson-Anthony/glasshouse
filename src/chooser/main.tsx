@@ -1,18 +1,21 @@
 // The file chooser window's page (chooser.html). The resident starts
 // `glasshouse --chooser` for each open or save request from
-// xdg-desktop-portal; this page asks the backend for the request, renders
-// the dialog and answers through chooser_finish. It uses the main window's
-// display settings (theme, density, font, zoom, hidden files) as saved.
+// xdg-desktop-portal; this page asks the backend for everything its first
+// render needs in one call (chooser_start: the request, home, the locale,
+// the start folder and usually its rows), renders the dialog and answers
+// through chooser_finish. It uses the main window's display settings
+// (theme, density, font, zoom, hidden files) as saved.
 
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { Chooser, type ChooserSettings } from "./Chooser";
-import { chooserFinish, chooserReady, chooserRequest, homeDir, winSetTheme } from "../api";
+import { chooserFinish, chooserFirstListing, chooserReady, chooserStart, winSetTheme } from "../api";
 import { applyZoom, validZoom } from "../zoom";
 import { ErrorBoundary } from "../CrashScreen";
 import { logUncaught } from "../log";
-import { setDateStyle, validDateStyle } from "../locale";
-import { loadSystemLocale } from "../systemLocale";
+import { setDateStyle, setLocales, validDateStyle } from "../locale";
+import type { SeedListing } from "../state";
+import { lastFolders } from "./chooserLogic";
 import "../styles/themes.css";
 import "../styles/app.css";
 import "./chooser.css";
@@ -43,22 +46,27 @@ const settings: ChooserSettings = {
 };
 
 // Dates as the main window writes them: its setting, and the system's
-// formats, which are asked for before the first render.
+// formats, which come with the start.
 setDateStyle(validDateStyle(tweaks.dateFormat));
 
 logUncaught();
 const cancel = () => void chooserFinish({ response: 2, paths: [], choices: [], currentFilter: null });
 const mount = ReactDOM.createRoot(document.getElementById("root")!);
-void Promise.all([chooserRequest(), homeDir(), loadSystemLocale()]).then(([view, home]) => {
-  if (!view) {
+void chooserStart(lastFolders(), settings.hidden).then(start => {
+  if (!start) {
     // Not started for a request: nothing to show, so answer "cancelled".
     cancel();
     return;
   }
+  setLocales(start.locale);
+  // Made here, once: StrictMode runs a component's hooks twice.
+  const listed: SeedListing = start.entries
+    ? { hidden: settings.hidden, entries: start.entries }
+    : { hidden: settings.hidden, pending: chooserFirstListing(start.folder, settings.hidden) };
   mount.render(
     <React.StrictMode>
       <ErrorBoundary onCancel={cancel} onCrash={() => void chooserReady()}>
-        <Chooser view={view} home={home} settings={settings} />
+        <Chooser view={start.view} home={start.home} settings={settings} start={start.folder} listed={listed} />
       </ErrorBoundary>
     </React.StrictMode>,
   );

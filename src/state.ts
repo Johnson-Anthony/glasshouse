@@ -20,6 +20,15 @@ import { RefreshGate } from "./refreshGate";
 import { pruneListed } from "./tags";
 import type { TabSort } from "./session";
 
+/** One listing: `quiet` keeps the rows on screen meanwhile; `source`, when
+ *  given, is the listing already asked for (a seed's). */
+interface ListArgs {
+  p: string;
+  hidden: boolean;
+  quiet: boolean;
+  source?: Promise<FileEntry[]>;
+}
+
 /** The safety-net re-list of the shown tab, for changes the watcher missed. */
 const POLL_MS = 30000;
 
@@ -198,6 +207,17 @@ export interface TabSeed {
   forward: string[];
   search: string;
   tagFilter: string | null;
+  /** The start folder's listing, already asked for (the file chooser's
+   *  chooser_start): the tab doesn't list it again at mount. */
+  listed?: SeedListing;
+}
+
+/** With `entries` the first render has the rows; with `pending` the tab
+ *  shows the folder loading and its first listing is that promise. */
+export interface SeedListing {
+  hidden: boolean;
+  entries?: FileEntry[];
+  pending?: Promise<FileEntry[]>;
 }
 
 /** `active`: the tab is the one shown. A tab in the background doesn't
@@ -211,13 +231,13 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
   const [nav, setNavState] = useState<NavState>(navRef.current);
   const { path, back: historyBack, forward: historyForward } = nav;
   // Entries, selection, focus and anchor change together; see listing.ts.
-  const [listing, setListing] = useState<Listing>(EMPTY_LISTING);
+  const [listing, setListing] = useState<Listing>(() => (seed?.listed?.entries ? relist(EMPTY_LISTING, seed.listed.entries) : EMPTY_LISTING));
   const { entries, selected, focusIndex, anchorIndex } = listing;
   const [gitInfo, setGitInfo] = useState<GitInfo | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>(initialSort?.key ?? "name");
   const [sortDir, setSortDir] = useState<SortDir>(initialSort?.dir ?? "asc");
-  const [showHidden, setShowHidden] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [showHidden, setShowHidden] = useState<boolean>(seed?.listed?.hidden ?? false);
+  const [loading, setLoading] = useState<boolean>(!!seed?.listed?.pending);
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [tagFilter, setTagFilter] = useState<string | null>(seed?.tagFilter ?? null);
@@ -251,7 +271,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     revealRef.current?.done("dropped");
     revealRef.current = null;
   };
-  const list = useCallback(async ({ p, hidden, quiet }: { p: string; hidden: boolean; quiet: boolean }) => {
+  const list = useCallback(async ({ p, hidden, quiet, source }: ListArgs) => {
     const seq = ++fetchSeq.current;
     if (!quiet) {
       setLoading(true);
@@ -259,7 +279,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
     }
     const began = Date.now();
     try {
-      const dir = await readDir(p, hidden);
+      const dir = await (source ?? readDir(p, hidden));
       if (seq !== fetchSeq.current) return;
       setError(null);
       const want = revealRef.current;
@@ -297,7 +317,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
   // navigation or Show Hidden change ("go") shows the loading state; an
   // explicit refresh (F5, or after the app's own change) keeps the rows on
   // screen. Both list at once. A watcher report or the poll waits its turn.
-  const gateRef = useRef<RefreshGate<{ p: string; hidden: boolean; quiet: boolean }> | null>(null);
+  const gateRef = useRef<RefreshGate<ListArgs> | null>(null);
   gateRef.current ??= new RefreshGate(list);
   const gate = gateRef.current;
   useEffect(() => () => gate.cancel(), [gate]);
@@ -325,8 +345,21 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
   }, [active, fetchAll]);
 
   const fetchedKey = useRef("");
+  // A seeded first listing stands for the mount's: none with its rows, or
+  // its promise at once (no debounce: nothing came before it). Once, even
+  // when StrictMode runs the effect twice; gone after the first change.
+  const seeded = useRef(seed?.listed ? { key: `${seed.listed.hidden}:${navRef.current.path}`, pending: seed.listed.pending, used: false } : null);
   useEffect(() => {
     if (!path) return;
+    const key = `${showHidden}:${path}`;
+    const first = seeded.current;
+    if (first && first.key === key && refreshTick === 0) {
+      fetchedKey.current = key;
+      if (!first.used && first.pending) gate.start({ p: path, hidden: showHidden, quiet: false, source: first.pending });
+      first.used = true;
+      return;
+    }
+    seeded.current = null;
     const handle = window.setTimeout(() => {
       const key = `${showHidden}:${path}`;
       const same = key === fetchedKey.current;
@@ -334,7 +367,7 @@ export function useTabState(initialPath: string, isPrivate: boolean = false, act
       fetchAll(path, showHidden, same ? "refresh" : "go");
     }, 60);
     return () => window.clearTimeout(handle);
-  }, [path, showHidden, refreshTick, fetchAll]);
+  }, [path, showHidden, refreshTick, fetchAll, gate]);
 
   useEffect(() => {
     if (!isPrivate && initialPath) appendRecent(navInit(initialPath).path);
