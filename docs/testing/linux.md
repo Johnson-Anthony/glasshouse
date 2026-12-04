@@ -346,3 +346,4 @@ CI counts a small folder in Properties and in the Inspector (e2e flow 12). These
 - [ ] **L24.6** **Inside a zip:** open a zip (Enter on it), Properties on a folder inside → the total and counts come at once, from the archive's index; the Inspector's size row on a folder inside has "count", which gives the same.
 - [ ] **L24.7** **The Inspector:** arrowing through folders starts no count (the tray stays empty); "count" counts the selected folder; moving to another folder while it counts stops that count.
 - [ ] **L24.8** A screen reader on the size row: "count" and "stop" are read as buttons, and the result as text.
+- [ ] **L24.9** Click a folder in the file list, then Alt+Enter → Properties opens for it (the folder doesn't open). Enter alone still opens it.
