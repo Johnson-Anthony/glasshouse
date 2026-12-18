@@ -13,10 +13,10 @@
 //                      first (`marco`, say), for the steps only a window
 //                      manager can answer, such as full screen. Without one
 //                      those steps are noted and skipped.
-//   E2E_COMPOSITOR     Linux: run the app on a headless Wayland compositor
-//                      instead of the Xvfb display: weston, mutter, kwin or
-//                      sway (startWindowManager). The OS clipboard is then
-//                      wl-clipboard's. Not with E2E_WM.
+//   E2E_COMPOSITOR     Linux: run the app on a Wayland compositor instead of
+//                      the Xvfb display: weston, mutter, kwin or sway
+//                      (startCompositor, through startWindowManager). The OS
+//                      clipboard is then wl-clipboard's. Not with E2E_WM.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
@@ -481,19 +481,23 @@ export async function startWindowManager(env, logFile) {
   }
 }
 
-/** The Wayland compositors E2E_COMPOSITOR can name: each started headless
- *  on a 1920x1080 output, with no X server of its own, listening on
- *  `socket` in the scratch XDG_RUNTIME_DIR (sway picks its own name). */
+/** The Wayland compositors E2E_COMPOSITOR can name, each with a 1920x1080
+ *  output, listening on `socket` in the scratch XDG_RUNTIME_DIR (sway picks
+ *  its own name). All run headless but weston: its headless backend has no
+ *  seat (no keyboard or pointer), and GTK can't take keys or the clipboard
+ *  without one, so weston runs on its X11 backend, in a window on the run's
+ *  Xvfb display (`x11`). Sway's headless seat has no keyboard either, so it
+ *  gets a virtual one (`keyboard`), as a desktop's seat always has one: the
+ *  window gets keyboard focus, which the clipboard needs on Wayland. */
 const COMPOSITORS = {
-  weston: socket => ({ argv: ["weston", "--backend=headless", "--renderer=pixman", "--width=1920", "--height=1080", `--socket=${socket}`, "--idle-time=0", "--no-config"] }),
-  "weston-x11": socket => ({ argv: ["weston", "--backend=x11", "--renderer=pixman", "--width=1920", "--height=1080", `--socket=${socket}`, "--idle-time=0", "--no-config"], x11: true }),
+  weston: socket => ({ argv: ["weston", "--backend=x11", "--renderer=pixman", "--width=1920", "--height=1080", `--socket=${socket}`, "--idle-time=0", "--no-config"], x11: true }),
   mutter: socket => ({ argv: ["mutter", "--headless", "--virtual-monitor", "1920x1080", "--wayland", "--no-x11", "--sm-disable", "--wayland-display", socket] }),
   // KWIN_COMPOSE=Q: its software (QPainter) compositing.
   kwin: socket => ({ env: { KWIN_COMPOSE: "Q" }, argv: ["kwin_wayland", "--virtual", "--width", "1920", "--height", "1080", "--socket", socket, "--no-lockscreen", "--no-global-shortcuts", "--no-kactivities"] }),
   sway: (socket, scratch) => {
     const config = join(scratch, "sway.conf");
     writeFileSync(config, "output HEADLESS-1 resolution 1920x1080\n");
-    return { argv: ["sway", "--config", config], env: { WLR_BACKENDS: "headless", WLR_RENDERER: "pixman", WLR_LIBINPUT_NO_DEVICES: "1" }, ownSocket: true };
+    return { argv: ["sway", "--config", config], env: { WLR_BACKENDS: "headless", WLR_RENDERER: "pixman", WLR_LIBINPUT_NO_DEVICES: "1" }, ownSocket: true, keyboard: true };
   },
 };
 
@@ -520,10 +524,12 @@ async function startCompositor(env, logFile) {
   const runtime = env.XDG_RUNTIME_DIR;
   const scratch = resolve(env.HOME, "..");
   const socket = "wayland-e2e";
-  const { argv, env: extra = {}, ownSocket = false, x11 = false } = make(socket, scratch);
+  const { argv, env: extra = {}, ownSocket = false, x11 = false, keyboard = false } = make(socket, scratch);
   const compEnv = { ...env, ...extra, GSETTINGS_BACKEND: "memory", XDG_SESSION_TYPE: "wayland" };
   for (const k of [...(x11 ? [] : ["DISPLAY", "XAUTHORITY"]), "WAYLAND_DISPLAY", "GDK_BACKEND"]) delete compEnv[k];
-  if (!found(argv[0], compEnv)) throw new Error(`${argv[0]} not found: install it to run E2E_COMPOSITOR=${name}`);
+  for (const bin of [argv[0], ...(keyboard ? ["wtype"] : [])]) {
+    if (!found(bin, compEnv)) throw new Error(`${bin} not found: install it to run E2E_COMPOSITOR=${name}`);
+  }
   const before = new Set(waylandSockets(runtime));
   const command = [...sessionBus(scratch, env), ...argv];
   const log = openSync(logFile, "w");
@@ -532,7 +538,12 @@ async function startCompositor(env, logFile) {
   let exited = null;
   proc.on("exit", (code, signal) => { exited = signal ?? code; });
   proc.on("error", e => { exited = e.message; });
-  const kill = sig => { try { process.kill(-proc.pid, sig); } catch { /* gone */ } };
+  let keys = null;
+  const kill = sig => {
+    for (const p of [keys, proc]) {
+      try { if (p) process.kill(-p.pid, sig); } catch { /* gone */ }
+    }
+  };
   const onExit = () => kill("SIGKILL");
   process.on("exit", onExit);
   const stop = async () => {
@@ -550,6 +561,12 @@ async function startCompositor(env, logFile) {
     if (got && await answers(join(runtime, got))) {
       for (const k of ["DISPLAY", "XAUTHORITY"]) delete env[k];
       Object.assign(env, { WAYLAND_DISPLAY: got, GDK_BACKEND: "wayland", XDG_SESSION_TYPE: "wayland" });
+      if (keyboard) {
+        // A virtual keyboard that stays on the seat for the run: wtype makes
+        // it, then waits a day before pressing Shift.
+        keys = spawn("wtype", ["-s", "86400000", "-k", "Shift_L"], { env, stdio: ["ignore", "ignore", "ignore"], detached: true });
+        await sleep(500);
+      }
       wayland = { name, x11, env: { ...env } };
       return { name: `${name} (Wayland, ${x11 ? "in a window on the X display" : "headless"})`, stop };
     }

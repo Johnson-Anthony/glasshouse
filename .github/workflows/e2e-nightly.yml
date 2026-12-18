@@ -61,9 +61,17 @@ jobs:
           path: ${{ runner.temp }}/app.tar
           retention-days: 2
 
-  # The x64 build under each Wayland compositor, run headless on its own
-  # (E2E_COMPOSITOR in e2e/harness.mjs): the app gets GDK_BACKEND=wayland
-  # and no DISPLAY, and the clipboard flow's other app is wl-clipboard.
+  # The x64 build under each Wayland compositor (E2E_COMPOSITOR in
+  # e2e/harness.mjs): mutter, kwin and sway headless, weston on its X11
+  # backend inside Xvfb (its headless backend has no seat). The app gets
+  # GDK_BACKEND=wayland and no DISPLAY; the clipboard's other app is
+  # wl-clipboard. `skip` names flows that can't pass there for a reason
+  # outside the app (docs/decisions/2026-12-18-e2e-nightly-matrix-legs.md):
+  # - the OS clipboard: WebDriver's keys don't come through the compositor,
+  #   so the app's clipboard serial goes stale and Wayland refuses its copy;
+  # - weston has no xdg-activation, so a started app gets no startup ID;
+  # - mutter has no data-control, so wl-copy can't fill its clipboard, which
+  #   flow 8 does at its end.
   wayland:
     needs: linux-x64-build
     strategy:
@@ -72,12 +80,16 @@ jobs:
         include:
           - compositor: weston
             packages: weston
+            skip: "the OS clipboard|an app it starts gets a startup ID"
           - compositor: mutter
             packages: mutter
+            skip: "the OS clipboard|a folder with entries its destination can't hold"
           - compositor: kwin
             packages: kwin-wayland
+            skip: "the OS clipboard"
           - compositor: sway
-            packages: sway grim
+            packages: sway grim wtype
+            skip: "the OS clipboard"
     name: wayland (${{ matrix.compositor }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -87,7 +99,7 @@ jobs:
         timeout-minutes: 15
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb dbus wl-clipboard xclip imagemagick fuse-overlayfs fuse3 ${{ matrix.packages }}
+          sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb dbus wl-clipboard xclip x11-utils imagemagick git fuse-overlayfs fuse3 ${{ matrix.packages }}
       # A path in the workspace: in a container job, runner.temp names the
       # host's folder, not the one the container sees.
       - uses: actions/download-artifact@v5
@@ -106,11 +118,17 @@ jobs:
       - name: Versions
         run: |
           dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver ${{ matrix.packages }} | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Smoke test (${{ matrix.compositor }}, Wayland, headless)
+      # `pnpm e2e`'s command, with the flows in `skip` left out (reported
+      # as skipped) by a name pattern that matches every other test.
+      - name: Smoke test (${{ matrix.compositor }}, Wayland, some flows skipped)
         timeout-minutes: 10
         env:
           E2E_COMPOSITOR: ${{ matrix.compositor }}
-        run: pnpm e2e
+          E2E_SKIP: ${{ matrix.skip }}
+        run: |
+          echo "Skipped on ${{ matrix.compositor }}: $E2E_SKIP" >> "$GITHUB_STEP_SUMMARY"
+          xvfb-run -a -s "-screen 0 1920x1080x24" node --test --test-concurrency=1 --test-reporter=spec \
+            --test-name-pattern="^(?!(${E2E_SKIP})\$)" e2e/smoke.test.mjs e2e/xdg-chooser.test.mjs
       - name: Keep the artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -157,8 +175,9 @@ jobs:
             $sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb xauth dbus xclip imagemagick git
             dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            # Fedora: WebKitWebDriver may come from the webkitgtk6.0 build of
-            # the same WebKit, so ask for the file.
+            # Fedora ships WebKitWebDriver only in webkitgtk6.0, the GTK 4
+            # build of the same WebKit release. Whether it drives a 4.1 app
+            # is unverified; this leg's first run tells.
             dnf install -y webkit2gtk4.1 /usr/bin/WebKitWebDriver /usr/bin/xvfb-run /usr/bin/xauth /usr/bin/dbus-run-session xclip ImageMagick git
             rpm -q webkit2gtk4.1 && rpm -qf /usr/bin/WebKitWebDriver | tee -a "$GITHUB_STEP_SUMMARY"
           fi
