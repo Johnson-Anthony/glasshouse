@@ -51,9 +51,16 @@ list_changes() {
   LC_ALL=C comm -23 "$1" "$2" | sed 's/^/- /'
 }
 
-# The absolute paths in a .deb's data, one per line, without trailing "/".
+# A tar listing (stdin) as absolute paths, one per line, sorted, without a
+# trailing "/". Entries may start with "./" (dpkg-deb --build) or not (the
+# Tauri bundler).
+tar_paths() {
+  sed -e 's|^\./||' -e 's|/$||' | grep -v '^\.\?$' | sed 's|^/*|/|' | LC_ALL=C sort -u
+}
+
+# The absolute paths in a .deb's data.
 deb_paths() {
-  dpkg-deb --fsys-tarfile "$1" | tar -t | sed -e 's|^\./|/|' -e 's|/$||' | grep -v '^\.\?$' | LC_ALL=C sort -u
+  dpkg-deb --fsys-tarfile "$1" | tar -t | tar_paths
 }
 
 # The program a desktop entry's or D-Bus service file's Exec line starts.

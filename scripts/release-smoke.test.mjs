@@ -56,6 +56,13 @@ describe.runIf(process.platform !== "win32")("release-smoke-linux.sh", () => {
     expect(bash(`exec_program "${dir}/s.service"`).trim()).toBe("/usr/bin/glasshouse");
   });
 
+  it("reads a tar listing with or without ./ as absolute paths", () => {
+    // dpkg-deb --build writes "./usr/…"; the Tauri bundler writes "usr/…".
+    const listing = "./\n./usr/\n./usr/bin/\n./usr/bin/a\nusr\nusr/share/\nusr/share/b.desktop\n.\n";
+    writeFileSync(join(dir, "listing"), listing);
+    expect(bash(`tar_paths < "${dir}/listing"`).trim().split("\n")).toEqual(["/usr", "/usr/bin", "/usr/bin/a", "/usr/share", "/usr/share/b.desktop"]);
+  });
+
   it.runIf(has("dpkg-deb"))("lists a .deb's paths as absolute paths", () => {
     const pkg = join(dir, "pkg");
     mkdirSync(join(pkg, "DEBIAN"), { recursive: true });
