@@ -19,7 +19,7 @@ devtools = ["tauri/devtools"]
 [build-dependencies]
 tauri-build = { version = "2.0", features = [] }
 # build.rs reads permissions/*.toml to check them against the registered commands.
-toml = "0.9"
+toml = "1"
 
 [dependencies]
 # 2.11.1 fixes GHSA-7gmj-67g7-phm9 (remote pages reaching local-only IPC).
