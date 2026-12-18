@@ -48,8 +48,8 @@ zstd = { version = "0.14", default-features = false }
 # Already in the lock file, with these features, through tauri and zip; a
 # zip entry's MS-DOS time is local time (commands/archive_view.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-sha2 = "0.10"
-md-5 = "0.10"
+sha2 = "0.11"
+md-5 = "0.11"
 crc32fast = "1"
 base64 = "0.23"
 similar = "3"
