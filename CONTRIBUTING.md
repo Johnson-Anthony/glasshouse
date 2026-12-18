@@ -75,3 +75,16 @@ The backend jobs run on Linux, Windows x64 and Windows on Arm. Windows-only code
 ## Releases
 
 A maintainer pushes a `v*` tag. `.github/workflows/release.yml` checks that the versions match and that `CHANGELOG.md` has a dated section for the tag, builds every package into a draft release, and publishes it with `SHA256SUMS` and a build provenance attestation only when every build has passed.
+
+What a release run checks, in order. If any check fails, the release stays a draft and nothing is published:
+
+1. The tag is a `v*` tag, and `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock` all have its version (`scripts/release-check.mjs`).
+2. `CHANGELOG.md` has a dated section for the version, which becomes the release notes.
+3. The update signing secrets are set, and their key is the one whose public half is in `tauri.conf.json`.
+4. `Cargo.lock` is current.
+5. Every package builds: the NSIS setup and the MSI for Windows x64 and arm64, and the .deb and the AppImage for Linux x64 and arm64.
+6. Each AppImage's launcher hooks don't force X11 or set an unknown variable (`scripts/appimage-hooks-check.sh`).
+7. Each package passes its smoke test: it's installed as a user installs it, a short flow runs on the installed app (`e2e/release-smoke.test.mjs`: the window renders, the log names this version with no error, a folder lists, the sidebar shows the drives and home, nothing throws), and it's uninstalled with nothing left behind. On Linux that's the .deb through apt and the AppImage run as it is (`scripts/release-smoke-linux.sh`). On Windows it's the NSIS setup and the MSI, silently, with "Open folders with glasshouse" turned on before uninstalling, so its registry keys must go too (`scripts/release-smoke-windows.ps1`). The app's own settings and logs may stay. CI's `installers` job runs the Windows smoke test on debug installers on every push.
+8. All eight packages and their `.sig` files are on the draft, and each signature checks out against the app's public key for this version.
+
+Then the publish job adds `SHA256SUMS`, the provenance attestation and `latest.json`, and publishes the release. The smoke tests' screenshots and logs are kept as the run's `release-smoke-<os>` artifacts.
