@@ -8,6 +8,7 @@ import { folderSize, type FolderSize } from "./api";
 import { errText } from "./errors";
 import { count, formatSize, formatSizeExact } from "./locale";
 import { isCancelled, opStore, runOp } from "./ops";
+import type { OpNote } from "./opStore";
 import { shownName } from "./bidi";
 
 /** What a size row shows. */
@@ -48,7 +49,7 @@ export const sizeOpLabel = (name: string): string => `adding up ${shownName(name
 
 export type FolderSizeState =
   | { kind: "idle" }
-  | { kind: "running"; bytes: number; note: string | null }
+  | { kind: "running"; bytes: number; note: OpNote | null }
   | { kind: "done"; result: FolderSize }
   | { kind: "cancelled" }
   | { kind: "error"; message: string };

@@ -152,7 +152,7 @@ fn reports_bytes_so_far_with_the_file_count_as_its_note() {
     let last = ev.last().expect("progress events");
     assert_eq!(last.done, 35);
     assert_eq!(last.total, None);
-    assert_eq!(last.note.as_deref(), Some("3 files"));
+    assert_eq!(last.note, Some(crate::ops::Note { kind: crate::ops::NoteKind::Files, count: 3 }));
 }
 
 #[test]

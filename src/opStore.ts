@@ -23,8 +23,15 @@ export interface OpProgress {
   total: number | null;
   /** What the op is doing now, from an op that says (git's progress line). */
   detail?: string | null;
-  /** Something to show next to the progress (a copy's "skipped 3"). */
-  note?: string | null;
+  /** A count to show next to the progress (a copy's skipped entries). */
+  note?: OpNote | null;
+}
+
+/** A count the backend sends with an op's progress (ops.rs `Note`). The
+ *  page words it (`noteText` in OpsTray.tsx): "skipped 3", "1,204 files". */
+export interface OpNote {
+  kind: "skipped" | "files";
+  count: number;
 }
 
 /** Payload of the backend's `op-ask` event: a question the op `op_id` is
@@ -55,7 +62,7 @@ export interface RunningOp {
   /** The latest detail any of its backend ids sent. */
   detail: string | null;
   /** The latest note any of its backend ids sent. */
-  note: string | null;
+  note: OpNote | null;
   /** It has asked a question and is waiting for the answer (the dialog may
    *  be waiting its turn behind another). */
   asking: boolean;
@@ -68,7 +75,7 @@ interface Entry {
   startedAt: number;
   ids: Map<string, { done: number; total: number | null }>;
   detail: string | null;
-  note: string | null;
+  note: OpNote | null;
   /** Questions out and not yet answered. */
   asking: number;
   cancelled: boolean;
