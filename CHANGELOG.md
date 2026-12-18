@@ -105,6 +105,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **File → Connect to Server… now connects:** it saves the server and opens an ssh session to it in the terminal.
 - **Colored text is easier to read in 27 themes,** and a highlighted danger item gets a red ring.
 - Screen readers follow the menu bar and menus, including check marks and shortcuts. Miller Columns' side columns are named. The open and save dialog's title, first focus and messages are read.
 - A notification you move to with the keyboard stays until you leave it.
@@ -173,6 +174,18 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **View → Layout → Single Pane (F7) hides the sidebar and the Inspector**, and Tree + Pane + Inspector (F3) shows them; the ✓ follows View → Sidebar and View → Inspector.
+- **Copy Path and Copy Path (WSL) copy every selected file's path**, one per line, not just the first.
+- **A window quit while in the desktop's own full screen reopens at its earlier size**, not the size of the screen.
+- **A long path no longer pushes the search box, the Inspector and the window buttons out of a narrow window.**
+- **A file or tab dragged out of a maximized, full-screen or edge-snapped window now leaves it at the screen's edge.**
+- **Linux: a folder holding a mount point whose server doesn't answer lists at once**, with that row's size and date left blank.
+- **Linux: on FAT, exFAT and SMB drives, names that differ only in case count as taken**, as the drive treats them. Names the drive can't take are refused when making or renaming a file or folder.
+- **Windows: Find in Files and Find & Replace search dot-folders like `.config` and skip files with the Hidden attribute**, as the file list does. (Not yet run on Windows outside CI.)
+- **Links can't be made to files inside a zip:** Paste as Link and Create Symlink… say so instead of making a broken link.
+- **Dragging a file over 64 MB out of a zip is refused with a hint to copy or extract it**, instead of holding the drag.
+- **Keyboard and screen readers:** the terminal's tab strip is reachable with F6 and the arrow keys; Miller Columns' side rows open with Enter and take Shift+F10; a closed terminal is no longer read.
+- **Names with direction marks show safely** in every message, the status bar and the open/save dialog's title.
 - **Windows: a Copy or Cut could fail when another program read the clipboard at the same moment.** The files went on the clipboard without the mark that says copy or move, and a "copy failed" message stayed open. glasshouse now opens the clipboard for a hidden window of its own, which keeps other openers out until the write is done. (Not yet run on Windows outside CI.)
 - **Moving, renaming or updating the AppImage no longer breaks the integration settings:** start it once from its new place (or leave glasshouse running in the background) and the menu entry, "open folders with glasshouse", "show files for other apps" and the dialogs setting follow it.
 - **Alt+Enter in the file list opens Properties.** It used to open the selected folder or file instead.
