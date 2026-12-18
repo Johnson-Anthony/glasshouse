@@ -26,7 +26,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, 
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
-import { after, afterEach, before, test } from "node:test";
+import { after, afterEach, before, beforeEach, test } from "node:test";
 
 import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capabilities, captureDesktop, makeFatFolder, makeFixture, makeScratch, osClipboard, startDriver, startWindowManager, writeZip } from "./harness.mjs";
 import { Keys, Session, WebDriverError, waitFor } from "./webdriver.mjs";
@@ -63,6 +63,67 @@ function installErrorListeners() {
     consoleError(...args);
   };
   return true;
+}
+
+/** The first window's handle, once the page has run a script. */
+let mainWindow = null;
+
+/** What's open over the window, as a short description, or null: a menu,
+ *  a context menu, a prompt, a dialog (every one has role="dialog" or
+ *  "alertdialog", dialogPanel.ts), the palette. */
+function openOverlay() {
+  const el = document.querySelector('[role="dialog"], [role="alertdialog"], .ctx-menu, .dropdown, .menubar-item.hot, .menubar-item.open');
+  if (!el) return null;
+  return `${el.getAttribute("role") ?? el.className}: ${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 80)}`;
+}
+
+/** The state every flow starts from, whatever the one before it left: the
+ *  first window only, with the focus, one pane, and nothing open over it.
+ *  A flow that failed half-way used to leave its second window or its
+ *  alert open, and the next flow then failed too ("the Go to Path
+ *  prompt" on Windows at 23ea3ac, behind a "copy failed" alert). */
+async function toKnownState() {
+  const handles = await session.windowHandles();
+  for (const h of handles.filter(h => h !== mainWindow)) {
+    await session.switchToWindow(h);
+    await session.execute(() => document.querySelector(".wc.close")?.click()).catch(() => { /* closing already */ });
+  }
+  if (handles.length > 1) {
+    await waitFor("the other windows closed", async () => (await session.windowHandles()).length === 1, { timeoutMs: 30_000 });
+  }
+  await session.switchToWindow(mainWindow);
+  // Escape closes a level at a time; an alert that arrived unasked takes
+  // no answer in its first half second, so this looks again until nothing
+  // is open, and only then presses nothing more.
+  await waitFor("nothing open over the window", async () => {
+    if ((await session.execute(openOverlay)) === null) return true;
+    await session.chord([Keys.ESCAPE]);
+    return false;
+  });
+  if ((await session.execute(() => document.querySelectorAll(".split-pane").length)) > 1) {
+    await session.chord([Keys.CONTROL, "\\"]);
+    await waitFor("one pane", async () => (await session.execute(() => document.querySelectorAll(".split-pane").length)) <= 1);
+  }
+}
+
+/** Clicks the row `name` (in split pane `pane`, or anywhere) and waits until
+ *  its pane shows it as the one selected row. A key pressed in the same
+ *  instant as the click acts on the selection the page has drawn, which can
+ *  still be the old one: Enter then opened the wrong row (flow 6, "the
+ *  folder opened from the linked one"), and Delete found none. */
+async function selectRow(name, pane = null) {
+  const scope = pane === null ? ".pane .row" : `.split-pane[data-tab-pane="${pane}"] .pane .row`;
+  const row = await waitFor(`${name} in the list`, () => session.execute((sel, n) =>
+    [...document.querySelectorAll(sel)].find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, scope, name));
+  await session.click(row);
+  await waitFor(`${name} selected`, () => session.execute((sel, n) => {
+    const r = [...document.querySelectorAll(sel)].find(x => x.querySelector(".name")?.textContent.trim() === n);
+    const list = r?.closest(".pane");
+    if (!list) return false;
+    const selected = [...list.querySelectorAll(".row.selected, .row[aria-selected=true]")].map(x => x.querySelector(".name")?.textContent.trim());
+    return selected.length === 1 && selected[0] === n;
+  }, scope, name));
+  return row;
 }
 
 before(async () => {
@@ -103,7 +164,16 @@ before(async () => {
   }
   writeFileSync(join(ARTIFACTS, "session.json"), JSON.stringify({ driver: { bin: driver.bin, native: driver.native }, capabilities: session.capabilities }, null, 2) + "\n");
   await waitFor("the page to run scripts", () => session.execute(installErrorListeners), { timeoutMs: 30_000 });
+  mainWindow = await session.windowHandle();
 }, { timeout: SESSION_DEADLINE_MS + 60_000 });
+
+/** Set once the first window has rendered: the flows after that each
+ *  start from `toKnownState`. */
+let rendered = false;
+
+beforeEach(async () => {
+  if (session && rendered) await toKnownState();
+}, { timeout: 60_000 });
 
 afterEach(async t => {
   if (!session) return;
@@ -156,6 +226,7 @@ test("the window renders", { timeout: 60_000 }, async () => {
     return Object.values(parts).every(Boolean) && listed ? { ...parts, title: document.title } : null;
   }), { timeoutMs: 45_000 });
   assert.equal(shell.title, "glasshouse");
+  rendered = true;
 });
 
 test("the window fits the screen's work area", { timeout: 30_000 }, async () => {
@@ -323,8 +394,7 @@ test("split view", { timeout: 120_000 }, async () => {
   });
 
   // Copy to Other Pane: beta.txt from the second pane into alpha.
-  await session.click(await session.execute(() =>
-    [...document.querySelectorAll('.split-pane[data-tab-pane="1"] .row')].find(r => r.querySelector(".name")?.textContent.trim() === "beta.txt")));
+  await selectRow("beta.txt", 1);
   await session.click(await session.execute(() => [...document.querySelectorAll(".menubar-item")].find(m => m.textContent.trim() === "Edit")));
   await session.click(await waitFor("Copy to Other Pane in the Edit menu", () => session.execute(() =>
     [...document.querySelectorAll(".mi")].find(m => m.textContent.includes("Copy to Other Pane")) ?? null)));
@@ -351,6 +421,8 @@ test("new window", { timeout: 120_000 }, async () => {
   assert.deepEqual(await session.windowHandles(), [first]);
   const label = () => session.execute(() => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? null);
   assert.equal(await label(), "main");
+  const tabCount = () => session.execute(() => document.querySelectorAll(".titlebar [data-tab-bar] [data-tab-index]").length);
+  const firstTabs = await tabCount();
 
   await session.chord([Keys.CONTROL, "n"]);
   const second = await waitFor("a second window", async () => (await session.windowHandles()).find(h => h !== first), { timeoutMs: 30_000 });
@@ -370,8 +442,8 @@ test("new window", { timeout: 120_000 }, async () => {
   await waitFor("the second window in the new theme", () => session.execute(t => document.documentElement.getAttribute("data-theme") === t, theme));
   await session.switchToWindow(first);
   await waitFor("the first window in the theme the second picked", () => session.execute(t => document.documentElement.getAttribute("data-theme") === t, theme));
-  // The first window kept its own tabs (split view left three).
-  assert.equal(await session.execute(() => document.querySelectorAll(".titlebar [data-tab-bar] [data-tab-index]").length), 3);
+  // The first window kept its own tabs.
+  assert.equal(await tabCount(), firstTabs);
 
   // The second window's own close button closes it alone.
   await session.switchToWindow(second);
@@ -391,14 +463,33 @@ test("move to new window", { timeout: 120_000 }, async () => {
   assert.deepEqual(await session.windowHandles(), [first]);
   const titleTabs = () => session.execute(() =>
     [...document.querySelectorAll(".titlebar [data-tab-bar] [data-tab-index] .label")].map(l => l.textContent));
-  const before = await titleTabs();
-  assert.equal(before.length, 3, `split view left three tabs: ${JSON.stringify(before)}`);
+  // Split view leaves three tabs, one on the fixture. After a failure there,
+  // this makes what it needs: a tab on the fixture and one more.
+  let before = await titleTabs();
+  if (!before.some(l => samePath(l, fixture.path))) {
+    await session.chord([Keys.CONTROL, "l"]);
+    const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+      const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+      return message?.parentElement?.querySelector("input") ?? null;
+    }));
+    await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${fixture.path}${Keys.ENTER}`);
+    before = await waitFor("a tab on the fixture", async () => {
+      const now = await titleTabs();
+      return now.some(l => samePath(l, fixture.path)) ? now : null;
+    });
+  }
+  if (before.length < 2) {
+    await session.chord([Keys.CONTROL, "t"]);
+    before = await waitFor("a second tab", async () => {
+      const now = await titleTabs();
+      return now.length >= 2 ? now : null;
+    });
+  }
   const index = before.findIndex(l => samePath(l, fixture.path));
   assert.ok(index >= 0, `a tab on the fixture: ${JSON.stringify(before)}`);
   // Give it a Back history: alpha opened in it, so Back goes to the fixture.
   await session.execute(i => document.querySelectorAll(".titlebar [data-tab-index]")[i].click(), index);
-  await session.click(await waitFor("alpha in the fixture tab", () => session.execute(() =>
-    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === "alpha") ?? null)));
+  await selectRow("alpha");
   await session.chord([Keys.ENTER]);
   await waitFor("the tab in alpha", async () => (await titleTabs())[index]?.endsWith("alpha"));
   const staying = (await titleTabs()).filter((_, i) => i !== index);
@@ -415,9 +506,9 @@ test("move to new window", { timeout: 120_000 }, async () => {
   // It left the first window.
   const left = await waitFor("the tab gone from the first window", async () => {
     const now = await titleTabs();
-    return now.length === 2 ? now : null;
+    return now.length === before.length - 1 ? now : null;
   });
-  assert.deepEqual(left, staying, "the other two tabs stay");
+  assert.deepEqual(left, staying, "the other tabs stay");
 
   await session.switchToWindow(second);
   await waitFor("the new window's page to run scripts", () => session.execute(installErrorListeners), { timeoutMs: 30_000 });
@@ -469,8 +560,7 @@ test("the OS clipboard", { timeout: 180_000 }, async () => {
       return crumb === basename(path) && want.every(w => listed.includes(w));
     }, { timeoutMs: 45_000 });
   };
-  const select = async name => session.click(await waitFor(`${name} in the list`, () => session.execute(n =>
-    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, name)));
+  const select = name => selectRow(name);
   const sameFiles = (clip, cut, paths) =>
     clip !== null && clip.cut === cut && clip.paths.length === paths.length && clip.paths.every((p, i) => samePath(p, paths[i]));
   // Windows hears of another app's copy when a window next gets the focus.
@@ -653,7 +743,7 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
   await waitFor("the pin saved", () => (saved("pins.json") ?? []).includes(join(link, "sub")));
 
   // Rename, and Undo: the file and its tag go there and back.
-  await session.click(await row("note.txt"));
+  await selectRow("note.txt");
   await session.chord([Keys.F2]);
   await session.sendKeys(await prompt('rename "note.txt" to:'), `${Keys.CONTROL}a${Keys.CONTROL}renamed.txt${Keys.ENTER}`);
   await listing("the renamed row", names => names.includes("renamed.txt") && !names.includes("note.txt"));
@@ -664,13 +754,13 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
   await waitFor("the tag back on the old name", () => tagKeys().join() === join(link, "note.txt"));
 
   // Cut, open the folder (its path goes through the link too), paste, Undo.
-  await session.click(await row("note.txt"));
+  await selectRow("note.txt");
   await session.chord([Keys.CONTROL, "x"]);
-  await session.click(await row("sub"));
+  await selectRow("sub");
   await session.chord([Keys.ENTER]);
   await listing("the folder opened from the linked one", names => names.includes("inner.txt"));
   assert.equal(await where(), join(link, "sub"));
-  await session.click(await row("inner.txt"));
+  await selectRow("inner.txt");
   await session.chord([Keys.CONTROL, "v"]);
   await listing("the pasted row", names => names.includes("note.txt"));
   assert.ok(existsSync(join(real, "sub", "note.txt")) && !existsSync(join(real, "note.txt")));
@@ -685,11 +775,7 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
 
   // The trash records the real path. Undo brings the file and its tag
   // back, and Redo, which trashes by the recorded path, takes both again.
-  await session.click(await row("note.txt"));
-  // The key goes by the selection the page has drawn: pressed in the same
-  // instant as the click, it found none (seen once the sidebar became a tree).
-  await waitFor("note.txt selected", () => session.execute(() =>
-    [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].some(n => n.textContent.trim() === "note.txt")));
+  await selectRow("note.txt");
   await session.chord([Keys.DELETE]);
   await listing("the row gone to the trash", names => !names.includes("note.txt"));
   assert.ok(!existsSync(join(real, "note.txt")));
@@ -716,12 +802,12 @@ test("a folder reached through a link", { timeout: 180_000, skip: IS_WINDOWS && 
   // The same folder by its real path: a cut from the link's side pasted there
   // is already where it is going. Compared as strings it was a move onto a
   // taken name, whose Replace would have trashed the file itself.
-  await session.click(await row("note.txt"));
+  await selectRow("note.txt");
   await session.chord([Keys.CONTROL, "x"]);
   await session.chord([Keys.CONTROL, "l"]);
   await session.sendKeys(await prompt("path to navigate to:"), `${Keys.CONTROL}a${Keys.CONTROL}${real}${Keys.ENTER}`);
   await waitFor("the real folder's listing", async () => (await rows()).find(r => r.name === "sub")?.path === join(real, "sub"));
-  await session.click(await row("arrived.txt"));
+  await selectRow("arrived.txt");
   await session.chord([Keys.CONTROL, "v"]);
   await waitFor("the paste to find the item already there", () => session.execute(() => document.body.innerText.includes("already there")));
   assert.equal(await session.execute(() => document.body.innerText.includes("already exists")), false, "no question about a taken name");
@@ -871,8 +957,7 @@ test("a folder with entries its destination can't hold", { timeout: 180_000, ski
       return crumb === basename(path) && want.every(w => listed.includes(w));
     }, { timeoutMs: 45_000 });
   };
-  const select = async name => session.click(await waitFor(`${name} in the list`, () => session.execute(n =>
-    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, name)));
+  const select = name => selectRow(name);
   /** The question or alert that's open: its title, text and buttons. */
   const dialog = () => session.execute(() => {
     const panel = document.querySelector('[role="alertdialog"]');
@@ -1138,7 +1223,7 @@ test("menu items that need a window", { timeout: 180_000 }, async () => {
   const before = await shapeNow();
   assert.deepEqual([before.fullscreen, before.exit], ["off", false]);
   // The list has the focus, as a person's F11 would find it.
-  await session.click(await session.find(".pane .row"));
+  await selectRow(files[0]);
   await session.chord([Keys.F11]);
   const canFullscreen = IS_WINDOWS || !!wm;
   if (canFullscreen) {
@@ -1196,9 +1281,7 @@ test("an app it starts gets a startup ID", { timeout: 120_000, skip: IS_WINDOWS 
     return message?.parentElement?.querySelector("input") ?? null;
   }));
   await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
-  const row = await waitFor("the row note.txt", () => session.execute(() =>
-    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name").textContent.trim() === "note.txt") ?? null));
-  await session.click(row);
+  await selectRow("note.txt");
   await session.chord([Keys.ENTER]);
 
   const text = await waitFor("the app to start", () => (existsSync(out) ? readFileSync(out, "utf8") : null), { timeoutMs: 20_000 });
@@ -1251,9 +1334,7 @@ test("a zip opened as a folder", { timeout: 180_000, skip: IS_WINDOWS && "the Wi
       return (await crumb()) === basename(path) && want.every(w => listed.includes(w));
     }, { timeoutMs: 45_000 });
   };
-  const select = async (name, pane = null) => session.click(await waitFor(`${name} in the list`, () => session.execute((n, p) =>
-    [...document.querySelectorAll(p === null ? ".pane .row" : `.split-pane[data-tab-pane="${p}"] .pane .row`)]
-      .find(r => r.querySelector(".name")?.textContent.trim() === n) ?? null, name, pane)));
+  const select = (name, pane = null) => selectRow(name, pane);
   const toast = text => waitFor(`a toast saying "${text}"`, () => session.execute(want =>
     [...document.querySelectorAll(".toasts > div")].some(t => t.textContent.includes(want)), text));
   const dialog = () => session.execute(() => {
@@ -1289,6 +1370,9 @@ test("a zip opened as a folder", { timeout: 180_000, skip: IS_WINDOWS && "the Wi
   await session.chord([Keys.CONTROL, "\\"]);
   await waitFor("two panes", () => session.execute(() => document.querySelectorAll(".split-pane").length === 2));
   await session.chord([Keys.CONTROL, Keys.F6]);
+  // Go to Path goes to the focused pane: the first, once it has the focus.
+  await waitFor("the first pane focused", () => session.execute(() =>
+    document.querySelector('.split-pane[data-tab-pane="0"]')?.classList.contains("focused") ?? false));
   await goTo(out, []);
   await session.chord([Keys.CONTROL, Keys.F6]);
   await waitFor("the zip's pane focused", async () => (await crumb()) === "2026");
@@ -1363,13 +1447,9 @@ test("a folder's size", { timeout: 120_000 }, async () => {
   }));
   await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
   await waitFor("the size flow's folder", async () => (await crumb()) === "size flow", { timeoutMs: 45_000 });
-  await session.click(await waitFor("stuff in the list", () => session.execute(() =>
-    [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === "stuff") ?? null)));
-
   // Properties (Alt+Enter, in the file list) adds it up as it opens. The
   // list used to take Alt+Enter as Enter and open the folder.
-  await waitFor("stuff selected", () => session.execute(() =>
-    [...document.querySelectorAll(".pane .row.selected .name, .pane .row[aria-selected=true] .name")].map(n => n.textContent.trim()).join() === "stuff"));
+  await selectRow("stuff");
   await session.chord([Keys.ALT, Keys.ENTER]);
   const shown = await waitFor("the folder's size in Properties", () => session.execute(() => {
     const cell = document.querySelector('[role="dialog"][aria-label="Properties"] .folder-size');

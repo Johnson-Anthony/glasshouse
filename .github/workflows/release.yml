@@ -8,8 +8,12 @@ name: release
 # the release notes (scripts/release-check.mjs). A manual run must also be
 # started from the tag ("Use workflow from" → Tags).
 #
-# Every build uploads to one draft release. It becomes public only after
-# every build has passed and all eight files are on it; the publish job
+# Every build uploads to one draft release, then smoke-tests what it built:
+# each package is installed as users install it, a short flow runs on the
+# installed app, and it's uninstalled with nothing left behind
+# (scripts/release-smoke-linux.sh, scripts/release-smoke-windows.ps1). The
+# draft becomes public only after every build and its smoke tests have
+# passed and all eight files are on it; the publish job
 # adds SHA256SUMS and a provenance attestation for them first. If a build
 # fails, the draft stays for a re-run, and nothing is published.
 #
@@ -169,6 +173,7 @@ jobs:
       # release.conf.json turns on createUpdaterArtifacts, so each package
       # gets a .sig, uploaded beside it (CI's own builds stay unsigned).
       - uses: tauri-apps/tauri-action@v0
+        id: build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -187,6 +192,56 @@ jobs:
       - name: Check the AppImage's launcher hooks
         if: runner.os == 'Linux'
         run: scripts/appimage-hooks-check.sh src-tauri/target/release/bundle/appimage/*.AppImage
+
+      # The smoke tests: each package installed as a user installs it, a
+      # short flow on the installed app (e2e/release-smoke.test.mjs), then
+      # uninstalled, with a check that nothing is left behind. A failure
+      # stops the publish job, so the release stays a draft. Each smoke step
+      # runs once the build passed, whatever the others did, so one run
+      # reports every package's problems.
+      - name: Install the smoke tests' tools (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.build.outcome == 'success' }}
+        run: |
+          # libfuse2 mounts the AppImage, with fuse3's fusermount, as on a
+          # user's Ubuntu 22.04; the runner image has neither.
+          sudo apt-get install -y webkit2gtk-driver xvfb dbus libfuse2 fuse3 desktop-file-utils
+      - name: Install tauri-driver
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo install tauri-driver --version 2.1.0 --locked
+      # A msedgedriver that doesn't match the WebView2 Runtime hangs the
+      # session start, so this picks (or downloads) one that does.
+      - name: Match msedgedriver to the WebView2 Runtime
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./e2e/edgedriver.ps1
+
+      - name: Smoke-test the .deb
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          SMOKE_ARTIFACTS: ${{ runner.temp }}/release-smoke/deb
+        run: scripts/release-smoke-linux.sh deb src-tauri/target/release/bundle/deb/*.deb "${GITHUB_REF_NAME#v}"
+      - name: Smoke-test the AppImage
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          SMOKE_ARTIFACTS: ${{ runner.temp }}/release-smoke/appimage
+        run: scripts/release-smoke-linux.sh appimage src-tauri/target/release/bundle/appimage/*.AppImage "${GITHUB_REF_NAME#v}"
+      # Elevated, as GitHub's runners run steps: the MSI installs per machine.
+      # The flow drops admin rights itself (e2e/unelevated.ps1).
+      - name: Smoke-test the installers (NSIS and MSI)
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.build.outcome == 'success' }}
+        timeout-minutes: 25
+        shell: pwsh
+        run: ./scripts/release-smoke-windows.ps1 -Bundle src-tauri/target/release/bundle -Version ($env:GITHUB_REF_NAME -replace '^v', '') -Artifacts "$env:RUNNER_TEMP/release-smoke"
+      - name: Keep the smoke tests' artifacts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke-${{ matrix.os }}
+          path: ${{ runner.temp }}/release-smoke/
+          if-no-files-found: ignore
+          retention-days: 30
 
   publish:
     needs: [prepare, build]
