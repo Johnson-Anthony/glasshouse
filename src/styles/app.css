@@ -2151,6 +2151,7 @@ html[data-display-mode="tiles"] .pane .row .ic img.thumb { max-width: 32px; max-
 .miller .mrow:hover { background: var(--bg-2); color: var(--fg-0); }
 .miller .mrow.hilite { color: var(--accent); }
 .miller .mrow.dim { color: var(--fg-3); }
+.miller .mrow:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* A drag over an outer column (the folder it lists) or one of its folder
  * rows (dragDrop.ts). */
 .miller .mcol.drop-target {
