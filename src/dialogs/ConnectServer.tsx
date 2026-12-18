@@ -6,11 +6,15 @@ import { useDialogPanel } from "./dialogPanel";
 
 // ============= ConnectServerDialog =============
 export interface ConnectServerDialogProps {
+  /** File → Connect to Server…: the button says "connect", and the caller
+   *  opens the session after saving. Otherwise (the sidebar's +, Manage
+   *  Remotes) it only adds the remote, and says "save". */
+  connect?: boolean;
   onClose: () => void;
   onSave: (r: SavedRemote) => void;
 }
 
-export function ConnectServerDialog({ onClose, onSave }: ConnectServerDialogProps) {
+export function ConnectServerDialog({ connect = false, onClose, onSave }: ConnectServerDialogProps) {
   const [label, setLabel] = useState("");
   const [host, setHost] = useState("");
   const [path, setPath] = useState("");
@@ -20,7 +24,7 @@ export function ConnectServerDialog({ onClose, onSave }: ConnectServerDialogProp
 
   useEscapeClose(onClose);
   useModal();
-  const dlg = useDialogPanel("Connect to server");
+  const dlg = useDialogPanel(connect ? "Connect to server" : "Add a server");
 
   const canSave = label.trim().length > 0 && host.trim().length > 0;
   const submit = () => {
@@ -51,7 +55,7 @@ export function ConnectServerDialog({ onClose, onSave }: ConnectServerDialogProp
           padding: "8px 12px", borderBottom: "1px solid var(--fg-3)",
           background: "var(--bg-2, #16161e)",
         }}>
-          <span style={{ color: "var(--accent)" }}>⌁ connect to server</span>
+          <span style={{ color: "var(--accent)" }}>{connect ? "⌁ connect to server" : "⌁ add a server"}</span>
           <button onClick={onClose} style={{
             background: "transparent", border: "1px solid var(--fg-3)", color: "var(--fg-1)",
             padding: "2px 8px", cursor: "pointer", borderRadius: 2,
@@ -102,7 +106,7 @@ export function ConnectServerDialog({ onClose, onSave }: ConnectServerDialogProp
               padding: "4px 12px", cursor: canSave ? "pointer" : "not-allowed",
               borderRadius: 2, fontFamily: "inherit",
             }}
-          >save</button>
+          >{connect ? "connect" : "save"}</button>
         </div>
       </div>
     </div>

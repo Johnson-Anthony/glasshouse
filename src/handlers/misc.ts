@@ -37,6 +37,7 @@ import { droppingTags, renamePath } from "../tags";
 import { isSessionKey } from "../session";
 import { collectFacts, issueUrl, PREVIEW_INTRO, PREVIEW_NOTE, REPO_URL, reportText } from "../bugReport";
 import { count } from "../locale";
+import { linkIntoArchiveText } from "../archivePlace";
 
 async function promptAndCreate(ctx: HandlerCtx, defaultName: string, body = ""): Promise<void> {
   const taken = await namesIn(ctx.cwd);
@@ -151,6 +152,11 @@ async function pasteAsLinks(
   const paths = await ctx.clipboardPaths?.() ?? [];
   if (paths.length === 0) {
     dialogs.showToast({ message: "the clipboard holds no files", variant: "info" });
+    return;
+  }
+  const inArchive = await linkIntoArchiveText(paths);
+  if (inArchive) {
+    void dialogs.showAlert({ title: `paste as ${noun}`, message: inArchive, variant: "info" });
     return;
   }
   const made: Array<{ target: string; link: string }> = [];
@@ -395,6 +401,11 @@ export const miscHandler: Handler = async (label, ctx) => {
         validate: (v) => v.trim() ? null : "target required",
       });
       if (target == null || target.trim() === "") return true;
+      const inArchive = await linkIntoArchiveText([target.trim()]);
+      if (inArchive) {
+        void dialogs.showAlert({ title: "create symlink", message: inArchive, variant: "info" });
+        return true;
+      }
       const taken = await namesIn(ctx.cwd);
       const defLink = joinPath(ctx.cwd, freeNewName(basename(target.trim()), false, n => taken.has(n)));
       const linkPath = await dialogs.showPrompt({

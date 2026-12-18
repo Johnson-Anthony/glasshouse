@@ -13,6 +13,7 @@ import { winPathToWsl } from "../shellCd";
 import { parseTyped } from "../typedPath";
 import type { AppCommands, HandlerCtx } from "./types";
 import { count } from "../locale";
+import { IS_WINDOWS } from "../platform";
 
 type TagAccess = Pick<AppCommands, "tagStore" | "setTagStore">;
 
@@ -158,10 +159,23 @@ export async function runGitAction(
 /** Copy `path` as a WSL path: the backend's conversion, or the local mapping
  *  when that fails or comes back empty. */
 export async function copyWslPath(path: string): Promise<void> {
-  let wsl = "";
-  try { wsl = await winToWsl(path); } catch { wsl = ""; }
-  if (!wsl) wsl = winPathToWsl(path);
-  await copyText(wsl);
+  await copyWslPaths([path]);
+}
+
+/** `paths` as WSL paths, one per line (`pathLines`). */
+export async function copyWslPaths(paths: readonly string[]): Promise<void> {
+  const wsl = await Promise.all(paths.map(async p => {
+    let w = "";
+    try { w = await winToWsl(p); } catch { w = ""; }
+    return w || winPathToWsl(p);
+  }));
+  await copyText(pathLines(wsl));
+}
+
+/** Several paths as clipboard text: one per line, with the platform's line
+ *  ending (Windows apps paste "\n" alone as one line in places). */
+export function pathLines(paths: readonly string[]): string {
+  return paths.join(IS_WINDOWS ? "\r\n" : "\n");
 }
 
 /** Asks which of `path`'s tags to remove, then removes it. */

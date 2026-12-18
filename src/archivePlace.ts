@@ -256,6 +256,21 @@ export function intoArchiveText(archive: string): string {
   return `“${shownName(basename(archive))}” is an archive, which is read-only: nothing can be copied or moved into it.`;
 }
 
+/** Why a link to `targets` can't be made, or null when it can: a link to an
+ *  entry inside an archive would point at a path no program can open (the
+ *  OS sees a file with more path after it), and a hard link fails with the
+ *  system's error. For Paste as Symlink / Hard Link / Shortcut and Create
+ *  Symlink…. Asks the backend about paths no listing has covered. */
+export async function linkIntoArchiveText(targets: readonly string[]): Promise<string | null> {
+  for (const t of targets) {
+    const file = await archiveOf(t);
+    if (file && normalizePath(file) !== normalizePath(t)) {
+      return `“${shownName(basename(t))}” is inside “${shownName(basename(file))}”, an archive, which is read-only: a link can't point into it. Extract the files first, then link to them.`;
+    }
+  }
+  return null;
+}
+
 /** The sentence for a refused command. `archive` is the archive file. */
 export function refusalText(label: string, why: Refusal, archive: string): string {
   const name = shownName(basename(archive));

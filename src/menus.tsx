@@ -4,7 +4,7 @@ import { gitBranchList, listShellProfiles, openWithApps, readPins, readRecent } 
 import { openWithMenuItems } from "./openWith";
 import { getVersion } from "@tauri-apps/api/app";
 import type { TweakState } from "./components";
-import { LAYOUT_DEFAULT, LAYOUT_KEY, SORT_KEY_OF, savedDisplayMode } from "./handlers/view";
+import { SORT_KEY_OF, layoutOf, savedDisplayMode } from "./handlers/view";
 import type { SortDir, SortKey } from "./state";
 import type { SplitDir } from "./tabLayout";
 import { isModalOpen } from "./dialogs/modal";
@@ -179,9 +179,9 @@ const TOGGLED: Readonly<Record<string, (t: MenuToggleState, item: ItemDef) => bo
 };
 
 /** Resolve whether this menu item should render a ✓ mark. Checks live toggle
- *  state first (tweaks, panels, the sort), then falls back to the submenu
- *  selection stored in localStorage for Display Mode / Layout, then the
- *  static `check: true` flag on the data.ts entry. */
+ *  state first (tweaks, panels, the sort), then the display mode stored in
+ *  localStorage, the layout the sidebar and Inspector make, then the static
+ *  `check: true` flag on the data.ts entry. */
 export function resolveChecked(item: MenuItemDef, toggles: MenuToggleState, parentLabel?: string): boolean {
   if (item.kind !== "item") return false;
   if (parentLabel === "Sort By" && toggles.sortKey !== undefined) {
@@ -191,8 +191,7 @@ export function resolveChecked(item: MenuItemDef, toggles: MenuToggleState, pare
   }
   if (parentLabel === "Display Mode") return item.label === savedDisplayMode();
   if (parentLabel === "Layout") {
-    const stored = localStorage.getItem(LAYOUT_KEY) ?? LAYOUT_DEFAULT;
-    return item.label === stored;
+    return item.label === layoutOf({ sidebar: toggles.sidebarVisible ?? true, inspector: toggles.inspectorVisible ?? true });
   }
   const on = TOGGLED[item.label];
   return on ? on(toggles, item) : !!item.check;

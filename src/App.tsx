@@ -426,7 +426,7 @@ export function App() {
     stamp: number;
   } | null>(null);
   const [savedRemotes, setSavedRemotes] = useState<SavedRemote[]>([]);
-  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState<false | "connect" | "save">(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [manageRemotesOpen, setManageRemotesOpen] = useState(false);
   const [tagPickerPath, setTagPickerPath] = useState<string | null>(null);
@@ -474,6 +474,13 @@ export function App() {
   } | null>(null);
   const [termOpen, setTermOpen] = useState(false);
   const [termProfile, setTermProfile] = useState<ShellProfile | null>(null);
+  // A saved remote clicked, or just added by Connect to Server…: its ssh
+  // session in the terminal.
+  const connectRemote = (r: SavedRemote) => {
+    setTermProfile(sshProfileFor(r));
+    setTermOpen(true);
+    void dialogs.showToast({ message: `connecting to ${r.label}…`, variant: "info" });
+  };
   // Set for good the first time the drawer is wanted; it stays mounted after
   // that, so closing it keeps its shells.
   const termWanted = useRef(false);
@@ -538,10 +545,12 @@ export function App() {
     // (displayModeOf).
     const mode = localStorage.getItem(DISPLAY_MODE_KEY);
     if (mode) document.documentElement.setAttribute("data-display-mode", slugify(displayModeOf(mode)));
-    const layout = localStorage.getItem(LAYOUT_KEY);
-    if (layout) {
-      document.documentElement.setAttribute("data-layout", slugify(layout));
+    // Earlier builds kept View → Layout apart, as an attribute CSS used to
+    // hide the sidebar and Inspector; it's those two settings now.
+    if (localStorage.getItem(LAYOUT_KEY) === "Single Pane") {
+      setState(prev => ({ ...prev, showSidebar: false, showInspector: false }));
     }
+    localStorage.removeItem(LAYOUT_KEY);
     // 0.2 kept the zoom here, as a font size only the Inspector followed;
     // it's now `zoom` in the tweaks.
     localStorage.removeItem("glasshouse.zoom");
@@ -1572,12 +1581,8 @@ export function App() {
             activeHandle.actions.setTagFilter(cur === tag ? null : tag);
           }}
           savedRemotes={savedRemotes}
-          onOpenConnectDialog={() => setConnectOpen(true)}
-          onRemoteClick={(r) => {
-            setTermProfile(sshProfileFor(r));
-            setTermOpen(true);
-            void dialogs.showToast({ message: `connecting to ${r.label}…`, variant: "info" });
-          }}
+          onOpenConnectDialog={() => setConnectOpen("save")}
+          onRemoteClick={connectRemote}
           onPickTreeRoot={(initialPath, onPicked) => {
             setFolderPicker({
               initialPath,
@@ -1692,9 +1697,13 @@ export function App() {
 
       {connectOpen && (
         <ConnectServerDialog
+          connect={connectOpen === "connect"}
           onClose={() => setConnectOpen(false)}
           onSave={(r) => {
             persistRemotes([...savedRemotes, r]);
+            // File → Connect to Server… connects too; the sidebar's + and
+            // Manage Remotes only add it to the list.
+            if (connectOpen === "connect") connectRemote(r);
             setConnectOpen(false);
           }}
         />
@@ -1705,7 +1714,7 @@ export function App() {
           onClose={() => setManageRemotesOpen(false)}
           onRemove={(idx) => persistRemotes(savedRemotes.filter((_, i) => i !== idx))}
           onEdit={(idx, next) => persistRemotes(savedRemotes.map((r, i) => i === idx ? next : r))}
-          onAdd={() => setConnectOpen(true)}
+          onAdd={() => setConnectOpen("save")}
         />
       )}
       {tagPickerPath && (
