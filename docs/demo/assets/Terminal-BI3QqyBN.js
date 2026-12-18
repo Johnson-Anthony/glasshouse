@@ -1,4 +1,4 @@
-import{r as z,l as Zr,j as fe,s as Qr,a as en,P as tn,f as sn,m as rn,p as os,b as nn,c as as,d as on,e as hs,g as an,h as hn,i as ln,k as cn,n as dn}from"./index-ikgvIpI0.js";/**
+import{r as z,l as Zr,j as fe,s as Qr,a as en,P as tn,f as sn,m as rn,p as os,b as nn,c as as,d as on,e as hs,g as an,h as hn,i as ln,k as cn,n as dn}from"./index-CsQRKCLs.js";/**
  * Copyright (c) 2014-2024 The xterm.js authors. All rights reserved.
  * @license MIT
  *
