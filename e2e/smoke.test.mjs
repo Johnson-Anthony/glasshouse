@@ -1827,6 +1827,18 @@ function readText(path) {
   return buf.toString("utf8").replace(/^\uFEFF/, "");
 }
 
+/** Whether `path` is a file holding `text`. A restore from the trash
+ *  first makes an empty file at the original path, to claim the name, then
+ *  renames the trashed file over it (the trash crate's restore_all), so a
+ *  file that exists may still be empty for a moment. */
+function holds(path, text) {
+  try {
+    return readFileSync(path, "utf8") === text;
+  } catch {
+    return false;
+  }
+}
+
 /** Linux: whether the scratch XDG_DATA_HOME's trash holds an item that
  *  came from `original` (its .trashinfo's Path). */
 function trashedFrom(original) {
@@ -1839,17 +1851,18 @@ function trashedFrom(original) {
 }
 
 /** Go → Trash (Recycle Bin on Windows): the item that came from
- *  `original` is listed there with its folder, and Restore puts it back. */
-async function restoreFromTrash(original) {
+ *  `original` is listed there with its folder, and Restore puts it back,
+ *  holding `text`. */
+async function restoreFromTrash(original, text) {
   await paletteRun(BIN, "Go");
   const row = await waitFor(`${basename(original)} in the ${BIN} dialog`, () => session.execute((o, win) =>
     [...document.querySelectorAll('[role="dialog"] [data-trash-row]')].find(r => (win ? r.title.toLowerCase() === o.toLowerCase() : r.title === o)) ?? null,
   original, IS_WINDOWS), { timeoutMs: 30_000 });
-  const text = await session.execute(r => r.innerText, row);
-  assert.ok(text.includes(basename(original)) && text.includes(dirname(original)), `the row names the item and its folder: ${text}`);
+  const shown = await session.execute(r => r.innerText, row);
+  assert.ok(shown.includes(basename(original)) && shown.includes(dirname(original)), `the row names the item and its folder: ${shown}`);
   await session.click(row);
   await clickButton('[role="dialog"] button:not([disabled])', "restore");
-  await waitFor(`${original} restored`, () => existsSync(original));
+  await waitFor(`${original} restored`, () => holds(original, text));
   await toastSays("restored 1 item");
   await clickButton('[role="dialog"] button', "×");
   await waitFor(`the ${BIN} dialog closed`, () => session.execute(b => !document.querySelector(`[role="dialog"][aria-label="${b}"]`), BIN));
@@ -1953,8 +1966,7 @@ test("copy and move onto taken names, and to another drive", { timeout: 120_000 
   assert.equal(asked.title, "already exists");
   assert.match(asked.message, /^"report\.txt" already exists in into\./);
   assert.deepEqual(asked.buttons, ["×", "cancel", "skip", "replace", "keep both"]);
-  await waitFor("the copy beside the taken name", () => existsSync(copy));
-  assert.equal(readFileSync(copy, "utf8"), "the new report\n");
+  await waitFor("the copy beside the taken name", () => holds(copy, "the new report\n"));
   assert.equal(readFileSync(old, "utf8"), "the old report\n", "keep both leaves the old file as it was");
   await session.chord([Keys.CONTROL, "z"]);
   await waitFor("the copy undone", () => !existsSync(copy));
@@ -1971,8 +1983,7 @@ test("copy and move onto taken names, and to another drive", { timeout: 120_000 
   // decision above, and comes back from there whole.
   await session.chord([Keys.CONTROL, "z"]);
   await waitFor("the replacing copy undone", () => !existsSync(old));
-  await restoreFromTrash(old);
-  assert.equal(readFileSync(old, "utf8"), "the old report\n");
+  await restoreFromTrash(old, "the old report\n");
   assert.equal(readFileSync(join(dir, "report.txt"), "utf8"), "the new report\n", "a copy leaves its source");
   await waitFor("the restored file listed", async () => (await rowNames()).includes("report.txt"));
 
@@ -1989,12 +2000,10 @@ test("copy and move onto taken names, and to another drive", { timeout: 120_000 
   await session.chord([Keys.CONTROL, "x"]);
   await goToPath(other);
   await session.chord([Keys.CONTROL, "v"]);
-  await waitFor("the file moved to the other drive", () => existsSync(join(other, "moving.txt")) && !existsSync(join(dir, "moving.txt")), { timeoutMs: 30_000 });
-  assert.equal(readFileSync(join(other, "moving.txt"), "utf8"), "moving\n");
+  await waitFor("the file moved to the other drive", () => holds(join(other, "moving.txt"), "moving\n") && !existsSync(join(dir, "moving.txt")), { timeoutMs: 30_000 });
   await waitFor("the moved file listed", async () => (await rowNames()).includes("moving.txt"));
   await session.chord([Keys.CONTROL, "z"]);
-  await waitFor("the move undone", () => existsSync(join(dir, "moving.txt")) && !existsSync(join(other, "moving.txt")), { timeoutMs: 30_000 });
-  assert.equal(readFileSync(join(dir, "moving.txt"), "utf8"), "moving\n");
+  await waitFor("the move undone", () => holds(join(dir, "moving.txt"), "moving\n") && !existsSync(join(other, "moving.txt")), { timeoutMs: 30_000 });
 });
 
 // Flow 17. Move to Trash (Delete) puts the file in the trash: the scratch
@@ -2016,21 +2025,18 @@ test("the trash, and Restore", { timeout: 90_000 }, async () => {
   if (!IS_WINDOWS) assert.ok(trashedFrom(file), "it's in the scratch trash");
   assert.ok(existsSync(join(dir, "neighbour.txt")), "only the selected file went");
   await session.chord([Keys.CONTROL, "z"]);
-  await waitFor("the trashing undone", () => existsSync(file));
-  assert.equal(readFileSync(file, "utf8"), "precious\n");
+  await waitFor("the trashing undone, the file whole", () => holds(file, "precious\n"));
   if (!IS_WINDOWS) assert.ok(!trashedFrom(file), "the trash no longer holds it");
 
   await selectRow("precious.txt");
   await session.chord([Keys.DELETE]);
   await waitFor("the file in the trash again", () => !existsSync(file));
-  await restoreFromTrash(file);
-  assert.equal(readFileSync(file, "utf8"), "precious\n");
+  await restoreFromTrash(file, "precious\n");
   await waitFor("its row back", async () => (await rowNames()).includes("precious.txt"));
   await session.chord([Keys.CONTROL, "z"]);
   await waitFor("the restore undone", () => !existsSync(file));
   await session.chord([Keys.CONTROL, "y"]);
-  await waitFor("the restore redone", () => existsSync(file));
-  assert.equal(readFileSync(file, "utf8"), "precious\n");
+  await waitFor("the restore redone, the file whole", () => holds(file, "precious\n"));
   if (!IS_WINDOWS) assert.ok(!trashedFrom(file));
 });
 
@@ -2153,7 +2159,10 @@ test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, as
   await goToPath(dir, ["a.txt"]);
   const mode = () => session.execute(() => document.documentElement.getAttribute("data-display-mode"));
 
-  // View → Display Mode → Compact List.
+  // View → Display Mode → Compact List. The pointer goes to the status
+  // bar first: a submenu that opens under it takes the highlight from the
+  // keys (a run failed with Compact List highlighted before Down).
+  await session.moveMouse(await session.execute(() => [4, window.innerHeight - 4]));
   await session.chord([Keys.ALT, "v"]);
   const hot = () => session.execute(() => [...document.querySelectorAll(".dropdown .mi.hover")]
     .map(m => m.querySelector(":scope > span:nth-child(2)")?.textContent).join(" › "));
