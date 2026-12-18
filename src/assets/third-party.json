@@ -2926,6 +2926,34 @@
    ]
   },
   {
+   "name": "jiff",
+   "version": "1.1.1",
+   "license": "Unlicense OR MIT",
+   "platforms": [
+    "linux"
+   ],
+   "licenses": [
+    {
+     "id": "MIT",
+     "text": 8
+    }
+   ]
+  },
+  {
+   "name": "jiff-core",
+   "version": "1.1.1",
+   "license": "Unlicense OR MIT",
+   "platforms": [
+    "linux"
+   ],
+   "licenses": [
+    {
+     "id": "MIT",
+     "text": 8
+    }
+   ]
+  },
+  {
    "name": "json-patch",
    "version": "4.2.0",
    "license": "MIT OR Apache-2.0",
@@ -5687,7 +5715,7 @@
   },
   {
    "name": "trash",
-   "version": "5.2.5",
+   "version": "5.4.2",
    "license": "MIT",
    "platforms": [
     "linux",
@@ -6115,20 +6143,6 @@
   },
   {
    "name": "windows",
-   "version": "0.56.0",
-   "license": "MIT OR Apache-2.0",
-   "platforms": [
-    "windows"
-   ],
-   "licenses": [
-    {
-     "id": "MIT",
-     "text": 22
-    }
-   ]
-  },
-  {
-   "name": "windows",
    "version": "0.57.0",
    "license": "MIT OR Apache-2.0",
    "platforms": [
@@ -6227,20 +6241,6 @@
   },
   {
    "name": "windows-core",
-   "version": "0.56.0",
-   "license": "MIT OR Apache-2.0",
-   "platforms": [
-    "windows"
-   ],
-   "licenses": [
-    {
-     "id": "MIT",
-     "text": 22
-    }
-   ]
-  },
-  {
-   "name": "windows-core",
    "version": "0.57.0",
    "license": "MIT OR Apache-2.0",
    "platforms": [
@@ -6311,20 +6311,6 @@
   },
   {
    "name": "windows-implement",
-   "version": "0.56.0",
-   "license": "MIT OR Apache-2.0",
-   "platforms": [
-    "windows"
-   ],
-   "licenses": [
-    {
-     "id": "MIT",
-     "text": 22
-    }
-   ]
-  },
-  {
-   "name": "windows-implement",
    "version": "0.57.0",
    "license": "MIT OR Apache-2.0",
    "platforms": [
@@ -6368,20 +6354,6 @@
   {
    "name": "windows-interface",
    "version": "0.52.0",
-   "license": "MIT OR Apache-2.0",
-   "platforms": [
-    "windows"
-   ],
-   "licenses": [
-    {
-     "id": "MIT",
-     "text": 22
-    }
-   ]
-  },
-  {
-   "name": "windows-interface",
-   "version": "0.56.0",
    "license": "MIT OR Apache-2.0",
    "platforms": [
     "windows"
