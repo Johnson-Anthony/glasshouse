@@ -67,9 +67,11 @@ jobs:
       - name: Smoke test (Xvfb)
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        # The devices flow skips itself where FUSE can't be used; here it must run.
+        # The devices and dates flows skip themselves where FUSE or the
+        # de_DE.UTF-8 locale is missing; here both must run.
         env:
           E2E_NEED_FUSE: "1"
+          E2E_NEED_LOCALE: "1"
         run: pnpm e2e
       # Steps here run elevated, and an elevated WebView2 app never lets
       # msedgedriver in, so the harness starts tauri-driver without admin

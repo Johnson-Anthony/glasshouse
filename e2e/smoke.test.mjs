@@ -1665,7 +1665,7 @@ async function benchThumbs(dir, goTo, pictured) {
 test("dates in the system's regional format", { timeout: 60_000, skip: IS_WINDOWS && "the regional format comes from the runner's profile: a hand check (docs/testing/windows.md)" }, async t => {
   const lcTime = appVars.LC_TIME ?? null;
   if (lcTime === null) {
-    assert.ok(!process.env.CI, "CI installs de_DE.UTF-8 for this flow (e2e.yml)");
+    assert.ok(!process.env.E2E_NEED_LOCALE, "E2E_NEED_LOCALE is set, and de_DE.UTF-8 isn't installed (locale -a)");
     notes.push("no de_DE.UTF-8 locale here (locale -a): the dates flow didn't run; E2E_LC_TIME=de_DE.UTF-8 forces it");
     t.skip("no de_DE.UTF-8 locale installed");
     return;
