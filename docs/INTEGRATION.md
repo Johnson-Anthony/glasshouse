@@ -5,11 +5,13 @@ Other apps can hand folders to glasshouse: a browser's "Show in folder", an edit
 - **Open folders with glasshouse:** folders that other apps open (by type, the way they open any file) open in glasshouse.
 - **Show files for other apps** (Linux): "Show in folder" and similar commands open glasshouse with the item selected.
 - **Use glasshouse for open and save dialogs** (Linux): one switch, and every app it can reach shows glasshouse for Open, Save As, attach and upload. See [Open and save dialogs](#open-and-save-dialogs).
+- **Add glasshouse to the app menu** (Linux, shown when glasshouse runs from an AppImage): a menu entry and icon for the AppImage. See [AppImage](#appimage).
 
 The same settings from a terminal:
 
 ```sh
 glasshouse --integration-on folders file-manager dialogs   # any of them
+glasshouse.AppImage --integration-on menu                  # the AppImage's menu entry
 glasshouse --integration-off dialogs                       # just those
 glasshouse --integration-off                               # everything off
 ```
@@ -43,7 +45,7 @@ What each list had before is kept in `~/.config/io.github.johnson-anthony.glassh
 
 Preferences shows which app opens folders now and which file sets it, and warns when a setting glasshouse didn't write wins over its own.
 
-The menu entry that the .deb and the AppImage install has no file types, so installing never changes who opens folders. As a result, other apps' Open With lists offer glasshouse for folders only while this setting is on.
+The .deb's menu entry, and the one Preferences writes for the AppImage, have no file types, so installing never changes who opens folders. As a result, other apps' Open With lists offer glasshouse for folders only while this setting is on.
 
 ### Show files for other apps
 
@@ -127,7 +129,20 @@ The open and save dialogs work on every desktop that runs xdg-desktop-portal (al
 
 ### AppImage
 
-The settings point at the AppImage file itself. If you move or rename it, turn the settings off and on again (Preferences warns when folders or dialogs go to another copy of glasshouse).
+An AppImage isn't installed, so it has no menu entry or icon until you turn on **Add glasshouse to the app menu**. That writes:
+- `~/.local/share/applications/glasshouse.desktop`, which starts the AppImage file. It has the same name, keys and `StartupWMClass` as the .deb's entry, so docks put glasshouse's window with it. Its `TryExec` names the AppImage, so if the file is gone, menus leave the entry out;
+- glasshouse's icon, `~/.local/share/icons/hicolor/{32x32,128x128,256x256}/apps/glasshouse.png`. An icon by that name that's already there isn't replaced. The ones written are listed in `~/.config/io.github.johnson-anthony.glasshouse/menu.json`.
+
+Turning it off removes the entry and the icons it wrote. It can't be turned on while an installed glasshouse (the .deb) has its own entry, which this one would hide. If AppImageLauncher, Gear Lever or appimaged already put this AppImage in the menu, Preferences says so.
+
+Every setting points at the AppImage file itself, not at the folder it's mounted on while it runs. The settings follow the file:
+- **Moved or renamed:** start it once from its new place, and every setting that starts the old place (which isn't there any more) starts the new one. If glasshouse is running in the background for "Show in folder" or the dialogs, it starts its windows from the new place at once, and points the settings there. With nothing running, an app that asks for an open or save dialog before you start glasshouse again finds it gone, and the dialogs setting turns itself off as it does when glasshouse is uninstalled: turn it on again.
+- **Updated:** Help → Check for Updates replaces the file where it is, so nothing changes; windows started afterwards are the new version. A newer AppImage downloaded under another name takes the settings over the first time it starts, once the old one is deleted. While both are there, Preferences warns that the settings start the other copy; turning them off and on points them at this one.
+- **Deleted:** the menu entry and the folders entry are left out of menus and Open With lists. "Show in folder" fails until glasshouse is started again or the setting is turned off (some apps then open the folder another way). The dialogs setting removes itself (see Uninstalling). Before deleting the AppImage for good, turn the settings off, or run it once with `--integration-off`.
+
+The first time glasshouse starts from an AppImage, a notice says that Preferences → Integration can add it to the app menu. Nothing is written to your folders until you turn a setting on.
+
+Each glasshouse process started from an AppImage mounts the image again, so a window "Show in folder" starts with no glasshouse window open takes a little longer than with the .deb (see `docs/decisions/2026-12-04-appimage-menu-entry-follow.md` for the numbers).
 
 ### Uninstalling
 

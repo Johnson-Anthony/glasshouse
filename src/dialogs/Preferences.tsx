@@ -892,6 +892,7 @@ function IntegrationSection({ status, setStatus }: { status: IntegrationStatus; 
   );
   return (
     <Section title="integration">
+      {row("menu", "add glasshouse to the app menu", "a menu entry and icon for this AppImage", status.menu)}
       {row("folders", "open folders with glasshouse", "folders opened from other apps", status.folders)}
       {row("fileManager", "show files for other apps", "a browser's “show in folder”", status.fileManager)}
       {row("dialogs", "use glasshouse for open and save dialogs", "other apps' open, save as, attach and upload", status.dialogs,

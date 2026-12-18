@@ -37,6 +37,7 @@ import { Sidebar, loadTagSet, type SavedRemote, type SidebarRowKind } from "./Si
 import { StatusBar } from "./StatusBar";
 import { STATUS_DEFAULTS, loadStatusItems } from "./statusItems";
 import { firstRunPins, mergePins } from "./places";
+import { showMenuHint } from "./menuHint";
 import { Menubar, ContextMenu, setDynamicGitCwd, type MenuToggleState } from "./menus";
 import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_DEVICE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, hiddenCommands, visibleItems, type MenuItemDef, type DynamicPayload } from "./data";
 import {
@@ -498,6 +499,11 @@ export function App() {
       setPins(next);
       void writePins(next);
     })();
+  }, []);
+  // A first run from an AppImage: once, where to add it to the app menu.
+  useEffect(() => {
+    showMenuHint(firstRun, message =>
+      dialogs.showToast({ message, variant: "info", action: { label: "preferences", run: () => setPrefsOpen(true) } }));
   }, []);
 
   const savePins = (next: string[]) => {

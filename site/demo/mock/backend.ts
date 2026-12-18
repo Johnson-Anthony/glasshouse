@@ -30,6 +30,8 @@ const DEMO_INTEGRATION = {
   supported: true,
   program: "/usr/bin/glasshouse",
   folders: { on: false, detail: "Folders open with Files (org.example.Files.desktop, set in ~/.config/mimeapps.list).", warning: null },
+  // The demo plays an installed glasshouse, which has a menu entry of its own.
+  menu: null,
   fileManager: { on: false, detail: "Files (pid 1234) answers \"Show in folder\" from other apps.", warning: null },
   dialogs: {
     on: false,
