@@ -4,7 +4,8 @@
 
 import type { FolderSize } from "./api";
 import { folderSizeText, onlyCloud, useFolderSize, type FolderSizeState } from "./folderSize";
-import { formatCount, formatSize } from "./locale";
+import { formatSize } from "./locale";
+import { noteText } from "./OpsTray";
 import { IS_WINDOWS } from "./platform";
 
 /** Why a folder on a cloud place waits to be asked. */
@@ -46,7 +47,7 @@ function body(state: FolderSizeState, start: (cloud: boolean) => void, stop: () 
     case "running":
       return (
         <>
-          <span className="folder-size-running">{formatSize(state.bytes)} so far{state.note ? ` · ${notePlain(state.note)}` : ""}</span>{" "}
+          <span className="folder-size-running">{formatSize(state.bytes)} so far{state.note ? ` · ${noteText(state.note)}` : ""}</span>{" "}
           <button type="button" className="link-btn quiet" aria-label="stop counting" onClick={stop}>stop</button>
         </>
       );
@@ -79,10 +80,4 @@ function done(r: FolderSize, count: (label: string, cloud?: boolean, aria?: stri
       )}
     </>
   );
-}
-
-/** The backend's note ("1204 files") with the number in the locale's
- *  digits, as the tray shows it. */
-function notePlain(note: string): string {
-  return note.replace(/\d+/g, d => formatCount(Number(d)));
 }

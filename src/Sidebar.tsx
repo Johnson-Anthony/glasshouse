@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useId, useRef, useMemo } from "react";
 import { listenHere } from "./events";
 import { FileName } from "./FileName";
-import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
-import { listAnyDir } from "./archivePlace";
+import { devicesUnwatch, devicesWatch, drives as apiDrives, homeDir as apiHomeDir, listDir, listWslDistros, mayBeArchivePath, pathKind, pickDirectory, readDir, unwatchDir, watchDir, type Drive, type FileEntry, type WslDistro } from "./api";
+import { archivesArePlaces, placeKindOf } from "./archivePlace";
 import { checkedDrives, deviceActions, deviceDescription, deviceDetail, deviceIcon, deviceName, displayText, removeAction, wantsDevices, type DeviceAction } from "./devices";
 import { mountDevice, removeDevice } from "./deviceActions";
 import { usePageVisible } from "./usePageVisible";
@@ -68,15 +68,28 @@ export interface SavedRemote {
 export type SidebarRowKind = "pinned" | "pinned-file" | "tree-folder" | "tree-file" | "drive" | "remote" | "wsl";
 
 /** Which pins are files rather than folders, from one listing per parent
- *  folder. A pin that isn't found (unreadable parent, gone) counts as a folder. */
-export async function pinnedFiles(pins: string[], list: (dir: string) => Promise<FileEntry[]>): Promise<Set<string>> {
+ *  folder. A pin that isn't found (unreadable parent, gone) counts as a folder.
+ *  A pin whose folder may be inside an archive (`archive.inside`) is asked
+ *  about on its own instead (`archive.kind`), which leaves an archive on a
+ *  cloud mount unread: the sidebar checking its pins isn't the person
+ *  opening the archive. */
+export async function pinnedFiles(
+  pins: string[],
+  list: (dir: string) => Promise<FileEntry[]>,
+  archive?: { inside: (dir: string) => boolean; kind: (path: string) => Promise<string | null> },
+): Promise<Set<string>> {
   const byParent = new Map<string, string[]>();
+  const asked: string[] = [];
   for (const p of pins) {
     const dir = parentPath(p);
     if (!dir || normalizePath(dir) === normalizePath(p)) continue;
-    byParent.set(dir, [...(byParent.get(dir) ?? []), p]);
+    if (archive?.inside(dir)) asked.push(p);
+    else byParent.set(dir, [...(byParent.get(dir) ?? []), p]);
   }
   const files = new Set<string>();
+  await Promise.all(asked.map(async p => {
+    if ((await archive?.kind(p).catch(() => null)) === "file") files.add(p);
+  }));
   await Promise.all([...byParent].map(async ([dir, want]) => {
     const entries = await list(dir).catch((): FileEntry[] => []);
     const kinds = new Map(entries.map(e => [normalizePath(e.path), e.kind]));
@@ -204,8 +217,10 @@ export function Sidebar({ activePath, onGoTo, onOpenFile, onRowContext, pins, on
   const [pinFiles, setPinFiles] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     let cancelled = false;
-    // A pin inside a zip is told from its listing there (archivePlace.ts).
-    void pinnedFiles(pins, d => listAnyDir(d, true)).then(s => { if (!cancelled) setPinFiles(s); });
+    // A pin inside a zip is asked about through the archive's index, never
+    // reading one on a cloud mount (archivePlace.ts).
+    void pinnedFiles(pins, d => listDir(d, true), { inside: d => archivesArePlaces() && mayBeArchivePath(d), kind: p => placeKindOf(p, false) })
+      .then(s => { if (!cancelled) setPinFiles(s); });
     return () => { cancelled = true; };
   }, [pins]);
   const openRow = (path: string, isFile: boolean) => {

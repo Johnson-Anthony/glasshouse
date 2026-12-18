@@ -34,8 +34,9 @@ export function savedDisplayMode(): string {
   return displayModeOf(localStorage.getItem(DISPLAY_MODE_KEY));
 }
 
+/** Where earlier builds kept View → Layout. A saved "Single Pane" becomes
+ *  the two panel settings once (App.tsx). */
 export const LAYOUT_KEY = "glasshouse.layout";
-export const LAYOUT_DEFAULT = "Tree + Pane + Inspector";
 
 /** A Display Mode or Layout label as its <html> attribute value. */
 export function slugify(label: string): string {
@@ -50,9 +51,20 @@ function setDisplayMode(mode: string): void {
   window.dispatchEvent(new CustomEvent("glasshouse:display-mode", { detail: mode }));
 }
 
-function setLayout(layout: string): void {
-  localStorage.setItem(LAYOUT_KEY, layout);
-  document.documentElement.setAttribute("data-layout", slugify(layout));
+/** View → Layout: Single Pane hides the sidebar and the Inspector, Tree +
+ *  Pane + Inspector shows both. They're the same settings View → Sidebar and
+ *  View → Inspector change, so the menus and Preferences agree. */
+function setLayout(ctx: HandlerCtx, layout: string): void {
+  const shown = layout !== "Single Pane";
+  if (ctx.tweaks && ctx.setTweaks) ctx.setTweaks({ ...ctx.tweaks, showSidebar: shown, showInspector: shown });
+}
+
+/** The Layout item a window's panels match, for the menu's ✓: none when
+ *  only one of the two shows. */
+export function layoutOf(panels: { sidebar: boolean; inspector: boolean }): string | null {
+  if (panels.sidebar && panels.inspector) return "Tree + Pane + Inspector";
+  if (!panels.sidebar && !panels.inspector) return "Single Pane";
+  return null;
 }
 
 /** The Sort By items and the key each sets (the cases below), for the
@@ -141,7 +153,7 @@ export const viewHandler: Handler = (label, ctx) => {
 
     case "Tree + Pane + Inspector":
     case "Single Pane":
-      setLayout(label);
+      setLayout(ctx, label);
       return true;
 
     case "Sidebar":

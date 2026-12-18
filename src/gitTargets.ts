@@ -5,6 +5,7 @@
 // content (commands/git.rs `discard_paths`).
 import type { FileEntry, GitDiscardResult } from "./api";
 import { count } from "./locale";
+import { shownName } from "./bidi";
 
 export type GitAction = "stage" | "unstage" | "discard";
 
@@ -34,7 +35,7 @@ export function discardReport(r: GitDiscardResult): { message: string; leftAlone
   if (r.trashed > 0) done.push(`moved ${count(r.trashed, "untracked item")} to the trash`);
   const head = done.length > 0 ? done.join(", ") : "nothing discarded";
   if (r.skipped.length === 0) return { message: head, leftAlone: false };
-  const lines = r.skipped.slice(0, SHOW_SKIPPED).map(s => `${s.path}: ${s.reason}`);
+  const lines = r.skipped.slice(0, SHOW_SKIPPED).map(s => `${shownName(s.path)}: ${s.reason}`);
   if (r.skipped.length > SHOW_SKIPPED) lines.push(`and ${r.skipped.length - SHOW_SKIPPED} more`);
   return { message: `${head}.\n\nLeft alone:\n${lines.join("\n")}`, leftAlone: true };
 }

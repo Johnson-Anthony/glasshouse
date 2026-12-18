@@ -47,6 +47,25 @@ fn name_ok_takes_ordinary_names_only() {
     }
 }
 
+/// `name_problem` refuses what `name_ok` refuses, in `windowsNameProblem`'s words.
+#[test]
+fn name_problem_words_what_name_ok_refuses() {
+    let all = [
+        "notes.txt", ".gitignore", "a b", "x.y.z", "con1", "a:b", "what?.txt", "a\\b", "tab\there", "trailing.", "a. ", "..", "CON",
+        "nul.txt", "Com1 .log", "",
+    ];
+    for name in all {
+        assert_eq!(name_problem(name, "on this drive").is_none(), name_ok(name), "{name:?}");
+    }
+    let says = |name: &str| name_problem(name, "on this drive").unwrap();
+    assert_eq!(says("a:b"), "a name can't contain : on this drive");
+    assert_eq!(says("what?.txt"), "a name can't contain ? on this drive");
+    assert_eq!(says("tab\there"), "a name can't contain control characters on this drive");
+    assert_eq!(says("trailing."), "a name can't end with a dot or a space on this drive");
+    assert_eq!(says("Com1 .log"), "\"Com1\" is a reserved name on this drive");
+    assert_eq!(name_problem("nul", "on Windows").unwrap(), "\"nul\" is a reserved name on Windows");
+}
+
 #[test]
 fn fat_exfat_and_smb_have_windows_names_and_fat_holds_no_links() {
     for fs in ["vfat", "msdos", "exfat", "fuse.exfat", "cifs", "smb3", "smbfs", "VFAT", " exfat "] {

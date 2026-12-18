@@ -75,13 +75,16 @@ pub(super) fn canonicalize_soft(p: impl AsRef<Path>) -> PathBuf {
 /// it points at, so a linked folder opens like a folder. A dangling link
 /// keeps its own.
 fn entry_from(raw_path: PathBuf, name: String, link_meta: std::fs::Metadata) -> FileEntry {
+    let target = if link_meta.file_type().is_symlink() { std::fs::metadata(&raw_path).ok() } else { None };
+    entry_with(raw_path, name, link_meta, target)
+}
+
+/// `entry_from` with a link's target already read (`target`, None when it
+/// can't be: a dangling link).
+fn entry_with(raw_path: PathBuf, name: String, link_meta: std::fs::Metadata, target: Option<std::fs::Metadata>) -> FileEntry {
     let hidden = is_hidden(&name, &link_meta);
     let is_symlink = link_meta.file_type().is_symlink();
-    let meta = if is_symlink {
-        std::fs::metadata(&raw_path).unwrap_or(link_meta)
-    } else {
-        link_meta
-    };
+    let meta = if is_symlink { target.unwrap_or(link_meta) } else { link_meta };
     let is_dir = meta.is_dir();
     let ext = raw_path
         .extension()
@@ -138,9 +141,24 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, AppEr
     // Cloud files are marked from what the enumeration already gives
     // (Windows: each entry's attributes) or from the folder's mount
     // (Linux: asked once here). No entry is opened for it.
+    #[cfg(target_os = "linux")]
+    let (mounts, points) = {
+        let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+        (crate::cloud::CloudMounts::from_mountinfo(&table), MountPoints::from_mountinfo(&table))
+    };
+    #[cfg(not(target_os = "linux"))]
     let mounts = crate::cloud::CloudMounts::current();
     let folder_cloud = mounts.holds(&real);
+    // Entries that may be on a file system that doesn't answer: read last,
+    // on threads, with a deadline (`slow_entries`).
+    #[cfg(target_os = "linux")]
+    let mut slow = Vec::new();
     for entry in rd.flatten() {
+        #[cfg(target_os = "linux")]
+        if let Some(is_symlink) = points.may_hang(&real, &entry) {
+            slow.push(Slow { path: entry.path(), name: entry.file_name().to_string_lossy().into_owned(), is_symlink });
+            continue;
+        }
         // DirEntry::metadata doesn't follow links.
         let link_meta = match entry.metadata() {
             Ok(m) => m,
@@ -155,6 +173,11 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, AppEr
         let mut fe = entry_from(entry_path, name, link_meta);
         fe.cloud = cloud;
         out.push(fe);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        slow.retain(|s| show_hidden || !name_hidden(&s.name));
+        out.extend(slow_entries(slow, MOUNT_WITHIN, read_metas, |path, link_meta| mounts.entry_is_cloud(folder_cloud, path, link_meta)));
     }
     // Compute per-row git status by opening the repo containing this dir, if
     // any, and building an absolute-path -> status-char map. Cheap on
@@ -208,15 +231,204 @@ pub fn real_path(path: String) -> String {
 #[cfg(windows)]
 fn is_hidden(_name: &str, meta: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
+    attrs_hidden(meta.file_attributes())
+}
+
+/// Windows file attributes that hide an entry: Hidden or System. The
+/// searches' walks hide the same (`search::walk_from`).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn attrs_hidden(attrs: u32) -> bool {
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
     const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
-    let attrs = meta.file_attributes();
-    (attrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0
+    attrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0
 }
 
 #[cfg(not(windows))]
 fn is_hidden(name: &str, _meta: &std::fs::Metadata) -> bool {
+    name_hidden(name)
+}
+
+/// Hidden outside Windows: a leading dot, nothing else.
+#[cfg(not(windows))]
+fn name_hidden(name: &str) -> bool {
     name.starts_with('.')
+}
+
+#[cfg(target_os = "linux")]
+use slow_mounts::{read_metas, slow_entries, MountPoints, Slow, MOUNT_WITHIN};
+
+/// Mount points that may not answer (Linux). A network share whose server
+/// stopped answering holds every stat that reaches it, for minutes, and a
+/// stat of a mount point (or through a link into one) reaches it. A listing
+/// reads such entries last, each on a thread, and waits for them at most
+/// `MOUNT_WITHIN`; a row that doesn't answer by then is listed without its
+/// details: a folder, size 0, no date.
+#[cfg(target_os = "linux")]
+mod slow_mounts {
+    use super::{entry_with, name_hidden, FileEntry};
+    use std::collections::{BTreeSet, HashMap};
+    use std::fs::Metadata;
+    use std::path::{Component, Path, PathBuf};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    /// How long a listing waits for its entries on other mounts.
+    pub(super) const MOUNT_WITHIN: Duration = Duration::from_millis(300);
+
+    /// The mount points, read once per listing.
+    #[derive(Debug, Default)]
+    pub(super) struct MountPoints {
+        pub(super) points: Vec<PathBuf>,
+    }
+
+    impl MountPoints {
+        /// From the text of `/proc/self/mountinfo` (`devices/mounts.rs` parses it).
+        pub(super) fn from_mountinfo(text: &str) -> Self {
+            let points = crate::devices::mounts::parse_mountinfo(text).into_iter().map(|m| PathBuf::from(m.point)).collect();
+            MountPoints { points }
+        }
+
+        pub(super) fn is_point(&self, path: &Path) -> bool {
+            self.points.iter().any(|p| p == path)
+        }
+
+        /// The deepest mount point holding `path`.
+        fn mount_of(&self, path: &Path) -> Option<&Path> {
+            self.points.iter().filter(|p| path.starts_with(p)).max_by_key(|p| p.as_os_str().len()).map(PathBuf::as_path)
+        }
+
+        /// Whether a link in `folder` (links resolved) whose text is `to`
+        /// leads onto another mount than the folder's. Read from the text
+        /// alone: `..` is taken as written, and links further along aren't
+        /// followed.
+        pub(super) fn leads_away(&self, folder: &Path, to: &Path) -> bool {
+            self.mount_of(&lexical(&folder.join(to))) != self.mount_of(folder)
+        }
+
+        /// Whether reading `entry` of `folder` (links resolved) may reach
+        /// another file system: a mount point, or a link that leads onto
+        /// another mount. `Some(is_symlink)` when it may. Nothing here
+        /// stats anything past the folder.
+        pub(super) fn may_hang(&self, folder: &Path, entry: &std::fs::DirEntry) -> Option<bool> {
+            let at = folder.join(entry.file_name());
+            if self.is_point(&at) {
+                return Some(false);
+            }
+            // The type comes with the name on the file systems Linux uses
+            // for folders; reading a link's text doesn't touch its target.
+            let link = entry.file_type().is_ok_and(|t| t.is_symlink());
+            (link && std::fs::read_link(&at).is_ok_and(|to| self.leads_away(folder, &to))).then_some(true)
+        }
+    }
+
+    /// `path` with `.` and `..` taken out as written.
+    fn lexical(path: &Path) -> PathBuf {
+        let mut out = PathBuf::new();
+        for c in path.components() {
+            match c {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    out.pop();
+                }
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    /// An entry put off until the rest of the folder is read.
+    pub(super) struct Slow {
+        pub(super) path: PathBuf,
+        pub(super) name: String,
+        pub(super) is_symlink: bool,
+    }
+
+    /// An entry's own metadata and, for a link, its target's.
+    pub(super) type Metas = (Metadata, Option<Metadata>);
+
+    /// What a listing reads of an entry; None when it's gone.
+    pub(super) fn read_metas(path: &Path) -> Option<Metas> {
+        let link = std::fs::symlink_metadata(path).ok()?;
+        let target = if link.file_type().is_symlink() { std::fs::metadata(path).ok() } else { None };
+        Some((link, target))
+    }
+
+    /// `stat` of each path, each on a thread of its own; a path that hasn't
+    /// answered within `within` is left out. Never waits longer than
+    /// `within`. A path still being asked from an earlier listing isn't
+    /// asked again (`devices::answers`), so a dead mount doesn't gather a
+    /// stuck thread per listing.
+    pub(super) fn stat_within<T: Send + 'static>(paths: &[PathBuf], within: Duration, stat: impl Fn(&Path) -> T + Send + Sync + 'static) -> HashMap<PathBuf, T> {
+        let key = |p: &Path| format!("listing:{}", p.display());
+        let stat = Arc::new(stat);
+        let questions = paths
+            .iter()
+            .map(|p| {
+                let (p, stat) = (p.clone(), stat.clone());
+                (key(&p), Box::new(move || stat(&p)) as Box<dyn FnOnce() -> T + Send>)
+            })
+            .collect();
+        let mut found = crate::devices::answers(questions, within);
+        paths.iter().filter_map(|p| found.remove(&key(p)).map(|v| (p.clone(), v))).collect()
+    }
+
+    /// The mount points that didn't answer, logged once until they do.
+    static UNANSWERED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+    /// The rows of the entries put off, read through `stat` within
+    /// `within`. `cloud` marks a row that answered (`CloudMounts::entry_is_cloud`).
+    pub(super) fn slow_entries(
+        slow: Vec<Slow>,
+        within: Duration,
+        stat: impl Fn(&Path) -> Option<Metas> + Send + Sync + 'static,
+        cloud: impl Fn(&Path, &Metadata) -> bool,
+    ) -> Vec<FileEntry> {
+        if slow.is_empty() {
+            return Vec::new();
+        }
+        let paths: Vec<PathBuf> = slow.iter().map(|s| s.path.clone()).collect();
+        let mut found = stat_within(&paths, within, stat);
+        let mut out = Vec::new();
+        for s in slow {
+            match found.remove(&s.path) {
+                Some(Some((link_meta, target))) => {
+                    crate::lock(&UNANSWERED).remove(&s.path);
+                    let is_cloud = cloud(&s.path, &link_meta);
+                    let mut fe = entry_with(s.path, s.name, link_meta, target);
+                    fe.cloud = is_cloud;
+                    out.push(fe);
+                }
+                // Gone meanwhile, or not readable: left out, as in the rest
+                // of the folder.
+                Some(None) => {}
+                None => {
+                    if crate::lock(&UNANSWERED).insert(s.path.clone()) {
+                        log::warn!("list_dir: {} didn't answer within {} ms; listed without its details", s.path.display(), within.as_millis());
+                    }
+                    out.push(without_details(s));
+                }
+            }
+        }
+        out
+    }
+
+    /// The row of an entry that didn't answer: a folder, as a mount point
+    /// is, with no size or date.
+    fn without_details(s: Slow) -> FileEntry {
+        FileEntry {
+            hidden: name_hidden(&s.name),
+            ext: s.path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default(),
+            lossy: s.path.to_str().is_none(),
+            path: s.path.to_string_lossy().into_owned(),
+            name: s.name,
+            kind: "folder".to_string(),
+            size: 0,
+            modified_ms: 0,
+            is_symlink: s.is_symlink,
+            git: None,
+            cloud: false,
+        }
+    }
 }
 
 #[cfg(test)]

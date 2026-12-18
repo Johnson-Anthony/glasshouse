@@ -25,6 +25,7 @@ import { pushUndo } from "../state";
 import { copyUndo, emptyFolderUndo, groupUndo, madeUndo, type PathPair } from "../undoActions";
 import { isZipName } from "../archivePlace";
 import { count } from "../locale";
+import { shownName } from "../bidi";
 
 // Extensions the backend archive_extract command can actually unpack —
 // keep in sync with the dispatch in `extract_into` (src-tauri/src/commands/archive.rs).
@@ -293,7 +294,7 @@ export function extractSummary(
 
 /** Alert text listing entries an archive operation left out. */
 export function leftOutDetails(skipped: ArchiveSkip[]): string {
-  const lines = skipped.slice(0, 5).map(s => `${s.path}: ${s.reason}`);
+  const lines = skipped.slice(0, 5).map(s => `${shownName(s.path)}: ${s.reason}`);
   if (skipped.length > 5) lines.push(`…and ${skipped.length - 5} more`);
   return lines.join("\n");
 }

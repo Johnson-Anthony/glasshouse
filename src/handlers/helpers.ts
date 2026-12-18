@@ -7,11 +7,13 @@ import { copyText } from "../clipboard";
 import { showError } from "../errorDialog";
 import { discardReport, gitTargets, type GitAction } from "../gitTargets";
 import { basename } from "../paths";
+import { shownName } from "../bidi";
 import { markIrreversible, type RevealResult, type UseTabResult } from "../state";
 import { winPathToWsl } from "../shellCd";
 import { parseTyped } from "../typedPath";
 import type { AppCommands, HandlerCtx } from "./types";
 import { count } from "../locale";
+import { IS_WINDOWS } from "../platform";
 
 type TagAccess = Pick<AppCommands, "tagStore" | "setTagStore">;
 
@@ -55,7 +57,7 @@ export async function revealPath(handle: UseTabResult | undefined, path: string 
   if (result === "selected") {
     if (!isModalOpen()) document.querySelector<HTMLElement>("section.pane")?.focus();
   } else if (result === "not-listed") {
-    const name = basename(typeof path === "string" ? path : path[0] ?? "");
+    const name = shownName(basename(typeof path === "string" ? path : path[0] ?? ""));
     dialogs.showToast({
       message: handle.state.showHidden
         ? `${name} is no longer in this folder`
@@ -87,7 +89,7 @@ export async function openTyped(text: string, ctx: HandlerCtx): Promise<string |
   // "unknown": the stat itself failed, so let the listing say why.
   // A zip, and a folder inside one, are places (archivePlace.ts).
   const kind = await placeKind(typed.path, true);
-  if (kind === null) return `no such file or folder: ${typed.path}`;
+  if (kind === null) return `no such file or folder: ${shownName(typed.path)}`;
   if (kind === "file") void revealPath(ctx.activeHandle, typed.path);
   else ctx.activeHandle?.actions.goTo(typed.path);
   return null;
@@ -157,10 +159,23 @@ export async function runGitAction(
 /** Copy `path` as a WSL path: the backend's conversion, or the local mapping
  *  when that fails or comes back empty. */
 export async function copyWslPath(path: string): Promise<void> {
-  let wsl = "";
-  try { wsl = await winToWsl(path); } catch { wsl = ""; }
-  if (!wsl) wsl = winPathToWsl(path);
-  await copyText(wsl);
+  await copyWslPaths([path]);
+}
+
+/** `paths` as WSL paths, one per line (`pathLines`). */
+export async function copyWslPaths(paths: readonly string[]): Promise<void> {
+  const wsl = await Promise.all(paths.map(async p => {
+    let w = "";
+    try { w = await winToWsl(p); } catch { w = ""; }
+    return w || winPathToWsl(p);
+  }));
+  await copyText(pathLines(wsl));
+}
+
+/** Several paths as clipboard text: one per line, with the platform's line
+ *  ending (Windows apps paste "\n" alone as one line in places). */
+export function pathLines(paths: readonly string[]): string {
+  return paths.join(IS_WINDOWS ? "\r\n" : "\n");
 }
 
 /** Asks which of `path`'s tags to remove, then removes it. */

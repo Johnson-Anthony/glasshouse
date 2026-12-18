@@ -48,6 +48,7 @@ Delete (or rename) both data folders first, so it's a first run.
 - [ ] **W4.6** **Theme:** with the System theme, switch Windows between light and dark (Settings → Personalization → Colors) → glasshouse follows while running, title bar and menus included.
 - [ ] **W4.7** Turn on a contrast theme (Settings → Accessibility → Contrast themes) → glasshouse switches to its high-contrast theme and stays readable; turning it off goes back.
 - [ ] **W4.8** Cold start after a reboot, then a second start → note both times from the click to the first listing.
+- [ ] **W4.9** Make the window narrow (about 760 pixels wide, sidebar and Inspector showing) and open a folder five or more levels deep with long names → the path bar shrinks and cuts the path off; the search box, the Inspector and the window buttons stay in the window.
 
 ## W5. Snap and scaling at 150%
 
@@ -97,6 +98,7 @@ These use Windows' own dialogs.
 - [ ] **W8.15** **Move to New Window** on a tab's right-click menu → a new window opens in front with that tab, and the tab leaves the first window. The item isn't there for a window's only tab. A private tab (File → New Private Tab) moved by the menu or by a drag stays private.
 - [ ] **W8.16** **Files to another window:** two windows. Drag a file from one window's list onto a folder in the other's, then another file onto the empty part of its list → the label at the pointer says "move …", the files move, and the first window's list drops them by itself. Ctrl+Z in the second window puts the last one back. Hold Ctrl as the drag leaves the first window → "copy …", and the original stays. Drag a folder to a window showing another drive → it moves. Drag a file out of a window and back into it → a move, as in W8.7. A file from Explorer still copies (W8.4).
 - [ ] **W8.17** Right after a drag of files out of a window (into Explorer or another glasshouse window), drag a file in that window → the drag starts the first time, and nothing is clicked or selected where the drag ended.
+- [ ] **W8.18** **A window at the screen's edge:** maximize glasshouse and drag a file up past the top of the screen, then snap it to the left half (Win+←) and drag past the screen's left edge, toward Explorer on a second monitor if you have one → the drag leaves the window at the edge (the label at the pointer goes and Windows' drag takes over). The same with a tab.
 
 ## W9. Terminal
 
@@ -158,6 +160,7 @@ These use Windows' own dialogs.
 - [ ] **W13.21** With a mapped drive's row showing, take its server off the network (or the PC off the Wi-Fi) → the sidebar and the rest of glasshouse keep answering. Click another app's window, then glasshouse's → the row is gone within a few seconds.
 - [ ] **W13.22** Minimize glasshouse, plug one stick in and pull another out, then restore the window → DEVICES is right within a couple of seconds.
 - [ ] **W13.23** On a laptop, leave glasshouse open with DEVICES showing → the laptop still goes to sleep after its usual time (Settings → System → Power), and `powercfg /requests` in an administrator terminal lists nothing for glasshouse. After it wakes, plug a stick in → its row appears.
+- [ ] **W13.24** **Find skips what Explorer hides:** a folder holding `.config` (a plain folder, no Hidden attribute) with a file inside, and `secret` with `attrib +h` → Find in Files (Ctrl+Shift+F) and Find & Replace for a word in both → the match in `.config` is found and the one in `secret` isn't, with Show Hidden off. With Show Hidden on → both. Searching from inside `secret` itself → its files are searched.
 
 ## W14. Updates
 
@@ -223,7 +226,7 @@ Run it once with NVDA (current release) and once with Narrator (Ctrl+Win+Enter);
 - [ ] **W17.13** With the screen reader's own navigation (NVDA's browse mode, Narrator's scan mode): the tab bar reads as tabs with "Close tab <name>" buttons and a "New tab" button; the window buttons read "Minimize", "Maximize" or "Restore", "Close"; the toolbar's buttons and the breadcrumb ("Folder path") have names in words; no control is read as a lone symbol. Note any that is.
 - [ ] **W17.14** The same way, in the Inspector (View → Inspector, a file selected): "edit permissions" is a button; after it, each permission is a checkbox that Space toggles; "apply" and "cancel" are buttons.
 - [ ] **W17.15** Keyboard only, no screen reader: after any dialog, the palette, a menu (Alt, Esc) or a split, ↓ moves in the file list at once. Note any step after which the arrow keys do nothing until a click.
-- [ ] **W17.16** Known gaps, to note but not report: the terminal's own tab strip (its tabs, + and ×) isn't reachable from the keyboard; Miller's side-column rows and a row's buttons inside the sidebar are reached with the screen reader's own navigation, not the keys. (Until 12-04 the toolbar, the Inspector, the status bar and toasts weren't reachable with keys; see W17.21 and on.)
+- [ ] **W17.16** Known gaps, to note but not report: a row's buttons inside the sidebar are reached with the screen reader's own navigation, not the keys. (The terminal's tab strip and Miller's side-column rows were gaps until 12-18; see W17.34.) (Until 12-04 the toolbar, the Inspector, the status bar and toasts weren't reachable with keys; see W17.21 and on.)
 - [ ] **W17.17** A German or Nordic keyboard layout (Settings → Time & language): Ctrl+# (German: the key left of Enter) or Ctrl+' (Nordic) → the view splits, as Ctrl+\\ does on a US layout. Ctrl+AltGr+ß may or may not; the menu item always does.
 - [ ] **W17.18** Settings → Accessibility → Contrast themes → pick one (Windows High Contrast) → the app takes the system's colors; the focused row, the selected rows, the focused tab and its close button, and a focused column header are each clearly marked, and no text disappears.
 - [ ] **W17.19** Settings → Accessibility → Visual effects → Animation effects off, with Preferences → effects → motion on "system" → menus and dialogs appear at once.
@@ -241,6 +244,7 @@ Run it once with NVDA (current release) and once with Narrator (Ctrl+Win+Enter);
 - [ ] **W17.31** The details view: a folder's size, an empty tag cell and an empty git cell are not read as a dash (they are drawn as one). Icons (Ctrl+3): a folder reads "<name>, folder".
 - [ ] **W17.32** Colors: in Solarized Light, Nord and Tokyo Night Day, a modified file's git letter, an error message and a danger menu item (hover File → Delete Permanently: it keeps the menu's background, red text and a thin red ring) are all easy to read. Select a modified file: its name and letter take the row's text color.
 - [ ] **W17.33** High contrast on (W17.18's setting): hover a danger menu item (File → Delete Permanently) → it takes the system highlight like the other items. Tab to a sidebar row with F6 → its focus ring is drawn in the system color.
+- [ ] **W17.34** L16.33 (the terminal's tab strip) and L16.34 (Miller's side-column rows) in [linux.md](linux.md), with NVDA and with Narrator.
 
 ## W18. Regional formats, keyboard layouts and odd names
 
@@ -261,6 +265,7 @@ What follows the system: the order of names, how sizes, dates and counts are wri
 - [ ] **W18.13** That file: F2 → the question shows `invoice[U+202E]txt.exe`; Edit → Shred…, a paste over a file of the same name, and a delete on a drive with no Recycle Bin → the same. Nothing in any dialog reads "invoiceexe.txt".
 - [ ] **W18.14** A file with a Hebrew or Arabic name and a long one (40+ characters) in a narrow window → the name starts at the left edge of its cell, the extension chip is after it, and the ellipsis is at the right.
 - [ ] **W18.15** Edit → Shred… on a file → the question says the contents are overwritten 3 times and then deleted, that it can't be undone, and that it can't promise the old data is gone. On a ReFS volume (a Dev Drive) it also says "This file is on ReFS …". Cancel leaves the file; "shred" removes it, it isn't in the Recycle Bin, and the toast says "overwrote and deleted".
+- [ ] **W18.16** L18.15 and L18.16 in [linux.md](linux.md) with the W18.12 file and the German regional format: the status bar's path, every toast and question about the file, and the sizes in the preview and in Preferences → Appearance.
 
 ## W19. A copy or move that can't take everything
 
@@ -306,6 +311,7 @@ Nothing here has run on Windows; the code that marks extracted files as coming f
 - [ ] **W21.6** Preferences → files → open archives → "with the default app" → double-click opens Explorer's zip folder (or 7-Zip, if it's the default). Open With lists them in either setting.
 - [ ] **W21.7** A zip in OneDrive that's online-only (W20) → selecting it and the Inspector don't download it; Enter does.
 - [ ] **W21.8** With NVDA or Narrator: the read-only line and the refusals are read.
+- [ ] **W21.9** L21.17 (links into a zip are refused, with Developer Mode on so links can be made at all) and L21.19 (a big file isn't dragged out; a let-go drag doesn't hang) in [linux.md](linux.md), with Explorer and the desktop as the drop targets.
 
 ## W22. Menu items that do what they say
 
@@ -320,7 +326,7 @@ The `cfg(windows)` code of these (Copy as UNC's mapped drives) has not been buil
 - [ ] **W22.7** Map a second share while glasshouse runs, switch to another app and back, then open it → Copy as UNC is offered there. Disconnect it (`net use Y: /delete`) and come back → it isn't. A share mapped as a folder inside it (Y:\sub) → the path includes `sub`.
 - [ ] **W22.8** **Zoom Pane, the terminal's window and the arrow keys:** L23.6 to L23.9 in [linux.md](linux.md), on Windows (Terminal → Open in New Window opens PowerShell, or the default shell profile, in the folder). With NVDA, each arrow key in Icons reads the focused file's name.
 - [ ] **W22.9** **From 0.2.0:** as L23.10. Copy Path (WSL) shows no Ctrl+Alt+C hint, and Ctrl+Alt+C (AltGr+C on many layouts) types nothing odd into a text field.
-
+- [ ] **W22.10** **Layout, Connect to Server and Copy Path:** L23.14 to L23.16 in [linux.md](linux.md). Copy Path with three files → pasted into Notepad, they're on three lines. Copy Path (WSL) with three files → three `/mnt/c/…` lines.
 ## W23. Programs glasshouse starts
 
 Every process now starts through one module (`child_env.rs`), which changes nothing on Windows; this branch's Windows code wasn't built before CI. Check that nothing else changed:

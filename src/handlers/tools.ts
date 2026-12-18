@@ -4,6 +4,7 @@ import { dialogs } from "../dialogs/DialogHost";
 import { IS_WINDOWS } from "../platform";
 import { parseOctalMode } from "../octal";
 import { basename, joinPath, uncPath } from "../paths";
+import { shownName } from "../bidi";
 import { customCommandArgv } from "../commandLine";
 import { chooseApp, openFile } from "../openWith";
 import {
@@ -72,7 +73,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       const cmd = await dialogs.showPrompt({
         title: "custom command",
         message:
-          `Runs a program on "${basename(p) || p}" and shows its output (it's stopped after 60 s). ` +
+          `Runs a program on "${shownName(basename(p) || p)}" and shows its output (it's stopped after 60 s). ` +
           `{} is the file; without one, the file goes last. Quote with ' or ". ` +
           "No shell runs it, so $, *, ~ and $(…) are plain text.",
         placeholder: IS_WINDOWS ? "findstr /n TODO {}" : "grep -n TODO {}",
@@ -188,7 +189,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       }
       try {
         const result = await verifySignature(p);
-        void dialogs.showAlert({ title: "signature", message: `${result}\n\n${p}` });
+        void dialogs.showAlert({ title: "signature", message: `${result}\n\n${shownName(p)}` });
       } catch (e) {
         console.log(`[tools] verifySignature failed for ${p}:`, e);
         void showError({ title: "verify failed", err: e });
@@ -332,7 +333,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
     case "Find File by Name…": {
       const pattern = await dialogs.showPrompt({
         title: "find file by name",
-        message: `names in ${ctx.cwd || "(no cwd)"} and its subfolders that contain (any case):`,
+        message: `names in ${ctx.cwd ? shownName(ctx.cwd) : "(no cwd)"} and its subfolders that contain (any case):`,
         placeholder: "name or partial",
         validate: (v) => v.trim() ? null : "pattern required",
       });
@@ -439,7 +440,7 @@ export const toolsHandler: Handler = async (label, ctx) => {
       try {
         await changeOwner(p, owner.trim());
         markIrreversible(`chown ${owner.trim()}`);
-        dialogs.showToast({ message: `chown ${owner.trim()} ${p}: ok`, variant: "success" });
+        dialogs.showToast({ message: `chown ${owner.trim()} ${shownName(p)}: ok`, variant: "success" });
         ctx.refresh();
       } catch (e) {
         console.log(`[tools] changeOwner failed for ${p}:`, e);

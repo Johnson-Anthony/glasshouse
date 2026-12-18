@@ -37,6 +37,7 @@ import { droppingTags, renamePath } from "../tags";
 import { isSessionKey } from "../session";
 import { collectFacts, issueUrl, PREVIEW_INTRO, PREVIEW_NOTE, REPO_URL, reportText } from "../bugReport";
 import { count } from "../locale";
+import { linkIntoArchiveText } from "../archivePlace";
 
 async function promptAndCreate(ctx: HandlerCtx, defaultName: string, body = ""): Promise<void> {
   const taken = await namesIn(ctx.cwd);
@@ -151,6 +152,11 @@ async function pasteAsLinks(
   const paths = await ctx.clipboardPaths?.() ?? [];
   if (paths.length === 0) {
     dialogs.showToast({ message: "the clipboard holds no files", variant: "info" });
+    return;
+  }
+  const inArchive = await linkIntoArchiveText(paths);
+  if (inArchive) {
+    void dialogs.showAlert({ title: `paste as ${noun}`, message: inArchive, variant: "info" });
     return;
   }
   const made: Array<{ target: string; link: string }> = [];
@@ -305,7 +311,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       const body = JSON.stringify({ version: 2, settings }, null, 2);
       if (!(await exportLayout(ctx.cwd, body))) return true;
       dialogs.showToast({
-        message: `exported ${count(Object.keys(settings).length, "setting")} → ${joinPath(ctx.cwd, ".glasshouserc")}`,
+        message: `exported ${count(Object.keys(settings).length, "setting")} → ${shownName(joinPath(ctx.cwd, ".glasshouserc"))}`,
         variant: "success",
       });
       ctx.refresh();
@@ -324,7 +330,7 @@ export const miscHandler: Handler = async (label, ctx) => {
         const msg = errText(e);
         await dialogs.showAlert({
           title: "import layout",
-          message: `could not read ${source}\n\n${msg}`,
+          message: `could not read ${shownName(source)}\n\n${msg}`,
           variant: "error",
         });
         return true;
@@ -339,7 +345,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       if (entries.length === 0) {
         await dialogs.showAlert({
           title: "import layout",
-          message: `${source} has no importable settings (expected a v2 .glasshouserc export)`,
+          message: `${shownName(source)} has no importable settings (expected a v2 .glasshouserc export)`,
           variant: "error",
         });
         return true;
@@ -395,6 +401,11 @@ export const miscHandler: Handler = async (label, ctx) => {
         validate: (v) => v.trim() ? null : "target required",
       });
       if (target == null || target.trim() === "") return true;
+      const inArchive = await linkIntoArchiveText([target.trim()]);
+      if (inArchive) {
+        void dialogs.showAlert({ title: "create symlink", message: inArchive, variant: "info" });
+        return true;
+      }
       const taken = await namesIn(ctx.cwd);
       const defLink = joinPath(ctx.cwd, freeNewName(basename(target.trim()), false, n => taken.has(n)));
       const linkPath = await dialogs.showPrompt({

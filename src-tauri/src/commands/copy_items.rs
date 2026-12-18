@@ -273,7 +273,7 @@ impl<'a> Items<'a> {
             // "All targets" meets a link that leads nowhere, or back here.
             _ => {
                 self.skipped.push((src.to_path_buf(), kind));
-                self.op.set_note(&format!("skipped {}", self.skipped.len()));
+                self.op.set_note(crate::ops::NoteKind::Skipped, self.skipped.len() as u64);
                 Ok(Verdict::Skip)
             }
         }

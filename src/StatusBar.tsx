@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { netRate, pathFsType, pathSpace, systemInfo, type GitInfo, type NetRate, type Space, type SystemInfo } from "./api";
+import { FileName } from "./FileName";
 import { formatBytes } from "./rows";
 import { count, formatCount, formatSize, formatTime } from "./locale";
 import { LEFT_ITEMS, statusNeeds, type StatusItem } from "./statusItems";
@@ -91,7 +92,7 @@ export function StatusBar({ items, selectedCount, totalCount, folderSize, select
   const segment = (id: StatusItem): React.ReactNode => {
     switch (id) {
       case "path":
-        return <div className="sb-seg"><span className="lbl">▸</span><span className="val">{path}</span></div>;
+        return <div className="sb-seg"><span className="lbl">▸</span><span className="val"><FileName name={path} /></span></div>;
       case "git": {
         if (!gitInfo) return null;
         const ahead = [

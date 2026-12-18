@@ -230,8 +230,7 @@ impl Walk<'_> {
             return;
         }
         self.note_at = Some(Instant::now());
-        let n = self.files;
-        self.op.set_note(&format!("{n} {}", if n == 1 { "file" } else { "files" }));
+        self.op.set_note(crate::ops::NoteKind::Files, self.files);
     }
 
     /// Whether reading the folder may go over the network or download:

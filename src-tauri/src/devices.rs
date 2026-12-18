@@ -68,8 +68,9 @@ static WAITING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 /// Asks each question on its own thread and returns the answers that came
 /// within `within`, by key. A question whose earlier asking (same key)
 /// hasn't returned yet isn't asked again. Nothing here blocks longer than
-/// `within`, whatever the file system behind a question does.
-fn answers<T: Send + 'static>(questions: Vec<(String, Box<dyn FnOnce() -> T + Send>)>, within: Duration) -> HashMap<String, T> {
+/// `within`, whatever the file system behind a question does. A listing
+/// asks a folder's mount points through this too (`listing.rs`).
+pub(crate) fn answers<T: Send + 'static>(questions: Vec<(String, Box<dyn FnOnce() -> T + Send>)>, within: Duration) -> HashMap<String, T> {
     let (tx, rx) = mpsc::channel();
     let mut asked = 0;
     for (key, ask) in questions {

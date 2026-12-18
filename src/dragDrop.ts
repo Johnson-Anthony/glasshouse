@@ -11,10 +11,53 @@
 import { listenHere } from "./events";
 import { normalizePath, parentPath, type PathOps } from "./paths";
 
-/** True once the pointer is at or past the window's edge. The edge pixel
+/** The window's edges that touch the screen's edge, where the pointer can't
+ *  go past the window. */
+export interface Flush { left: boolean; top: boolean; right: boolean; bottom: boolean }
+const NOT_FLUSH: Flush = { left: false, top: false, right: false, bottom: false };
+
+/** How far inside an edge that touches the screen's edge a drag is handed
+ *  to the OS. On Linux an undecorated window's outer 5 pixels are its resize
+ *  border (tao), and under X a pointer pinned at the screen's edge never
+ *  reached the page's handoff there. */
+export const FLUSH_MARGIN = 6;
+
+/** True once the pointer is at or past the window's edge, or within
+ *  FLUSH_MARGIN of an edge that touches the screen's edge. The edge pixel
  *  counts, in case the webview stops reporting positions outside. */
-export function leftWindow(x: number, y: number, width: number, height: number): boolean {
-  return x <= 0 || y <= 0 || x >= width - 1 || y >= height - 1;
+export function leftWindow(x: number, y: number, width: number, height: number, flush: Flush = NOT_FLUSH): boolean {
+  const m = (f: boolean) => (f ? FLUSH_MARGIN : 0);
+  return x <= m(flush.left) || y <= m(flush.top) || x >= width - 1 - m(flush.right) || y >= height - 1 - m(flush.bottom);
+}
+
+/** Which edges of the window touch its screen's edge: all of them when it's
+ *  maximized or full screen, otherwise from its place on the screen. Where
+ *  the place isn't known (Wayland reports 0, 0) the left and top edges count
+ *  as touching, which only hands a drag over a few pixels early there. */
+export function flushEdges(
+  win: { screenX: number; screenY: number; outerWidth: number; outerHeight: number },
+  screen: { width: number; height: number; left?: number; top?: number },
+  filled: boolean,
+): Flush {
+  if (filled) return { left: true, top: true, right: true, bottom: true };
+  const left = screen.left ?? 0;
+  const top = screen.top ?? 0;
+  return {
+    left: win.screenX <= left,
+    top: win.screenY <= top,
+    right: win.outerWidth > 0 && win.screenX + win.outerWidth >= left + screen.width,
+    bottom: win.outerHeight > 0 && win.screenY + win.outerHeight >= top + screen.height,
+  };
+}
+
+/** flushEdges for this window now. */
+export function flushEdgesNow(): Flush {
+  const html = document.documentElement;
+  const filled = html.getAttribute("data-maximized") === "on" || html.getAttribute("data-fullscreen") === "on";
+  // Chromium (WebView2) has screen.left/top for the monitor's place among
+  // several; WebKitGTK doesn't, and the origin is taken as 0, 0.
+  const s = window.screen as Screen & { left?: number; top?: number };
+  return flushEdges(window, { width: s.width, height: s.height, left: s.left, top: s.top }, filled);
 }
 
 /** A drag inside the app moves; Ctrl (Cmd on macOS) copies, as in Explorer

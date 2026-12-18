@@ -17,6 +17,7 @@ import {
 } from "./api";
 import { renameFailure, renameStepsProblem, reverseRenameSteps, runRenameSteps, type RenameStep } from "./names";
 import { basename, normalizePath, parentPath } from "./paths";
+import { shownName } from "./bidi";
 import { IS_WINDOWS } from "./platform";
 import type { UndoEntry } from "./state";
 import { errText } from "./errors";
@@ -116,7 +117,7 @@ async function ensureFree(fs: UndoFs, pairs: Array<{ src?: string; dst: string }
     for (const { src, dst } of group) {
       if (src !== undefined && samePath(src, dst)) continue;
       if (names.has(normalizePath(basename(dst)))) {
-        throw new Error(`"${basename(dst)}" already exists in ${parent}`);
+        throw new Error(`"${shownName(basename(dst))}" already exists in ${shownName(parent)}`);
       }
     }
   }
@@ -252,14 +253,14 @@ export function madeUndo(label: string, paths: string[], remake: () => Promise<v
       paths.forEach((p, i) => {
         const b = before[i];
         const n = now[i];
-        const name = basename(p);
+        const name = shownName(basename(p));
         if (typeof n === "string") problems.push(`${name} ${n}`);
         else if (typeof b === "string") problems.push(`${name} ${b}`);
         else if (!samePrint(b, n)) problems.push(`${name} has changed since it was ${verb}`);
       });
       for (const n of needs) {
         const there = await findEntry(fs, n).catch(() => null);
-        if (!there) problems.push(`${basename(n)} is no longer there, so the link may be all that's left of it`);
+        if (!there) problems.push(`${shownName(basename(n))} is no longer there, so the link may be all that's left of it`);
       }
       if (problems.length > 0) throw new Error(`Nothing was deleted:\n${bullets(problems)}`);
       // recursive: what was made can be a non-empty folder. A link is
@@ -299,7 +300,7 @@ export function createUndo(label: string, path: string, what: Created, fs: UndoF
       }
       const entry = await findEntry(fs, path);
       if (entry && entry.size !== byteLength(what.content)) {
-        throw new Error(`"${basename(path)}" has changed since it was created; not deleting it`);
+        throw new Error(`"${shownName(basename(path))}" has changed since it was created; not deleting it`);
       }
       await fs.remove(path, false);
     },
@@ -330,7 +331,7 @@ export function emptyFolderUndo(label: string, path: string, fs: UndoFs = realFs
       const there = await findEntry(fs, path);
       if (!there) await fs.mkdir(path);
       else if (there.kind !== "folder" || there.is_symlink) {
-        throw new Error(`"${basename(path)}" already exists in ${parentPath(path)}`);
+        throw new Error(`"${shownName(basename(path))}" already exists in ${shownName(parentPath(path))}`);
       }
     },
   };
@@ -356,9 +357,9 @@ async function contentProblem(fs: UndoFs, path: string, expect: string): Promise
   try {
     now = await fs.read(path);
   } catch (err) {
-    return `"${basename(path)}" couldn't be read (${errText(err)})`;
+    return `"${shownName(basename(path))}" couldn't be read (${errText(err)})`;
   }
-  return now === expect ? null : `"${basename(path)}" has changed since`;
+  return now === expect ? null : `"${shownName(basename(path))}" has changed since`;
 }
 
 /** One file's text before and after, for contentsUndo. */
@@ -392,10 +393,10 @@ export function contentsUndo(label: string, changes: ContentChange[], fs: UndoFs
       } catch (err) {
         const stuck: string[] = [];
         for (const d of done.reverse()) {
-          await fs.overwrite(d.path, d[expect]).catch(() => stuck.push(`"${basename(d.path)}"`));
+          await fs.overwrite(d.path, d[expect]).catch(() => stuck.push(`"${shownName(basename(d.path))}"`));
         }
         const after = stuck.length > 0 ? `, and ${stuck.join(", ")} couldn't be put back` : "; nothing was changed";
-        throw new Error(`"${basename(c.path)}" couldn't be written (${errText(err)})${after}`);
+        throw new Error(`"${shownName(basename(c.path))}" couldn't be written (${errText(err)})${after}`);
       }
       done.push(c);
     }
@@ -451,8 +452,8 @@ export function permissionsUndo(label: string, changes: PermChange[], perms: Per
     const problems: string[] = [];
     for (const c of changes) {
       const now = await perms.get(c.path).catch(() => null);
-      if (now === null) problems.push(`${basename(c.path)}'s permissions couldn't be read`);
-      else if (key(now) !== key(c[expect])) problems.push(`${basename(c.path)}'s permissions have changed since`);
+      if (now === null) problems.push(`${shownName(basename(c.path))}'s permissions couldn't be read`);
+      else if (key(now) !== key(c[expect])) problems.push(`${shownName(basename(c.path))}'s permissions have changed since`);
     }
     if (problems.length > 0) throw new Error(`Nothing was changed:\n${bullets(problems)}`);
     for (const c of changes) await perms.set(c.path, c[next]);
@@ -485,7 +486,7 @@ function trashSwitch(paths: string[], inTrash: Trashed[] | null, fs: TrashFs) {
     if (!records) throw new Error("Nothing was restored: the items aren't recorded as trashed");
     const res = await fs.restore(records.map(({ original, from, to }) => ({ original, from, to })));
     if (res.problems.length > 0) {
-      throw new Error(`Nothing was restored:\n${bullets(res.problems.map(p => `${basename(p.path)}: ${p.reason}`))}`);
+      throw new Error(`Nothing was restored:\n${bullets(res.problems.map(p => `${shownName(basename(p.path))}: ${p.reason}`))}`);
     }
     records = null;
   };
@@ -493,7 +494,7 @@ function trashSwitch(paths: string[], inTrash: Trashed[] | null, fs: TrashFs) {
     const missing: string[] = [];
     for (const p of paths) {
       const there = await findEntry(fs, p).catch(() => null);
-      if (!there) missing.push(`${basename(p)} isn't in ${parentPath(p)} any more`);
+      if (!there) missing.push(`${shownName(basename(p))} isn't in ${shownName(parentPath(p))} any more`);
     }
     if (missing.length > 0) throw new Error(`Nothing was moved to the trash:\n${bullets(missing)}`);
     const done: Trashed[] = [];
@@ -502,7 +503,7 @@ function trashSwitch(paths: string[], inTrash: Trashed[] | null, fs: TrashFs) {
         done.push(await fs.trash(p));
       } catch (e) {
         const moved = done.length > 0 ? ` (${done.length} of ${paths.length} were moved before it)` : "";
-        throw new Error(`${basename(p)} couldn't be moved to the trash${moved}: ${errText(e)}`);
+        throw new Error(`${shownName(basename(p))} couldn't be moved to the trash${moved}: ${errText(e)}`);
       }
     }
     records = done;

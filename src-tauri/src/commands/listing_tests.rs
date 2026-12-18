@@ -170,6 +170,18 @@ fn list_dir_labels_rows_reached_through_a_link() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Windows hides by the Hidden or System attribute (0x2, 0x4); Archive
+/// (0x20) and Directory (0x10) don't hide anything.
+#[test]
+fn hidden_and_system_attributes_hide_an_entry() {
+    for attrs in [0x2, 0x4, 0x6, 0x2 | 0x20, 0x4 | 0x10] {
+        assert!(attrs_hidden(attrs), "{attrs:#x}");
+    }
+    for attrs in [0, 0x1, 0x10, 0x20, 0x80, 0x2000] {
+        assert!(!attrs_hidden(attrs), "{attrs:#x}");
+    }
+}
+
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -245,5 +257,108 @@ mod windows {
         assert_eq!(list_dir(share.clone(), true).unwrap()[0].path, want);
         let verbatim = format!(r"\\?\UNC\{}", &share[2..]);
         assert_eq!(list_dir(verbatim, true).unwrap()[0].path, want);
+    }
+}
+
+/// Entries on another mount, read with a deadline (`slow_mounts`).
+#[cfg(target_os = "linux")]
+mod slow_mounts {
+    use super::*;
+    use crate::commands::listing::slow_mounts::stat_within;
+    use std::time::{Duration, Instant};
+
+    const TABLE: &str = "\
+1 0 259:2 / / rw - ext4 /dev/nvme0n1p2 rw
+2 1 259:3 / /home rw - ext4 /dev/nvme0n1p3 rw
+3 2 0:50 / /home/ann/nas\\040box rw - cifs //nas/box rw
+4 1 0:51 / /mnt/old rw - nfs4 old:/srv rw
+";
+
+    #[test]
+    fn mount_points_come_from_the_table_and_links_onto_another_mount_are_found() {
+        let m = MountPoints::from_mountinfo(TABLE);
+        assert!(m.is_point(Path::new("/home/ann/nas box")));
+        assert!(m.is_point(Path::new("/mnt/old")));
+        assert!(!m.is_point(Path::new("/mnt")));
+        let ann = Path::new("/home/ann");
+        assert!(m.leads_away(ann, Path::new("/mnt/old/docs")));
+        assert!(m.leads_away(ann, Path::new("nas box")));
+        assert!(m.leads_away(ann, Path::new("./nas box/x/../y")));
+        assert!(m.leads_away(ann, Path::new("../../mnt/old")));
+        assert!(m.leads_away(ann, Path::new("/etc")), "the root's mount, not /home's");
+        assert!(!m.leads_away(ann, Path::new("Documents")));
+        assert!(!m.leads_away(ann, Path::new("../bob/x")));
+        assert!(!m.leads_away(ann, Path::new("nas box/..")));
+        assert!(!m.leads_away(ann, Path::new("/home")));
+    }
+
+    #[test]
+    fn only_mount_points_and_links_away_are_put_off() {
+        let d = Scratch::new("ls-slow-pick");
+        let real = std::fs::canonicalize(d.path()).unwrap();
+        std::fs::create_dir(d.join("share")).unwrap();
+        std::fs::create_dir(d.join("plain")).unwrap();
+        put(&d.join("f.txt"), "x");
+        std::os::unix::fs::symlink(real.join("share"), d.join("to-share")).unwrap();
+        std::os::unix::fs::symlink("plain", d.join("to-plain")).unwrap();
+        let m = MountPoints { points: vec![PathBuf::from("/"), real.join("share")] };
+        let picked: std::collections::BTreeMap<String, Option<bool>> = std::fs::read_dir(&real)
+            .unwrap()
+            .flatten()
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), m.may_hang(&real, &e)))
+            .collect();
+        assert_eq!(picked["share"], Some(false));
+        assert_eq!(picked["to-share"], Some(true));
+        assert_eq!(picked["plain"], None);
+        assert_eq!(picked["to-plain"], None);
+        assert_eq!(picked["f.txt"], None);
+    }
+
+    #[test]
+    fn a_stat_that_does_not_answer_is_left_out_within_the_deadline() {
+        let quick = PathBuf::from("/listing-test/quick");
+        let stuck = PathBuf::from("/listing-test/stuck");
+        let stat = |p: &Path| {
+            if p.ends_with("stuck") {
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            p.as_os_str().len()
+        };
+        let began = Instant::now();
+        let got = stat_within(&[quick.clone(), stuck.clone()], Duration::from_millis(200), stat);
+        assert!(began.elapsed() < Duration::from_millis(1500), "{:?}", began.elapsed());
+        assert_eq!(got.get(&quick), Some(&quick.as_os_str().len()));
+        assert!(!got.contains_key(&stuck));
+        // While it's still out, the next listing doesn't ask it again and
+        // doesn't wait for it.
+        let began = Instant::now();
+        let got = stat_within(std::slice::from_ref(&stuck), Duration::from_millis(200), stat);
+        assert!(got.is_empty());
+        assert!(began.elapsed() < Duration::from_millis(150), "{:?}", began.elapsed());
+    }
+
+    #[test]
+    fn an_entry_that_does_not_answer_is_listed_without_details() {
+        let d = Scratch::new("ls-slow-rows");
+        std::fs::create_dir(d.join("share.d")).unwrap();
+        put(&d.join("alive"), "hello");
+        let slow = |name: &str, is_symlink| Slow { path: d.join(name), name: name.to_string(), is_symlink };
+        let stat = |p: &Path| {
+            if p.ends_with("share.d") {
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            read_metas(p)
+        };
+        let began = Instant::now();
+        let rows = slow_entries(vec![slow("share.d", false), slow("alive", false), slow("gone", true)], Duration::from_millis(200), stat, |_, _| true);
+        assert!(began.elapsed() < Duration::from_millis(1500), "{:?}", began.elapsed());
+        assert_eq!(names(&rows), ["share.d", "alive"], "one that's gone is left out");
+        let share = &rows[0];
+        assert_eq!((share.kind.as_str(), share.size, share.modified_ms, share.ext.as_str()), ("folder", 0, 0, "d"));
+        assert!(!share.cloud && !share.is_symlink);
+        let alive = &rows[1];
+        assert_eq!(alive.size, 5);
+        assert!(alive.modified_ms > 0);
+        assert!(alive.cloud, "an entry that answered is asked about the cloud");
     }
 }
