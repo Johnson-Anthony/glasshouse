@@ -146,11 +146,30 @@ describe.runIf(has("pwsh"))("release-smoke-lib.ps1", () => {
       Kept: ["file:C:\\Users\\u\\AppData\\Local\\io.github.johnson-anthony.glasshouse"],
       Left: ["file:C:\\Users\\u\\AppData\\Local\\glasshouse", "reg:HKEY_CURRENT_USER\\Software\\Classes\\Drive\\shell\\glasshouse"],
       Removed: ["reg:HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell|=standin"],
+      Cleared: [],
+    });
+  });
+
+  it("lets an empty key go, but not a key that held something", () => {
+    // As release-smoke-windows.ps1 calls it: CI's first run had an empty
+    // Directory key (made by installers-check.ps1) that the uninstall removed.
+    const diff = pwsh(`
+      $before = @(
+        'reg:HKEY_CURRENT_USER\\Software\\Classes\\Directory (empty)',
+        'reg:HKEY_CURRENT_USER\\Software\\Classes\\Drive',
+        'reg:HKEY_CURRENT_USER\\Software\\Classes\\Drive\\shell|=other'
+      )
+      Compare-Snapshot -Before $before -After @() -HarmlessGone @('^reg:[^|]* \\(empty\\)$') | ConvertTo-Json -Compress`);
+    expect(diff).toEqual({
+      Kept: [],
+      Left: [],
+      Removed: ["reg:HKEY_CURRENT_USER\\Software\\Classes\\Drive", "reg:HKEY_CURRENT_USER\\Software\\Classes\\Drive\\shell|=other"],
+      Cleared: ["reg:HKEY_CURRENT_USER\\Software\\Classes\\Directory (empty)"],
     });
   });
 
   it("finds no change between equal snapshots, empty ones included", () => {
-    expect(pwsh(`Compare-Snapshot -Before @() -After @() | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [] });
-    expect(pwsh(`Compare-Snapshot -Before @('a', 'b') -After @('B', 'a') | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [] });
+    expect(pwsh(`Compare-Snapshot -Before @() -After @() | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [], Cleared: [] });
+    expect(pwsh(`Compare-Snapshot -Before @('a', 'b') -After @('B', 'a') | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [], Cleared: [] });
   });
 });
