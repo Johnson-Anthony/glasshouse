@@ -52,7 +52,7 @@ sha2 = "0.10"
 md-5 = "0.10"
 crc32fast = "1"
 base64 = "0.23"
-similar = "2"
+similar = "3"
 portable-pty = "0.9"
 tauri-plugin-window-state = "2.5"
 # The log file in the app's log folder (Help → Open Log Folder), for what
