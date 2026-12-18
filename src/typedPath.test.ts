@@ -44,6 +44,8 @@ describe("parseTyped", () => {
     expect(linux(".")).toEqual(path("/home/me/src"));
     expect(windows("..\\Desktop")).toEqual(path("C:\\Users\\me\\Desktop"));
     expect(linux("docs", "", null)).toEqual({ kind: "error", message: "no folder open to find docs in" });
+    // The typed name is isolated in the sentence (bidi.ts).
+    expect(linux("\u{5D0}.md", "", null)).toEqual({ kind: "error", message: "no folder open to find \u{2068}\u{5D0}.md\u{2069} in" });
   });
 
   it("takes absolute paths as they are, tidied", () => {

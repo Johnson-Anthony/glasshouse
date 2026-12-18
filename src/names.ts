@@ -20,8 +20,11 @@ export class NameSet {
     for (const n of names) this.add(n);
   }
 
+  /** Where Windows' name rules apply (Windows, or a FAT, exFAT or SMB
+   *  folder on Linux) names differ by more than case, so "Report.txt" is
+   *  taken by "report.txt". */
   key(name: string): string {
-    return this.windows ? name.toLowerCase() : name;
+    return this.windows || this.winNames ? name.toLowerCase() : name;
   }
 
   has = (name: string): boolean => this.keys.has(this.key(name));

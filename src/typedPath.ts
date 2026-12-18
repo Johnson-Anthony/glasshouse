@@ -4,6 +4,7 @@
 // `openTyped` (handlers/helpers.ts) acts on the result.
 import { IS_WINDOWS } from "./platform";
 import { pathOps } from "./paths";
+import { shownName } from "./bidi";
 
 export type Typed =
   | { kind: "url"; url: string }
@@ -49,7 +50,7 @@ export function parseTyped(input: string, cwd: string, home: string | null, win:
       return { kind: "error", message: `can't open ${scheme[1]}:// links: only http, https and mailto` };
     }
     const local = fileUrlPath(t, win);
-    if (local === null) return { kind: "error", message: `not a file on this computer: ${t}` };
+    if (local === null) return { kind: "error", message: `not a file on this computer: ${shownName(t)}` };
     t = local;
   } else if (t === "~" || t.startsWith("~/") || (win && t.startsWith("~\\"))) {
     if (!home) return { kind: "error", message: "home folder unavailable" };
@@ -59,7 +60,7 @@ export function parseTyped(input: string, cwd: string, home: string | null, win:
   // A drive path counts as absolute on Linux too, as `looksLikePath` has it.
   const absolute = t.startsWith("/") || /^[A-Za-z]:(?:[\\/]|$)/.test(t) || (win && t.startsWith("\\"));
   if (!absolute) {
-    if (!cwd) return { kind: "error", message: `no folder open to find ${t} in` };
+    if (!cwd) return { kind: "error", message: `no folder open to find ${shownName(t)} in` };
     t = ops.joinPath(cwd, t);
   }
   // A verbatim path (`\\?\C:\…`, pasted from a tool that prints them)

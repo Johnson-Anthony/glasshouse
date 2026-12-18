@@ -584,3 +584,62 @@ mod long_paths {
         assert_eq!(read(&dir.join("note.txt")), "new");
     }
 }
+
+// ---------- names the drive can't take ----------
+
+const PLACE: &str = if cfg!(windows) { "on Windows" } else { "on this drive" };
+
+#[test]
+fn a_name_is_refused_only_where_windows_rules_apply() {
+    let dir = Path::new("some").join("folder");
+    let problem = |name: &str, win_names| name_problem_where(&dir.join(name), win_names);
+    assert_eq!(problem("a:b", true), Some(format!("a name can't contain : {PLACE}")));
+    assert_eq!(problem("notes.", true), Some(format!("a name can't end with a dot or a space {PLACE}")));
+    assert_eq!(problem("CON.txt", true), Some(format!("\"CON\" is a reserved name {PLACE}")));
+    for fine in ["notes.txt", "Notes.TXT", ".hidden", "a b"] {
+        assert_eq!(problem(fine, true), None, "{fine}");
+    }
+    // ext4, btrfs, NTFS on Linux: any name.
+    for name in ["a:b", "notes.", "CON.txt", "what?"] {
+        assert_eq!(problem(name, false), None, "{name}");
+    }
+}
+
+#[test]
+fn a_refused_name_says_why_in_a_sentence() {
+    let e = AppError::bad_name(Action::Create, Path::new("dir").join("a:b"), &format!("a name can't contain : {PLACE}"));
+    assert_eq!(e.kind, Kind::BadName);
+    assert_eq!(e.message, format!("Couldn't create “a:b” because a name can't contain : {PLACE}."));
+    let e = AppError::bad_name(Action::Rename, Path::new("dir").join("notes.txt"), "x");
+    assert!(e.message.starts_with("Couldn't rename “notes.txt” because"), "{}", e.message);
+}
+
+/// Where Windows' rules don't apply (this test's folder on Linux), the
+/// commands take any name the file system does.
+#[cfg(target_os = "linux")]
+#[test]
+fn names_with_windows_problems_are_made_where_the_drive_takes_them() {
+    let d = Scratch::new("names-linux");
+    make_dir(s(&d.join("a:b")), None).unwrap();
+    write_text(s(&d.join("c|d")), "x".into(), None).unwrap();
+    rename_entry(s(&d.join("c|d")), s(&d.join("e?"))).unwrap();
+    assert_eq!(tree(d.path()), ["a:b/", "e?"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn names_windows_can_not_take_are_refused_before_anything_is_made() {
+    let d = Scratch::new("names-win");
+    let e = make_dir(s(&d.join("a:b")), None).unwrap_err();
+    assert_eq!((e.kind, e.message.as_str()), (Kind::BadName, "Couldn't create “a:b” because a name can't contain : on Windows."));
+    let e = write_text(s(&d.join("nul.txt")), "x".into(), None).unwrap_err();
+    assert_eq!(e.kind, Kind::BadName);
+    put(&d.join("a.txt"), "x");
+    let e = rename_entry(s(&d.join("a.txt")), s(&d.join("a."))).unwrap_err();
+    assert_eq!(e.message, "Couldn't rename “a.txt” because a name can't end with a dot or a space on Windows.");
+    // A new case of the same name is a name Windows takes.
+    rename_entry(s(&d.join("a.txt")), s(&d.join("A.TXT"))).unwrap();
+    // `all` makes the app's own folders, whose names it chose.
+    make_dir(s(&d.join("own/sub")), Some(true)).unwrap();
+    assert_eq!(tree(d.path()), ["A.TXT", "own/", "own/sub/"]);
+}

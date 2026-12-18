@@ -50,4 +50,9 @@ describe("discardReport", () => {
       "nothing discarded.\n\nLeft alone:\nf0: ignored\nf1: ignored\nf2: ignored\nf3: ignored\nf4: ignored\nand 2 more",
     );
   });
+
+  it("isolates a right-to-left path in the list, and writes out its controls", () => {
+    const r = discardReport({ restored: 0, trashed: 0, skipped: [{ path: "\u{5D0}\u{5D1}.txt", reason: "ignored" }, { path: "a\u{202E}txt.exe", reason: "ignored" }] });
+    expect(r.message).toBe("nothing discarded.\n\nLeft alone:\n\u{2068}\u{5D0}\u{5D1}.txt\u{2069}: ignored\n\u{2068}a[U+202E]txt.exe\u{2069}: ignored");
+  });
 });

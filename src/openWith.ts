@@ -53,7 +53,7 @@ export async function openFile(path: string, opts: OpenOptions = {}): Promise<vo
 async function openZipHere(path: string, goTo: (path: string) => void): Promise<boolean> {
   try {
     // The index is kept, so the tab's own listing after this is quick.
-    await runOp(`reading ${basename(path)}`, track => listPlace(path, false, track()), "items");
+    await runOp(`reading ${shownName(basename(path))}`, track => listPlace(path, false, track()), "items");
   } catch (e) {
     if (isCancelled(e)) return true;
     const name = shownName(basename(path));
@@ -113,7 +113,7 @@ async function openArchiveEntry(path: string, archive: string, opts: OpenOptions
   }
   let copy: string;
   try {
-    copy = await runOp(`opening ${basename(path)}`, track => archiveReadEntry(path, track()), "bytes");
+    copy = await runOp(`opening ${name}`, track => archiveReadEntry(path, track()), "bytes");
   } catch (e) {
     if (isCancelled(e)) return;
     const message = `Couldn't open “${name}”: ${errText(e)}`;
@@ -209,7 +209,7 @@ export async function openWithPickedProgram(path: string): Promise<void> {
   try {
     await openWithProgram(program, [path]);
   } catch (e) {
-    void showError({ title: `couldn't start ${basename(program) || program}`, err: e });
+    void showError({ title: `couldn't start ${shownName(basename(program) || program)}`, err: e });
   }
 }
 

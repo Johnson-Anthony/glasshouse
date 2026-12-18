@@ -2,8 +2,8 @@
 // shows up only once it has run for SHOW_AFTER_MS, so quick ones don't flash.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { opStore } from "./ops";
-import type { RunningOp } from "./opStore";
-import { formatCount, formatSize } from "./locale";
+import type { OpNote, RunningOp } from "./opStore";
+import { count, formatCount, formatSize } from "./locale";
 
 const SHOW_AFTER_MS = 400;
 
@@ -12,14 +12,17 @@ const SHOW_AFTER_MS = 400;
  *  (a copy's "skipped 3"). An op that has asked something says it's
  *  waiting, since its question may be in line behind another dialog. */
 export function progressText(
-  op: Pick<RunningOp, "done" | "total" | "unit" | "detail"> & { note?: string | null; asking?: boolean },
+  op: Pick<RunningOp, "done" | "total" | "unit" | "detail"> & { note?: OpNote | null; asking?: boolean },
 ): string {
   const text = op.asking ? "waiting for your answer" : progressOnly(op);
   return op.note ? `${text} · ${noteText(op.note)}` : text;
 }
 
-/** The backend's note ("skipped 1204"), its number in the locale's digits. */
-const noteText = (note: string): string => note.replace(/\d+/g, digits => formatCount(Number(digits)));
+/** An op's note in words, its number in the locale's digits: "skipped
+ *  1,204", "3 files". Properties shows a folder's count the same way. */
+export function noteText(note: OpNote): string {
+  return note.kind === "skipped" ? `skipped ${formatCount(note.count)}` : count(note.count, "file");
+}
 
 function progressOnly(op: Pick<RunningOp, "done" | "total" | "unit" | "detail">): string {
   if (op.detail) return op.detail;

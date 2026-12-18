@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { FilePreview, resetCloudPreviewsForTests } from "./FilePreview";
 import type { InspectableFile } from "./Inspector";
+import { formatSize } from "../locale";
 
 vi.mock("../api");
 
@@ -90,5 +91,19 @@ describe("a cloud file's preview", () => {
     await show(file("Photos", { kind: "folder", cloud: true }));
     expect(button()).toBeNull();
     expect(api.listDir).toHaveBeenCalled();
+  });
+});
+
+describe("the hex preview's badge", () => {
+  it("says how much was read in the size format the rest of the app uses", async () => {
+    const badge = () => host.querySelector(".pv-badge")!.textContent;
+    await show(file("blob.bin", { kind: "bin" }));
+    expect(vi.mocked(api.readHexDump).mock.calls.at(-1)![2]).toBe(512);
+    expect(badge()).toBe(`binary · first ${formatSize(512)}`);
+    await show(file("blob.bin", { kind: "bin" }), true);
+    expect(vi.mocked(api.readHexDump).mock.calls.at(-1)![2]).toBe(4096);
+    expect(badge()).toBe(`binary · first ${formatSize(4096)}`);
+    // The tests' locale counts 1000 to a kB (testSetup.ts).
+    expect(badge()).toBe("binary · first 4.1 kB");
   });
 });

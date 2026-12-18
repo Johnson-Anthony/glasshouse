@@ -177,6 +177,10 @@ html, body {
      own the 1fr — with a trailing auto row the StatusBar landed in the 1fr
      and left a dead band below it in sparse directories.) */
   grid-template-rows: auto auto auto 1fr auto;
+  /* The one column is the window's width: as an implicit auto column it grew
+     to the toolbar's min-content, every crumb of a long path side by side,
+     and pushed the search box, the Inspector and the window buttons out. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--bg-0);
   border: 1px solid var(--accent);
   border-radius: calc(10px * var(--rk, 1));
@@ -1307,7 +1311,10 @@ html.no-status .statusbar { display: none; }
 .term-head .ttab .close { opacity: 0.5; }
 .term-head .ttab .close:hover { opacity: 1; color: var(--red); }
 .term-head .ttab.dead { opacity: 0.55; }
-.term-head .ttab.plus { position: relative; color: var(--fg-3); }
+.term-head .ttab-list { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.term-head .ttab .close { padding: 0 2px; }
+.term-head .term-plus { position: relative; }
+.term-head .ttab.plus { color: var(--fg-3); }
 .term-head .ttab.plus:hover { background: var(--bg-3); color: var(--fg-0); }
 .term-head .right { margin-left: auto; display: flex; gap: 6px; color: var(--fg-3); }
 .term-head .right button { cursor: pointer; padding: 2px 6px; border-radius: calc(3px * var(--rk, 1)); }
@@ -1333,7 +1340,9 @@ html.no-status .statusbar { display: none; }
   color: var(--fg-1);
   cursor: pointer;
 }
-.term-plus-menu .item:hover { background: var(--bg-sel); color: var(--fg-0); }
+.term-plus-menu .item:hover, .term-plus-menu .item:focus { background: var(--bg-sel); color: var(--fg-0); }
+.term-plus-menu .item { display: block; width: 100%; text-align: left; }
+.term-plus-menu .item:focus-visible { outline: none; }
 
 /* Stack of per-tab panes. Inactive panes keep visibility:hidden (not
  * display:none) so xterm's FitAddon can still measure them. */
@@ -2146,6 +2155,7 @@ html[data-display-mode="tiles"] .pane .row .ic img.thumb { max-width: 32px; max-
 .miller .mrow:hover { background: var(--bg-2); color: var(--fg-0); }
 .miller .mrow.hilite { color: var(--accent); }
 .miller .mrow.dim { color: var(--fg-3); }
+.miller .mrow:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* A drag over an outer column (the folder it lists) or one of its folder
  * rows (dragDrop.ts). */
 .miller .mcol.drop-target {
@@ -2167,14 +2177,6 @@ html[data-display-mode="tiles"] .pane .row .ic img.thumb { max-width: 32px; max-
 }
 .miller .mp-line { color: var(--fg-3); margin-bottom: 4px; }
 .miller .mp-line span { color: var(--fg-1); margin-left: 6px; }
-
-/* ------- View > Layout ------- */
-/* Tree + Pane + Inspector is the baseline — no override */
-
-html[data-layout="single-pane"] .sidebar,
-html[data-layout="single-pane"] .inspector {
-  display: none;
-}
 
 /* ------- Active-pane visual cue (Tab/F6 cycles panes) ------- */
 html[data-focused-pane="sidebar"] .sidebar {

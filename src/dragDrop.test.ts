@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { DropHighlight, dragCopies, dropPaths, dropTargetOf, leftWindow, notAlreadyIn } from "./dragDrop";
+import { DropHighlight, FLUSH_MARGIN, dragCopies, dropPaths, dropTargetOf, flushEdges, leftWindow, notAlreadyIn } from "./dragDrop";
 import { osDropPlan } from "./OsDrop";
 import { pathOps } from "./paths";
 
@@ -11,6 +11,38 @@ describe("leftWindow", () => {
     for (const [x, y] of [[0, 300], [-5, 300], [400, 0], [400, -1], [799, 300], [900, 300], [400, 599], [400, 700]]) {
       expect(leftWindow(x, y, 800, 600)).toBe(true);
     }
+  });
+
+  it("hands off a few pixels inside an edge that touches the screen's edge", () => {
+    const flushLeftTop = { left: true, top: true, right: false, bottom: false };
+    expect(leftWindow(FLUSH_MARGIN, 300, 800, 600, flushLeftTop)).toBe(true);
+    expect(leftWindow(400, FLUSH_MARGIN, 800, 600, flushLeftTop)).toBe(true);
+    expect(leftWindow(FLUSH_MARGIN + 1, FLUSH_MARGIN + 1, 800, 600, flushLeftTop)).toBe(false);
+    // The other edges only at the edge pixel.
+    expect(leftWindow(798, 300, 800, 600, flushLeftTop)).toBe(false);
+    expect(leftWindow(400, 598, 800, 600, flushLeftTop)).toBe(false);
+    const all = { left: true, top: true, right: true, bottom: true };
+    expect(leftWindow(799 - FLUSH_MARGIN, 300, 800, 600, all)).toBe(true);
+    expect(leftWindow(400, 599 - FLUSH_MARGIN, 800, 600, all)).toBe(true);
+    expect(leftWindow(400, 300, 800, 600, all)).toBe(false);
+  });
+});
+
+describe("flushEdges", () => {
+  const screen = { width: 1920, height: 1080 };
+  it("is every edge for a maximized or full-screen window", () => {
+    expect(flushEdges({ screenX: 300, screenY: 200, outerWidth: 800, outerHeight: 600 }, screen, true))
+      .toEqual({ left: true, top: true, right: true, bottom: true });
+  });
+  it("follows the window's place on its screen otherwise", () => {
+    expect(flushEdges({ screenX: 300, screenY: 200, outerWidth: 800, outerHeight: 600 }, screen, false))
+      .toEqual({ left: false, top: false, right: false, bottom: false });
+    // Tiled to the right half.
+    expect(flushEdges({ screenX: 960, screenY: 0, outerWidth: 960, outerHeight: 1080 }, screen, false))
+      .toEqual({ left: false, top: true, right: true, bottom: true });
+    // On a second monitor to the right of the first.
+    expect(flushEdges({ screenX: 1920, screenY: 0, outerWidth: 960, outerHeight: 1080 }, { ...screen, left: 1920, top: 0 }, false))
+      .toEqual({ left: true, top: true, right: false, bottom: true });
   });
 });
 

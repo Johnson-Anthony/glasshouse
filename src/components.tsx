@@ -12,7 +12,7 @@ import { rowWindow, rowsInSpan, scrollToRow } from "./paneWindow";
 import { gridMove, isGridKey, measureGrid } from "./gridKeys";
 import { Thumb, ThumbPrivate } from "./Thumb";
 import { thumbnailable, type ThumbSetting } from "./thumbs";
-import { DropHighlight, dragCopies, dropPaths, dropTargetOf, keepSelection, leftWindow, type DropTarget } from "./dragDrop";
+import { DropHighlight, dragCopies, dropPaths, dropTargetOf, flushEdgesNow, keepSelection, leftWindow, type DropTarget } from "./dragDrop";
 import { splitBreadcrumb } from "./paths";
 import { kbKeys, searchPalette } from "./palette";
 import { IS_WINDOWS } from "./platform";
@@ -1179,7 +1179,7 @@ export function FilePane({
         const dy = ev.clientY - startY;
         if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
         dragging = true;
-        if (latest.current.onDragOut && leftWindow(ev.clientX, ev.clientY, window.innerWidth, window.innerHeight)) {
+        if (latest.current.onDragOut && leftWindow(ev.clientX, ev.clientY, window.innerWidth, window.innerHeight, flushEdgesNow())) {
           handOff(ev);
           return;
         }

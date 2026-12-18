@@ -35,7 +35,24 @@ pub struct OpProgress {
     /// What the op is doing now, for an op that says (git's progress line).
     pub detail: Option<String>,
     /// Something to show next to the progress (a copy's "skipped 3").
-    pub note: Option<String>,
+    pub note: Option<Note>,
+}
+
+/// A count to show next to an op's progress. The page words it in the
+/// user's locale (`noteText` in src/OpsTray.tsx): "skipped 1,204", "3 files".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Note {
+    pub kind: NoteKind,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoteKind {
+    /// Entries a copy left out.
+    Skipped,
+    /// Files counted so far (Properties adding up a folder).
+    Files,
 }
 
 /// Payload of the `op-ask` event: a question the op `op_id` is waiting on.
@@ -222,7 +239,7 @@ pub struct Op {
     done: AtomicU64,
     total: AtomicU64,
     detail: Mutex<Option<String>>,
-    note: Mutex<Option<String>>,
+    note: Mutex<Option<Note>>,
     last_emit: Mutex<Option<Instant>>,
     entries: Option<Entries>,
 }
@@ -366,10 +383,10 @@ impl Op {
         self.report();
     }
 
-    /// Something to show next to the progress from now on ("skipped 3").
-    /// It goes out with the next progress event.
-    pub fn set_note(&self, note: &str) {
-        *lock(&self.note) = Some(note.to_string());
+    /// A count to show next to the progress from now on ("skipped 3"). It
+    /// goes out with the next progress event.
+    pub fn set_note(&self, kind: NoteKind, count: u64) {
+        *lock(&self.note) = Some(Note { kind, count });
         *lock(&self.last_emit) = None;
         self.report();
     }
@@ -391,7 +408,7 @@ impl Op {
             done: self.done.load(Ordering::SeqCst),
             total: (total != NO_TOTAL).then_some(total),
             detail: lock(&self.detail).clone(),
-            note: lock(&self.note).clone(),
+            note: *lock(&self.note),
         });
     }
 }
@@ -599,10 +616,19 @@ mod tests {
     fn a_note_goes_out_with_the_progress() {
         let (_reg, op, sent) = recorded("note");
         op.set_total(10);
-        op.set_note("skipped 2");
+        op.set_note(NoteKind::Skipped, 2);
         op.advance(4);
         let got: Vec<_> = events(&sent).into_iter().map(|p| (p.done, p.note)).collect();
-        assert_eq!(got, vec![(0, None), (0, Some("skipped 2".to_string())), (4, Some("skipped 2".to_string()))]);
+        let note = Some(Note { kind: NoteKind::Skipped, count: 2 });
+        assert_eq!(got, vec![(0, None), (0, note), (4, note)]);
+    }
+
+    /// The page reads the note as `{ kind, count }` (src/opStore.ts `OpNote`).
+    #[test]
+    fn a_note_goes_to_the_page_as_a_kind_and_a_count() {
+        let note = |kind, count| serde_json::to_value(Note { kind, count }).unwrap();
+        assert_eq!(note(NoteKind::Skipped, 1204), serde_json::json!({ "kind": "skipped", "count": 1204 }));
+        assert_eq!(note(NoteKind::Files, 3), serde_json::json!({ "kind": "files", "count": 3 }));
     }
 
     #[test]

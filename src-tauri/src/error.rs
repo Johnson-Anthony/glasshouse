@@ -132,6 +132,14 @@ impl AppError {
         AppError::new(Kind::Other, Some(path), message, format!("{}: {}", path.display(), why))
     }
 
+    /// A name the place it goes can't take: `why` finishes "Couldn't …
+    /// because " (`winpath::name_problem`).
+    pub fn bad_name(action: Action, path: impl AsRef<Path>, why: &str) -> Self {
+        let path = path.as_ref();
+        let message = format!("Couldn't {} because {why}.", action.phrase(&quoted_name(path)));
+        AppError::new(Kind::BadName, Some(path), message, format!("{}: {why}", path.display()))
+    }
+
     /// A program glasshouse needs isn't installed. `message` says what for
     /// and how to get it; `tried` is every name that was looked for.
     pub fn missing_tool(message: impl Into<String>, tried: &[&str]) -> Self {

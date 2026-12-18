@@ -68,4 +68,21 @@ describe("pinnedFiles", () => {
     };
     expect([...await pinnedFiles(["/gone/x.txt", "/home/me/missing.txt", "/"], list)]).toEqual([]);
   });
+
+  it("asks about a pin inside an archive on its own, without listing the archive", async () => {
+    const listed: string[] = [];
+    const list = async (dir: string) => { listed.push(dir); return fs[dir] ?? []; };
+    const asked: string[] = [];
+    // What place_kind without `explicit` gives: a cloud archive's entries
+    // are unknown (null), a local one's are read from its index.
+    const kinds: Record<string, string | null> = { "/home/me/a.zip/doc.txt": "file", "/home/me/a.zip/dir": "folder", "/cloud/b.zip/x.txt": null };
+    const archive = {
+      inside: (dir: string) => /\.zip(\/|$)/.test(dir),
+      kind: async (p: string) => { asked.push(p); return kinds[p] ?? null; },
+    };
+    const files = await pinnedFiles(["/home/me/notes.md", "/home/me/a.zip/doc.txt", "/home/me/a.zip/dir", "/cloud/b.zip/x.txt"], list, archive);
+    expect([...files].sort()).toEqual(["/home/me/a.zip/doc.txt", "/home/me/notes.md"]);
+    expect(listed).toEqual(["/home/me"]);
+    expect(asked.sort()).toEqual(["/cloud/b.zip/x.txt", "/home/me/a.zip/dir", "/home/me/a.zip/doc.txt"]);
+  });
 });

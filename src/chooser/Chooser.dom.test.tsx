@@ -110,6 +110,31 @@ describe("the chooser to a keyboard and a screen reader", () => {
     expect(alertRegion().firstElementChild).not.toBe(first);
   });
 
+  it("writes out the direction controls in the app's title", async () => {
+    await mount({ title: "Export \u{202E}gnp.exe" });
+    expect(document.title).toBe("Export [U+202E]gnp.exe");
+  });
+
+  it("keeps the search strip's live region in the page before its first words", async () => {
+    await mount();
+    const live = host.querySelector<HTMLElement>(".sr-only[role=status]")!;
+    expect(live).not.toBeNull();
+    expect(live.textContent).toBe("");
+    expect(host.querySelector(".chooser-strip")).toBeNull();
+    const search = host.querySelector<HTMLInputElement>(".search input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "pic");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // The same element, now with the words; the visible strip isn't a
+    // second live region.
+    expect(host.querySelector(".sr-only[role=status]")).toBe(live);
+    expect(live.textContent).toBe("filtering this folder");
+    const strip = host.querySelector(".chooser-strip")!;
+    expect(strip.textContent).toContain("filtering this folder");
+    expect(strip.hasAttribute("role")).toBe(false);
+  });
+
   it("Escape cancels", async () => {
     await mount();
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });

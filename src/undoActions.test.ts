@@ -517,6 +517,15 @@ describe("contentUndo", () => {
     expect(fs.tree()["/d/f"]).toBe("new, edited");
   });
 
+  it("isolates a right-to-left name in its error", async () => {
+    const fs = new MemFs({ "/d/\u{5D0}": "old" });
+    await fs.overwrite("/d/\u{5D0}", "new");
+    pushUndo(contentUndo("export layout", "/d/\u{5D0}", "old", "new", fs));
+    await fs.overwrite("/d/\u{5D0}", "new, edited");
+    const r = await undoLast();
+    expect(String((r as { error: unknown }).error)).toContain(`"\u{2068}\u{5D0}\u{2069}" has changed since`);
+  });
+
   it("redo won't overwrite an edit made since the undo", async () => {
     const fs = new MemFs({ "/d/f": "old" });
     await fs.overwrite("/d/f", "new");

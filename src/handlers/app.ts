@@ -42,7 +42,7 @@ export const appHandler: Handler = (label, ctx) => {
     case "Manage Remotes…":
       setManageRemotesOpen(true); return true;
     case "Connect to Server…":
-      setConnectOpen(true); return true;
+      setConnectOpen("connect"); return true;
     case "New Tab":
       openNewTab(); return true;
     case "New Terminal Tab":

@@ -256,6 +256,21 @@ export function intoArchiveText(archive: string): string {
   return `“${shownName(basename(archive))}” is an archive, which is read-only: nothing can be copied or moved into it.`;
 }
 
+/** Why a link to `targets` can't be made, or null when it can: a link to an
+ *  entry inside an archive would point at a path no program can open (the
+ *  OS sees a file with more path after it), and a hard link fails with the
+ *  system's error. For Paste as Symlink / Hard Link / Shortcut and Create
+ *  Symlink…. Asks the backend about paths no listing has covered. */
+export async function linkIntoArchiveText(targets: readonly string[]): Promise<string | null> {
+  for (const t of targets) {
+    const file = await archiveOf(t);
+    if (file && normalizePath(file) !== normalizePath(t)) {
+      return `“${shownName(basename(t))}” is inside “${shownName(basename(file))}”, an archive, which is read-only: a link can't point into it. Extract the files first, then link to them.`;
+    }
+  }
+  return null;
+}
+
 /** The sentence for a refused command. `archive` is the archive file. */
 export function refusalText(label: string, why: Refusal, archive: string): string {
   const name = shownName(basename(archive));
@@ -283,6 +298,45 @@ export function bigExtractQuestion(m: { files: number; bytes: number }, free: nu
   return over
     ? `This will write ${size}, but only ${formatSize(free)} is free where it's going. Extract anyway?`
     : `This will write ${size}${free !== null ? ` (${formatSize(free)} is free where it's going)` : ""}. Extract?`;
+}
+
+// ---------- dragging out of an archive ----------
+
+/** Dragging entries out to another app hands it copies from the cache,
+ *  made before the OS drag can start, while the button is held. Up to this
+ *  much the wait is short; more is refused with a pointer to Copy and
+ *  Extract, which run in the tray with progress. */
+export const DRAG_OUT_MAX_BYTES = 64_000_000;
+
+/** What dragging `paths` (entries inside an archive) out of the window
+ *  comes to: the cache copies to hand the OS, or why not. `copyOut` makes
+ *  one entry's copy (archiveReadEntry); `measure` reads the index only. The
+ *  button let go while the copies were being made (a pointerup or mouseup
+ *  on the window) means no drag: one started then would wait for a press. */
+export async function dragOutOfArchive(
+  paths: readonly string[],
+  copyOut: (path: string) => Promise<string>,
+  measure: (paths: string[]) => Promise<{ bytes: number }> = archiveMeasure,
+): Promise<{ copies: string[] } | { refused: string }> {
+  const { bytes } = await measure([...paths]);
+  const what = paths.length === 1 ? `“${shownName(basename(paths[0]))}”` : `these ${paths.length} items`;
+  if (bytes > DRAG_OUT_MAX_BYTES) {
+    return { refused: `${what} (${formatSize(bytes)}) is too large to drag out of an archive: copy and paste it, or use Extract.` };
+  }
+  let released = false;
+  const onUp = () => { released = true; };
+  window.addEventListener("pointerup", onUp, true);
+  window.addEventListener("mouseup", onUp, true);
+  try {
+    const copies = await Promise.all(paths.map(p => copyOut(p)));
+    if (released) {
+      return { refused: `${what} ${paths.length === 1 ? "wasn't" : "weren't"} ready before the button was let go: drag ${paths.length === 1 ? "it" : "them"} again.` };
+    }
+    return { copies };
+  } finally {
+    window.removeEventListener("pointerup", onUp, true);
+    window.removeEventListener("mouseup", onUp, true);
+  }
 }
 
 /** The question for copying `paths` out of archives into `dstDir`, or null
