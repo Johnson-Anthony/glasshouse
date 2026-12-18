@@ -88,7 +88,7 @@ jobs:
             packages: kwin-wayland
             skip: "the OS clipboard"
           - compositor: sway
-            packages: sway grim wtype
+            packages: sway grim
             skip: "the OS clipboard"
     name: wayland (${{ matrix.compositor }})
     runs-on: ubuntu-24.04
@@ -118,8 +118,8 @@ jobs:
       - name: Versions
         run: |
           dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver ${{ matrix.packages }} | tee -a "$GITHUB_STEP_SUMMARY"
-      # `pnpm e2e`'s command, with the flows in `skip` left out (reported
-      # as skipped) by a name pattern that matches every other test.
+      # `pnpm e2e`'s command, with the flows in `skip` left out (Node 22's
+      # --test-skip-pattern; they're listed in the job summary instead).
       - name: Smoke test (${{ matrix.compositor }}, Wayland, some flows skipped)
         timeout-minutes: 10
         env:
@@ -128,7 +128,7 @@ jobs:
         run: |
           echo "Skipped on ${{ matrix.compositor }}: $E2E_SKIP" >> "$GITHUB_STEP_SUMMARY"
           xvfb-run -a -s "-screen 0 1920x1080x24" node --test --test-concurrency=1 --test-reporter=spec \
-            --test-name-pattern="^(?!(${E2E_SKIP})\$)" e2e/smoke.test.mjs e2e/xdg-chooser.test.mjs
+            --test-skip-pattern="^(${E2E_SKIP})\$" e2e/smoke.test.mjs e2e/xdg-chooser.test.mjs
       - name: Keep the artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -172,13 +172,13 @@ jobs:
           [ "$(id -u)" = 0 ] || sudo=sudo
           if command -v apt-get >/dev/null; then
             $sudo apt-get update
-            $sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb xauth dbus xclip imagemagick git
+            $sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb xauth dbus xclip imagemagick git tar xz-utils
             dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver | tee -a "$GITHUB_STEP_SUMMARY"
           else
             # Fedora ships WebKitWebDriver only in webkitgtk6.0, the GTK 4
             # build of the same WebKit release. Whether it drives a 4.1 app
             # is unverified; this leg's first run tells.
-            dnf install -y webkit2gtk4.1 /usr/bin/WebKitWebDriver /usr/bin/xvfb-run /usr/bin/xauth /usr/bin/dbus-run-session xclip ImageMagick git
+            dnf install -y webkit2gtk4.1 /usr/bin/WebKitWebDriver /usr/bin/xvfb-run /usr/bin/xauth /usr/bin/dbus-run-session xclip ImageMagick git tar xz
             rpm -q webkit2gtk4.1 && rpm -qf /usr/bin/WebKitWebDriver | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           grep PRETTY_NAME /etc/os-release | tee -a "$GITHUB_STEP_SUMMARY"
@@ -194,6 +194,8 @@ jobs:
           echo "E2E_APP=$PWD/e2e-app/glasshouse" >> "$GITHUB_ENV"
           echo "E2E_TAURI_DRIVER=$PWD/e2e-app/tauri-driver" >> "$GITHUB_ENV"
           if [ -n "${{ matrix.container }}" ]; then
+            # A container sets no locale; a desktop session has a UTF-8 one.
+            echo "LANG=C.UTF-8" >> "$GITHUB_ENV"
             echo "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1" >> "$GITHUB_ENV"
           fi
       - uses: pnpm/action-setup@v4

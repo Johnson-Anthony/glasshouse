@@ -486,9 +486,11 @@ export async function startWindowManager(env, logFile) {
  *  its own name). All run headless but weston: its headless backend has no
  *  seat (no keyboard or pointer), and GTK can't take keys or the clipboard
  *  without one, so weston runs on its X11 backend, in a window on the run's
- *  Xvfb display (`x11`). Sway's headless seat has no keyboard either, so it
- *  gets a virtual one (`keyboard`), as a desktop's seat always has one: the
- *  window gets keyboard focus, which the clipboard needs on Wayland. */
+ *  Xvfb display (`x11`). Sway's headless seat has no keyboard either, and
+ *  mutter's acts the same: the app's windows get no keyboard focus there,
+ *  and Wayland refuses their clipboard, so the clipboard flow can't pass.
+ *  (A virtual keyboard from wtype doesn't help: its keymap holds only the
+ *  keys it types, and GTK maps WebDriver's keys through it.) */
 const COMPOSITORS = {
   weston: socket => ({ argv: ["weston", "--backend=x11", "--renderer=pixman", "--width=1920", "--height=1080", `--socket=${socket}`, "--idle-time=0", "--no-config"], x11: true }),
   mutter: socket => ({ argv: ["mutter", "--headless", "--virtual-monitor", "1920x1080", "--wayland", "--no-x11", "--sm-disable", "--wayland-display", socket] }),
@@ -497,7 +499,7 @@ const COMPOSITORS = {
   sway: (socket, scratch) => {
     const config = join(scratch, "sway.conf");
     writeFileSync(config, "output HEADLESS-1 resolution 1920x1080\n");
-    return { argv: ["sway", "--config", config], env: { WLR_BACKENDS: "headless", WLR_RENDERER: "pixman", WLR_LIBINPUT_NO_DEVICES: "1" }, ownSocket: true, keyboard: true };
+    return { argv: ["sway", "--config", config], env: { WLR_BACKENDS: "headless", WLR_RENDERER: "pixman", WLR_LIBINPUT_NO_DEVICES: "1" }, ownSocket: true };
   },
 };
 
@@ -524,12 +526,10 @@ async function startCompositor(env, logFile) {
   const runtime = env.XDG_RUNTIME_DIR;
   const scratch = resolve(env.HOME, "..");
   const socket = "wayland-e2e";
-  const { argv, env: extra = {}, ownSocket = false, x11 = false, keyboard = false } = make(socket, scratch);
+  const { argv, env: extra = {}, ownSocket = false, x11 = false } = make(socket, scratch);
   const compEnv = { ...env, ...extra, GSETTINGS_BACKEND: "memory", XDG_SESSION_TYPE: "wayland" };
   for (const k of [...(x11 ? [] : ["DISPLAY", "XAUTHORITY"]), "WAYLAND_DISPLAY", "GDK_BACKEND"]) delete compEnv[k];
-  for (const bin of [argv[0], ...(keyboard ? ["wtype"] : [])]) {
-    if (!found(bin, compEnv)) throw new Error(`${bin} not found: install it to run E2E_COMPOSITOR=${name}`);
-  }
+  if (!found(argv[0], compEnv)) throw new Error(`${argv[0]} not found: install it to run E2E_COMPOSITOR=${name}`);
   const before = new Set(waylandSockets(runtime));
   const command = [...sessionBus(scratch, env), ...argv];
   const log = openSync(logFile, "w");
@@ -538,12 +538,7 @@ async function startCompositor(env, logFile) {
   let exited = null;
   proc.on("exit", (code, signal) => { exited = signal ?? code; });
   proc.on("error", e => { exited = e.message; });
-  let keys = null;
-  const kill = sig => {
-    for (const p of [keys, proc]) {
-      try { if (p) process.kill(-p.pid, sig); } catch { /* gone */ }
-    }
-  };
+  const kill = sig => { try { process.kill(-proc.pid, sig); } catch { /* gone */ } };
   const onExit = () => kill("SIGKILL");
   process.on("exit", onExit);
   const stop = async () => {
@@ -561,12 +556,6 @@ async function startCompositor(env, logFile) {
     if (got && await answers(join(runtime, got))) {
       for (const k of ["DISPLAY", "XAUTHORITY"]) delete env[k];
       Object.assign(env, { WAYLAND_DISPLAY: got, GDK_BACKEND: "wayland", XDG_SESSION_TYPE: "wayland" });
-      if (keyboard) {
-        // A virtual keyboard that stays on the seat for the run: wtype makes
-        // it, then waits a day before pressing Shift.
-        keys = spawn("wtype", ["-s", "86400000", "-k", "Shift_L"], { env, stdio: ["ignore", "ignore", "ignore"], detached: true });
-        await sleep(500);
-      }
       wayland = { name, x11, env: { ...env } };
       return { name: `${name} (Wayland, ${x11 ? "in a window on the X display" : "headless"})`, stop };
     }
