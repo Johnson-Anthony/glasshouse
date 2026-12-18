@@ -13,6 +13,7 @@ import { exportTheme, getUserThemes, resetUserThemesForTest } from "../userTheme
 import type { TweakState } from "../components";
 import { STATUS_DEFAULTS, STATUS_ITEMS, STATUS_LEGACY } from "../statusItems";
 import { externalTerminals } from "../api";
+import { formatSize } from "../locale";
 
 // Only the external-terminal test gives an answer; with none the row is left out.
 vi.mock("../api", async importOriginal => ({
@@ -216,6 +217,14 @@ describe("PreferencesDialog", () => {
     await click(swatches.find(b => b.dataset.theme === "synthwave")!);
     expect(latest.theme).toBe("synthwave");
     expect(group("theme").querySelector("[aria-pressed=true]")?.getAttribute("data-theme")).toBe("synthwave");
+  });
+
+  it("writes the preview's sizes as the file list does", async () => {
+    await mount();
+    const sizes = [...host.querySelectorAll(".theme-preview .tp-size")].map(s => s.textContent).filter(Boolean);
+    expect(sizes).toEqual([formatSize(4_210), formatSize(2_048), formatSize(18_340)]);
+    // The tests' locale counts 1000 to a kB (testSetup.ts).
+    expect(sizes).toEqual(["4.2 kB", "2.0 kB", "18.3 kB"]);
   });
 
   it("narrows the themes by group", async () => {

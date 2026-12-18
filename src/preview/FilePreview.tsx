@@ -183,6 +183,9 @@ function TextPreview({ path, text, ext, large, wrap, truncated }: {
   );
 }
 
+/** How many bytes the hex preview reads: more in the full-window preview. */
+const hexBytes = (large: boolean): number => (large ? 4096 : 512);
+
 function HexPreview({ path, large }: { path: string; large: boolean }) {
   const [dump, setDump] = useState("");
   const [err, setErr] = useState("");
@@ -192,7 +195,7 @@ function HexPreview({ path, large }: { path: string; large: boolean }) {
     let cancelled = false;
     void (async () => {
       try {
-        const d = await readHexDump(path, 0, large ? 4096 : 512);
+        const d = await readHexDump(path, 0, hexBytes(large));
         if (!cancelled) setDump(d);
       } catch (e) {
         if (!cancelled) setErr(errText(e));
@@ -641,7 +644,7 @@ export function FilePreview({ file: f, large = false, onExpand }: FilePreviewPro
     body = <ArchivePreview path={f.entry.path} large={large} />;
   } else {
     body = <HexPreview path={f.entry.path} large={large} />;
-    badge = <>binary · first {large ? "4 KB" : "512 B"}</>;
+    badge = <>binary · first {formatSize(hexBytes(large))}</>;
   }
 
   const showTextTools = isTextLike && !sniffedBinary && !!text && !held;

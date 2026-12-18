@@ -8,7 +8,8 @@
 // The decisions are in chooserLogic.ts.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { shownName } from "../bidi";
+import { defused, shownName } from "../bidi";
+import { FileName } from "../FileName";
 import { FilePane, Toolbar } from "../components";
 import { Sidebar } from "../Sidebar";
 import { useTabState, type SeedListing, type TabSeed } from "../state";
@@ -166,9 +167,9 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
   /** Asks before replacing `existing` (paths that are files). */
   const confirmReplace = async (existing: string[]): Promise<boolean> => {
     if (existing.length === 0) return true;
-    const names = existing.map(p => ops.basename(p));
+    const names = existing.map(p => shownName(ops.basename(p)));
     const message = existing.length === 1
-      ? `“${names[0]}” already exists in “${ops.parentPath(existing[0])}”. Replacing it overwrites what's in it.`
+      ? `“${names[0]}” already exists in “${shownName(ops.parentPath(existing[0]))}”. Replacing it overwrites what's in it.`
       : `${existing.length} of these files already exist: ${names.slice(0, 5).join(", ")}${names.length > 5 ? "…" : ""}. Replacing them overwrites what's in them.`;
     return dialogs.showConfirm({
       title: existing.length === 1 ? "replace the file?" : "replace the files?",
@@ -205,10 +206,10 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
     if (typed.kind !== "empty") {
       const path = typed.kind === "path" ? typed.path : ops.joinPath(ts.path, typed.name);
       const kind = await pathKind(path);
-      if (kind === null) return setProblem(`nothing is at ${path}`);
+      if (kind === null) return setProblem(`nothing is at ${shownName(path)}`);
       if (kind === "folder" && !req.directory) { ta.goTo(path); setName(""); return; }
       if (kind === "folder" && typed.kind === "path" && typed.folderOnly) { ta.goTo(path); setName(""); return; }
-      if (kind !== "folder" && req.directory) return setProblem(`${ops.basename(path)} isn't a folder`);
+      if (kind !== "folder" && req.directory) return setProblem(`${shownName(ops.basename(path))} isn't a folder`);
       return finish(0, [path], ops.parentPath(path));
     }
     const pick = L.openPick(picked, ts.path, req.directory, req.multiple);
@@ -224,9 +225,9 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
     let target: string;
     if (typed.kind === "path") {
       if (await goIfFolder(typed.path)) return;
-      if (typed.folderOnly) return setProblem(`no folder at ${typed.path}`);
+      if (typed.folderOnly) return setProblem(`no folder at ${shownName(typed.path)}`);
       const folder = ops.parentPath(typed.path);
-      if ((await pathKind(folder)) !== "folder") return setProblem(`no folder at ${folder}`);
+      if ((await pathKind(folder)) !== "folder") return setProblem(`no folder at ${shownName(folder)}`);
       target = typed.path;
     } else {
       const bad = L.badSaveName(typed.name);
@@ -245,7 +246,7 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
     if (typed.kind === "error") return setProblem(typed.message);
     if (typed.kind !== "empty") {
       const path = typed.kind === "path" ? typed.path : ops.joinPath(ts.path, typed.name);
-      if ((await pathKind(path)) !== "folder") return setProblem(`no folder at ${path}`);
+      if ((await pathKind(path)) !== "folder") return setProblem(`no folder at ${shownName(path)}`);
       folder = path;
     } else {
       const pickedFolders = picked.filter(e => e.kind === "folder");
@@ -254,7 +255,7 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
     const targets = L.saveFilesTargets(folder, req.files, ops);
     const kinds = await Promise.all(targets.map(t => pathKind(t)));
     const blocked = targets.filter((_, i) => kinds[i] === "folder");
-    if (blocked.length > 0) return setProblem(`a folder has that name: ${blocked.map(b => ops.basename(b)).join(", ")}`);
+    if (blocked.length > 0) return setProblem(`a folder has that name: ${blocked.map(b => shownName(ops.basename(b))).join(", ")}`);
     if (!(await confirmReplace(targets.filter((_, i) => kinds[i] !== null)))) return;
     return finish(0, targets, folder);
   };
@@ -354,11 +355,13 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
   // at the backend's cap (chooser.rs SHOW_WAIT) if that takes too long.
   // The frame the rows are first drawn in goes to the backend, which logs
   // the time to it on screen. The page has the window's title, so a screen
-  // reader names the document as the window. Save starts in the name field
-  // with the name before its extension selected; open starts in the file
-  // list, so the arrow keys (and a screen reader) start there.
+  // reader names the document as the window. The title is the requesting
+  // app's text, so its direction controls are written out (`defused`).
+  // Save starts in the name field with the name before its extension
+  // selected; open starts in the file list, so the arrow keys (and a screen
+  // reader) start there.
   useEffect(() => {
-    document.title = L.windowTitle(req);
+    document.title = defused(L.windowTitle(req));
     void chooserReady(false);
     if (saving) {
       const el = nameRef.current;
@@ -391,6 +394,8 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
     : req.kind === "saveFiles" ? "a folder to save in (or pick one)"
     : "a path to open, or pick below";
   const shownFilter = filterIndex === null ? null : req.filters[filterIndex];
+  const found = results ? (results.length === 0 ? "nothing" : results.length) : null;
+  const filterNote = shownFilter ? ` (${shownFilter.name})` : "";
 
   return (
     <div className={"chooser" + (settings.showSidebar ? "" : " no-sidebar")}>
@@ -411,10 +416,19 @@ export function Chooser({ view, home, settings, start, listed }: Props) {
         onToggleHidden={() => setShowHidden(v => !v)}
         showInspector={false}
       />
+      {/* What the search strip says, for a screen reader: a live region is
+          read when its words change, and only if it was in the page before
+          they did, so this one is always there and the strip below isn't
+          one. */}
+      <div className="sr-only" role="status">
+        {searching ? <>searching subfolders of <FileName name={ts.path} />…</>
+          : results ? <>{found} found under <FileName name={ts.path} />{filterNote}</>
+          : ts.searchQuery.trim() ? "filtering this folder" : ""}
+      </div>
       {(results || searching || ts.searchQuery.trim()) && (
-        <div className="chooser-strip" role="status">
-          {searching ? <>searching subfolders of {ts.path}… <button type="button" onClick={stopSearch}>stop</button></>
-            : results ? <>{results.length === 0 ? "nothing" : results.length} found under {ts.path}{shownFilter ? ` (${shownFilter.name})` : ""} <button type="button" onClick={() => { setResults(null); }}>back to the folder</button></>
+        <div className="chooser-strip">
+          {searching ? <>searching subfolders of <FileName name={ts.path} />… <button type="button" onClick={stopSearch}>stop</button></>
+            : results ? <>{found} found under <FileName name={ts.path} />{filterNote} <button type="button" onClick={() => { setResults(null); }}>back to the folder</button></>
             : <>filtering this folder · <button type="button" onClick={searchSubfolders}>search subfolders</button> (Enter)</>}
         </div>
       )}

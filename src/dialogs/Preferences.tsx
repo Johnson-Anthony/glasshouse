@@ -5,7 +5,7 @@ import {
   type ExternalTerminals, type IntegrationDialogs, type IntegrationFeature, type IntegrationKey, type IntegrationStatus, type UpdateInfo,
 } from "../api";
 import type { TweakState } from "../components";
-import { dateExample, type DateStyle } from "../locale";
+import { dateExample, formatSize, type DateStyle } from "../locale";
 import { AA_TEXT, contrast, normalizeHex } from "../contrast";
 import { errText } from "../errors";
 import { KEYMAP, matches } from "../keymap";
@@ -477,9 +477,9 @@ function ThemePreview({ theme }: { theme: string }) {
   const rows: Array<[string, string, string, string]> = [
     ["folder", "src", "", ""],
     ["folder", "docs", "", "M"],
-    ["ts", "main.ts", "4 KB", "M"],
-    ["md", "README.md", "2 KB", ""],
-    ["image", "logo.png", "18 KB", "A"],
+    ["ts", "main.ts", formatSize(4_210), "M"],
+    ["md", "README.md", formatSize(2_048), ""],
+    ["image", "logo.png", formatSize(18_340), "A"],
   ];
   const label = builtinTheme(theme)?.label ?? (theme === DRAFT_ID ? "your draft" : "custom theme");
   return (
