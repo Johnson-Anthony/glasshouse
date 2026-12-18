@@ -26,5 +26,13 @@ Flows 15 to 22 each work in a folder of their own under the scratch folder (Wind
 ## Checks
 `pnpm e2e` ten times in a row (count and time per run), `pnpm build`, `pnpm test`, `actionlint` if a workflow changes. ARCHITECTURE's e2e section lists the flows.
 
+## What the flows found
+No app bug that loses or changes data. Three things that look like bugs and aren't, now written into the flows:
+- **Replace, then Undo, leaves the old file in the trash.** By the paste policy (`docs/decisions/2026-11-08-paste-conflicts-policy.md`): Undo takes the new file away, and the old one is restored from the trash. Flow 16 checks exactly that.
+- **A restore from the trash leaves an empty file for a moment.** The trash crate's `restore_all` claims the original name with an empty file, then renames the trashed file over it. The flows wait for the contents, not the name. If that rename failed, an empty file would be left at the original path while the real one stays in the trash; nothing is lost, but it's worth knowing.
+- **Menus with a list they load as they open reuse nodes.** `MenuList` keys its items by position, so when Go's SSH hosts (or Bookmarks', or Terminal's profiles) arrive, the node that showed Trash shows Previous Location. A person clicks what's under the pointer, so this only bites a test that finds an item at once; the flows run such items through the palette. A keyboard user's highlight is by position too, so it can move to the next item if the list arrives while they're in the menu; keys by label would fix the node reuse but not that.
+
+Two test hazards, fixed in the test: a submenu that opens under the resting pointer takes the highlight from the keys (flow 20 moves the pointer to the status bar first), and a same-size edit made in the commit's second can look unchanged to git (flow 19's edit changes the size).
+
 ## Status
 Started 2026-12-18.
