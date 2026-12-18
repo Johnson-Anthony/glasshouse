@@ -37,6 +37,7 @@ import { Sidebar, loadTagSet, type SavedRemote, type SidebarRowKind } from "./Si
 import { StatusBar } from "./StatusBar";
 import { STATUS_DEFAULTS, loadStatusItems } from "./statusItems";
 import { firstRunPins, mergePins } from "./places";
+import { showMenuHint } from "./menuHint";
 import { Menubar, ContextMenu, setDynamicGitCwd, type MenuToggleState } from "./menus";
 import { CONTEXT_FILE, CONTEXT_EMPTY, CONTEXT_SIDEBAR, CONTEXT_SIDEBAR_FOLDER, CONTEXT_SIDEBAR_FILE, CONTEXT_SIDEBAR_DRIVE, CONTEXT_SIDEBAR_DEVICE, CONTEXT_SIDEBAR_REMOTE, CONTEXT_TAB, CONTEXT_BREADCRUMB, GIT_CHORDS, hiddenCommands, visibleItems, type MenuItemDef, type DynamicPayload } from "./data";
 import {
@@ -67,6 +68,7 @@ import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
 import { isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
+import { setPreviewPrivate, setThumbSetting, validThumbSetting } from "./thumbs";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_KEY, LAYOUT_KEY, displayModeOf, savedDisplayMode, slugify } from "./handlers/view";
 import { applyZoom, validZoom, ZOOM_DEFAULT } from "./zoom";
@@ -140,6 +142,7 @@ const TWEAK_DEFAULTS: TweakState = {
   tagSet: "standard",
   autoUpdate: false,
   openArchives: "here",
+  thumbnails: "local",
 };
 
 /** The settings as saved under `glasshouse.tweaks`, with defaults for what
@@ -157,6 +160,7 @@ function readTweaks(raw: string | null): TweakState {
     statusItems: loadStatusItems(saved),
     tagSet: loadTagSet(saved),
     openArchives: validOpenArchives(saved.openArchives),
+    thumbnails: validThumbSetting(saved.thumbnails),
   } : TWEAK_DEFAULTS;
 }
 
@@ -495,6 +499,11 @@ export function App() {
       setPins(next);
       void writePins(next);
     })();
+  }, []);
+  // A first run from an AppImage: once, where to add it to the app menu.
+  useEffect(() => {
+    showMenuHint(firstRun, message =>
+      dialogs.showToast({ message, variant: "info", action: { label: "preferences", run: () => setPrefsOpen(true) } }));
   }, []);
 
   const savePins = (next: string[]) => {
@@ -1163,6 +1172,10 @@ export function App() {
   // date setting changes.
   setDateStyle(state.dateFormat);
   setOpenArchives(state.openArchives);
+  // The Inspector's thumbnail writes nothing for a private tab.
+  setPreviewPrivate(activeHandle?.state.private ?? false);
+  // In an effect: the thumbnails re-render when it changes.
+  useEffect(() => setThumbSetting(state.thumbnails), [state.thumbnails]);
   const rows0: InspectableFile[] = useMemo(() => {
     if (!shown0) return [];
     return shown0.state.entries.map(e => entryToRow(e, tagStore));
@@ -1301,6 +1314,7 @@ export function App() {
         dropPath={handle?.state.path}
         onActivate={() => { setFocusedPane("files"); tabLayout.focusPane(p); }}
         millerKeys={miller}
+        privateTab={handle?.state.private ?? false}
         files={rows}
         selected={sel}
         setSelected={handle?.actions.setSelected ?? (() => {})}

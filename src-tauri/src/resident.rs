@@ -255,7 +255,10 @@ impl FileManager1 {
             Ok(()) => return Ok(()),
             Err(e) => eprintln!("glasshouse --dbus: no running glasshouse took the window ({e}); starting one"),
         }
-        spawn_window(&self.exe, mode, &paths, startup_id).map_err(|e| zbus::fdo::Error::Failed(format!("starting a window: {e}")))
+        // Looked up again each time: the AppImage may have moved or been
+        // updated since this process started.
+        let exe = crate::startup::program_now(&self.exe).map_err(|e| zbus::fdo::Error::Failed(format!("starting a window: {e}")))?;
+        spawn_window(&exe, mode, &paths, startup_id).map_err(|e| zbus::fdo::Error::Failed(format!("starting a window: {e}")))
     }
 }
 

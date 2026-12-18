@@ -7,6 +7,12 @@
 //!   default verb (`integration_win.rs`).
 //! - `fileManager` (Linux): answer `org.freedesktop.FileManager1`, so a
 //!   browser's "Show in folder" opens glasshouse (`resident.rs`).
+//! - `menu` (Linux, from an AppImage): a menu entry and icon for the
+//!   AppImage (`integration_menu.rs`). Each setting's file names the
+//!   program it starts; from an AppImage, the ones that start a program
+//!   that's gone are pointed at this one (`follow`), so the settings
+//!   follow an AppImage that was moved, renamed or updated under another
+//!   name.
 //! - `dialogs` (Linux): glasshouse gives the open and save dialogs apps ask
 //!   xdg-desktop-portal for, and the toolkits are told to ask
 //!   (`integration_portal.rs`). `dialogs.gtk3`, `dialogs.gtk4` and
@@ -36,6 +42,8 @@ pub struct IntegrationStatus {
     /// The program the settings start (or would).
     pub program: Option<String>,
     pub folders: Option<Feature>,
+    /// Linux, from an AppImage (or while its entry is there).
+    pub menu: Option<Feature>,
     /// Linux only.
     pub file_manager: Option<Feature>,
     /// Linux only.
@@ -79,7 +87,7 @@ pub fn integration_status() -> IntegrationStatus {
     imp::status()
 }
 
-/// Turns `feature` ("folders", "fileManager", "dialogs", or a dialogs
+/// Turns `feature` ("folders", "menu", "fileManager", "dialogs", or a dialogs
 /// opt-in: "dialogs.gtk3", "dialogs.gtk4", "dialogs.qt") on or off, then
 /// reports.
 #[tauri::command(async)]
@@ -97,10 +105,11 @@ fn cli_keys(flag: &str, features: &[String]) -> Result<Vec<&'static str>, i32> {
         .iter()
         .map(|f| match f.as_str() {
             "folders" => Ok("folders"),
+            "menu" => Ok("menu"),
             "file-manager" => Ok("fileManager"),
             "dialogs" => Ok("dialogs"),
             other => {
-                eprintln!("glasshouse {flag}: unknown setting {other:?}; use folders, file-manager or dialogs");
+                eprintln!("glasshouse {flag}: unknown setting {other:?}; use folders, menu, file-manager or dialogs");
                 Err(2)
             }
         })
@@ -113,7 +122,7 @@ pub fn on_from_cli(features: &[String]) -> i32 {
         Err(code) => return code,
     };
     if keys.is_empty() {
-        eprintln!("glasshouse --integration-on: name a setting: folders, file-manager, dialogs");
+        eprintln!("glasshouse --integration-on: name a setting: folders, menu, file-manager, dialogs");
         return 2;
     }
     let mut code = 0;
@@ -127,7 +136,7 @@ pub fn on_from_cli(features: &[String]) -> i32 {
     let dialogs = status.dialogs;
     let root = dialogs.as_ref().and_then(|d| d.root_command.clone());
     let pending = dialogs.as_ref().is_some_and(|d| d.pending_login);
-    for f in [status.folders, status.file_manager, dialogs.map(|d| d.feature)].into_iter().flatten() {
+    for f in [status.folders, status.menu, status.file_manager, dialogs.map(|d| d.feature)].into_iter().flatten() {
         println!("{}", f.detail);
         if let Some(w) = f.warning {
             println!("warning: {w}");
@@ -177,6 +186,7 @@ mod imp {
     use std::path::Path;
     use std::time::Duration;
 
+    use super::super::integration_menu::{self as menu, Setting};
     use super::super::integration_portal::{self as portal, live, Version, BACKEND, CHOOSER_IFACE};
     use super::super::integration_xdg::{self as xdg, Places, CHOOSER_NAME, DESKTOP_ID, FILE_MANAGER_NAME};
     use super::{program, Dialogs, Feature, IntegrationStatus, ToolkitRow};
@@ -188,7 +198,12 @@ mod imp {
     ];
 
     fn places() -> Result<Places, String> {
-        Places::from_env().ok_or_else(|| "HOME isn't set".to_string())
+        let mut p = Places::from_env().ok_or_else(|| "HOME isn't set".to_string())?;
+        // From an AppImage, the session's folders, not the image's: its
+        // launcher puts the image's share folder first, and its own
+        // glasshouse.desktop would look like an installed one.
+        p.xdg.data_dirs.retain(|d| !crate::child_env::inside_image(d));
+        Ok(p)
     }
 
     fn home_relative(p: &Path) -> String {
@@ -232,6 +247,81 @@ mod imp {
         let me = program().ok()?;
         let target = target.filter(|t| *t != me)?;
         Some(format!("This starts {target}, not this copy of glasshouse; turn it off and on to point it here."))
+    }
+
+    fn menu_feature(p: &Places) -> Option<Feature> {
+        let on = menu::enabled(p);
+        let image = crate::startup::from_appimage();
+        if !on && !image {
+            return None;
+        }
+        let detail = if on {
+            "glasshouse is in the app menu, with its icon.".to_string()
+        } else {
+            "An AppImage doesn't add itself to the app menu. This adds a menu entry and an icon for this one.".to_string()
+        };
+        let mut warnings = Vec::new();
+        if on {
+            match menu::program(p) {
+                Some(t) if !Path::new(&t).exists() => warnings.push(format!(
+                    "The entry starts {t}, which isn't there any more, so menus leave it out. \
+                     Start the AppImage from where it is now and the entry follows it, or turn this off."
+                )),
+                t => warnings.extend(other_copy(t)),
+            }
+            if let Some(installed) = menu::installed_entry(p) {
+                warnings.push(format!("While this is on, it hides the installed glasshouse's menu entry ({}).", installed.display()));
+            }
+        } else if let Some(installed) = menu::installed_entry(p) {
+            warnings.push(format!("An installed glasshouse is in the app menu already ({}).", installed.display()));
+        }
+        if let (true, Ok(me)) = (image, program()) {
+            let others = menu::other_entries(p, &me);
+            if !others.is_empty() {
+                let names: Vec<String> = others.iter().map(|o| home_relative(o)).collect();
+                let more = if on { "" } else { "; turning this on adds a second entry" };
+                warnings.push(format!("This AppImage is in the app menu already, through {} (written by another tool){more}.", names.join(", ")));
+            }
+        }
+        Some(Feature { on, detail, warning: (!warnings.is_empty()).then(|| warnings.join(" ")) })
+    }
+
+    /// From an AppImage: points each setting whose file starts a program
+    /// that isn't there any more at this AppImage. That's the AppImage
+    /// moved, renamed, or updated under another name: the settings follow
+    /// it. Not for a package or a built binary, which don't move by hand.
+    pub fn follow() {
+        if !crate::startup::from_appimage() {
+            return;
+        }
+        let (Ok(me), Ok(p)) = (program(), places()) else { return };
+        let mut bus = false;
+        for (f, old) in menu::stale(&p, &me, |t| Path::new(t).exists()) {
+            match f.repoint(&p, Path::new(&me)) {
+                Ok(()) => {
+                    bus |= f.on_bus();
+                    crate::diagnostics::note(
+                        log::Level::Info,
+                        &format!("integration: {} started {old}, which isn't there any more; it starts {me} now", f.label()),
+                    );
+                }
+                Err(e) => crate::diagnostics::note(log::Level::Warn, &format!("integration: pointing {} at {me}: {e}", f.label())),
+            }
+        }
+        if bus {
+            if let Ok(c) = resident::connect() {
+                if let Err(e) = resident::reload_config(&c) {
+                    crate::diagnostics::note(log::Level::Warn, &format!("integration: ReloadConfig: {e}"));
+                }
+            }
+        }
+    }
+
+    /// The first program a setting's file starts that's there: where
+    /// glasshouse is now, for a resident whose own file has gone.
+    pub fn recorded_program() -> Option<std::path::PathBuf> {
+        let p = places().ok()?;
+        Setting::ALL.into_iter().filter_map(|f| f.program(&p)).map(std::path::PathBuf::from).find(|t| t.is_file())
     }
 
     fn holder_text(h: &Holder) -> String {
@@ -547,15 +637,19 @@ mod imp {
                 supported: false,
                 program: None,
                 folders: None,
+                menu: None,
                 file_manager: None,
                 dialogs: None,
                 limits: vec![],
             };
         };
+        // A file that starts a glasshouse that's gone gets this one first.
+        follow();
         IntegrationStatus {
             supported: true,
             program: program().ok(),
             folders: Some(folders(&p)),
+            menu: menu_feature(&p),
             file_manager: Some(file_manager(&p)),
             dialogs: Some(dialogs(&p)),
             limits: LIMITS.iter().map(|s| s.to_string()).collect(),
@@ -567,6 +661,11 @@ mod imp {
         match (feature, on) {
             ("folders", true) => xdg::folders_on(&p, Path::new(&program()?)),
             ("folders", false) => xdg::folders_off(&p),
+            ("menu", true) if !crate::startup::from_appimage() => {
+                Err("Only an AppImage needs this: an installed glasshouse has a menu entry of its own.".into())
+            }
+            ("menu", true) => menu::on(&p, Path::new(&program()?)),
+            ("menu", false) => menu::off(&p),
             ("fileManager", true) => file_manager_on(&p),
             ("fileManager", false) => file_manager_off(&p),
             ("dialogs", true) => dialogs_on(&p),
@@ -606,7 +705,7 @@ mod imp {
     }
 
     pub fn all_off() -> Result<(), String> {
-        let errors: Vec<String> = ["folders", "fileManager", "dialogs"]
+        let errors: Vec<String> = ["folders", "menu", "fileManager", "dialogs"]
             .into_iter()
             .filter_map(|f| set(f, false).err())
             .collect();
@@ -663,6 +762,7 @@ mod imp {
             supported: true,
             program: me,
             folders: Some(Feature { on, detail, warning }),
+            menu: None,
             file_manager: None,
             dialogs: None,
             limits: LIMITS.iter().map(|s| s.to_string()).collect(),
@@ -688,7 +788,7 @@ mod imp {
     use super::IntegrationStatus;
 
     pub fn status() -> IntegrationStatus {
-        IntegrationStatus { supported: false, program: None, folders: None, file_manager: None, dialogs: None, limits: vec![] }
+        IntegrationStatus { supported: false, program: None, folders: None, menu: None, file_manager: None, dialogs: None, limits: vec![] }
     }
 
     pub fn set(_feature: &str, _on: bool) -> Result<(), String> {
@@ -701,4 +801,4 @@ mod imp {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use imp::reveals_in_glasshouse;
+pub(crate) use imp::{follow, recorded_program, reveals_in_glasshouse};

@@ -209,7 +209,7 @@ fn exec_quote(s: &str) -> String {
 /// else `exec_quote`d. Bare matters: xdg-open's generic mode (no desktop
 /// environment: sway, Hyprland, niri…) takes the Exec line's first word
 /// as is, quotes and all, so it can't start a quoted program.
-fn exec_arg(s: &str) -> String {
+pub(crate) fn exec_arg(s: &str) -> String {
     const RESERVED: &str = " \t\n\"'\\><~|&;$*?#()`%";
     if s.is_empty() || s.contains(|c| RESERVED.contains(c)) {
         exec_quote(s)
@@ -302,6 +302,11 @@ fn write_state(p: &Places, s: &State) -> Result<(), String> {
 /// Writes `path` through a temp file and a rename. A symlink (a dotfiles
 /// repo) is written through, so it stays a link; the file keeps its mode.
 pub(crate) fn write_atomic(path: &Path, body: &str) -> Result<(), String> {
+    write_atomic_bytes(path, body.as_bytes())
+}
+
+/// `write_atomic` for any bytes (an icon).
+pub(crate) fn write_atomic_bytes(path: &Path, body: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let target = match std::fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_symlink() => {
@@ -314,7 +319,7 @@ pub(crate) fn write_atomic(path: &Path, body: &str) -> Result<(), String> {
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = dir.join(format!(".{name}.glasshouse-tmp"));
     let written = std::fs::File::create(&tmp).and_then(|mut f| {
-        f.write_all(body.as_bytes())?;
+        f.write_all(body)?;
         if let Ok(old) = std::fs::metadata(&target) {
             f.set_permissions(old.permissions())?;
         }

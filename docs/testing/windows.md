@@ -340,3 +340,13 @@ The walk's Windows side (folder attributes from the enumeration, junctions as li
 - [ ] **W24.4** Close the dialog, and (another time) press "stop", while it counts `C:\Windows` → the tray row goes, and the disk activity stops.
 - [ ] **W24.5** A file with a second hard link (`fsutil hardlink create`) adds its size for each name, as Explorer does (Linux counts it once; Windows' folder listing doesn't say which names are the same file).
 - [ ] **W24.6** Click a folder in the file list, then Alt+Enter → Properties opens for it (the folder doesn't open). Enter alone still opens it.
+
+## W25. Thumbnails
+
+The thumbnail code is the same on Windows except for telling a network drive (`GetDriveTypeW`, UNC paths), which hasn't been built or run on Windows yet. e2e flow 13 runs in CI's Windows job without the link and cache-folder steps.
+
+- [ ] **W25.1** L25.1 to L25.6 in [linux.md](linux.md), with a folder of photos in `Pictures`.
+- [ ] **W25.2** **Network drives:** map a share (`net use Z: \\<server>\<share>`) with photos, and open `\\<server>\<share>` by its UNC path too → icons only in Grid on both. Preferences → files → thumbnails → "everywhere" → pictures on both.
+- [ ] **W25.3** **OneDrive:** a OneDrive folder with files that are online-only (the cloud mark) and some that are downloaded → online-only files keep their icons and stay online-only (Explorer's status column doesn't change to "Available on this device"); downloaded ones show pictures.
+- [ ] **W25.4** **The cache:** `%LOCALAPPDATA%\io.github.johnson-anthony.glasshouse\thumbnails` fills as pictures show; a private tab adds nothing; "clear thumbnail cache" empties it. Uninstall with the setup.exe's "Delete the application data" ticked → the folder is gone.
+- [ ] **W25.5** HEIC photos from an iPhone keep their icons (left out in this version), and nothing shows an error.

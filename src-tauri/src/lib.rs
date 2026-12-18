@@ -45,6 +45,8 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn run() {
     #[cfg(target_os = "linux")]
     child_env::keep_inherited_fds();
+    #[cfg(target_os = "linux")]
+    startup::hold_appimage();
     let startup = startup::from_env();
     diagnostics::install_panic_hook(!matches!(startup, startup::Startup::FatalDialog(_)));
     if let startup::Startup::FatalDialog(why) = startup {
@@ -96,6 +98,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(tab_drag::TabDrags::default())
         .manage(commands::drag_out::DragOuts::default())
         .manage(commands::clipboard::Clipboard::default())
+        .manage(commands::thumbnail::Thumbs::default())
         // A page that loads again (Import Layout reloads it) forgets its
         // folder watches and terminals; the backend drops them too.
         .on_page_load(|webview, payload| {
@@ -156,6 +159,10 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             commands::archive_view::archive_summary,
             commands::archive_view::archive_read_entry,
             commands::folder_size::folder_size,
+            commands::thumbnail::thumbnail,
+            commands::thumbnail::thumbnail_cancel,
+            commands::thumbnail::thumbnail_cache_info,
+            commands::thumbnail::thumbnail_cache_clear,
             commands::hash::hash_sha256,
             commands::launch::open_with_default,
             commands::open_with::open_with_apps,
@@ -310,6 +317,12 @@ fn run_window(launch: Option<startup::LaunchRequest>, migrated: &[(log::Level, S
             // What glasshouse processes that are gone left of the files
             // they copied out of archives (archive_view.rs).
             std::thread::spawn(commands::archive_view::sweep_cache);
+            // Thumbnails a crashed decode left marked, and the cache's trim.
+            std::thread::spawn(commands::thumbnail::sweep_cache);
+            // From an AppImage that was moved or renamed, or a new one under
+            // another name: the integration settings follow it.
+            #[cfg(target_os = "linux")]
+            std::thread::spawn(commands::integration::follow);
         }
         tauri::RunEvent::WindowEvent { label, event, .. } => app_windows::on_window_event(handle, &label, &event),
         tauri::RunEvent::Exit => {
