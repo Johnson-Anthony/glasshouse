@@ -71,8 +71,14 @@ function Compare-Snapshot {
     [string[]]$HarmlessGone = @()
   )
   $cmp = [System.StringComparer]::OrdinalIgnoreCase
-  $was = [System.Collections.Generic.HashSet[string]]::new([string[]]@($Before), $cmp)
-  $now = [System.Collections.Generic.HashSet[string]]::new([string[]]@($After), $cmp)
+  # A function that outputs nothing gives $null, not an empty array, and
+  # @($null) has one element: on a clean machine the first snapshot is
+  # empty, and that $null came out as a blank "gone" line (CI's second run).
+  # Blank lines are never part of a snapshot.
+  $was = [System.Collections.Generic.HashSet[string]]::new($cmp)
+  $now = [System.Collections.Generic.HashSet[string]]::new($cmp)
+  foreach ($line in $Before) { if (-not [string]::IsNullOrWhiteSpace($line)) { [void]$was.Add($line) } }
+  foreach ($line in $After) { if (-not [string]::IsNullOrWhiteSpace($line)) { [void]$now.Add($line) } }
   $kept = [System.Collections.Generic.List[string]]::new()
   $left = [System.Collections.Generic.List[string]]::new()
   $removed = [System.Collections.Generic.List[string]]::new()
