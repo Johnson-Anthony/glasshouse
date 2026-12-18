@@ -341,6 +341,31 @@ describe("outer columns", () => {
     expect(contexts).toEqual([]);
   });
 
+  it("work from the keyboard once a row has the focus: Enter opens, the menu keys open its menu, Escape leaves", async () => {
+    const home = vi.fn();
+    const { setRegionHome } = await import("./regions");
+    setRegionHome(home);
+    await mount();
+    const press = (el: HTMLElement, k: string, mods: KeyboardEventInit = {}) => act(() => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...mods }));
+    });
+    const beta = outerRow(0, "Beta");
+    // Not in the Tab order, but a click or a screen reader's cursor can
+    // put the focus there.
+    expect(beta.tabIndex).toBe(-1);
+    press(beta, "Enter");
+    expect(onNavigate.mock.calls).toEqual([["/h/Beta"]]);
+    press(outerRow(0, "m.md"), "F10", { shiftKey: true });
+    press(beta, "ContextMenu");
+    expect(onPathContext.mock.calls).toEqual([["/h/m.md", false], ["/h/Beta", true]]);
+    press(beta, "Escape");
+    expect(home).toHaveBeenCalledTimes(1);
+    // Other keys are left to the window.
+    press(beta, "a");
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    setRegionHome(null);
+  });
+
   it("navigate on a click: a parent folder row, or the preview into the focused folder", async () => {
     await mount();
     act(() => { outerRow(0, "Beta").click(); });

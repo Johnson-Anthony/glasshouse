@@ -470,6 +470,34 @@ async function checkPage(cdp, base) {
   ok("demo: Go to Path with a file opens its folder with the file selected", same(pane.revealed, [["todo.txt"], true, true]), JSON.stringify(pane.revealed));
   ok("demo: Miller columns multi-select, file menu, Esc closes then deselects",
     same(pane.miller, [["budget-2026.ods", "todo.txt"], true, ["budget-2026.ods", "todo.txt"], [], "Documents"]), JSON.stringify(pane.miller));
+  // A narrow window in a deep folder with long names: the path bar shrinks,
+  // and the search box, the Inspector and the window buttons stay on screen.
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 760, height: 600, deviceScaleFactor: 1, mobile: false });
+  const narrow = await js(`(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (cond, ms = 3000) => { for (let t = 0; t < ms && !cond(); t += 50) await sleep(50); return cond(); };
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    let dir = "/home/demo";
+    for (const name of ["a-folder-with-a-rather-long-name", "another-folder-whose-name-goes-on-and-on", "quarterly-reports-and-their-attachments-2026", "the-last-one-in-this-long-chain"]) {
+      dir += "/" + name;
+      await invoke("make_dir", { path: dir });
+    }
+    await invoke("write_text", { path: dir + "/a-file-whose-name-is-also-long-enough-to-matter.txt", content: "x", create: true }).catch(() => {});
+    document.querySelector(".pane").focus();
+    document.querySelector(".pane").dispatchEvent(new KeyboardEvent("keydown", { key: "l", code: "KeyL", ctrlKey: true, bubbles: true }));
+    const prompt = () => document.querySelector("input[placeholder='/… or ~/…']");
+    await until(() => !!prompt());
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(prompt(), dir);
+    prompt().dispatchEvent(new Event("input", { bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await until(() => document.querySelector(".breadcrumb .crumb.last")?.textContent === "the-last-one-in-this-long-chain");
+    await sleep(100);
+    const right = sel => Math.round(document.querySelector(sel)?.getBoundingClientRect().right ?? -1);
+    return { width: innerWidth, app: right(".app"), search: right(".search"), inspector: right(".inspector"), close: right(".wc.close"), status: right(".statusbar"),
+      crumb: document.querySelector(".breadcrumb .crumb.last")?.textContent };
+  })()`);
+  const inside = ["app", "search", "inspector", "close", "status"].every(k => narrow[k] > 0 && narrow[k] <= narrow.width);
+  ok("demo: a long path in a narrow window keeps the page to the window's width", inside && narrow.crumb === "the-last-one-in-this-long-chain", JSON.stringify(narrow));
   errors.push(...errors.splice(errorsBefore).filter(e => !e.includes("/favicon.ico")));
 
   ok("no console errors", errors.length === 0, errors.slice(0, 5).join(" | "));
@@ -814,11 +842,13 @@ async function checkA11y(cdp, base, dump) {
   await press(cdp, "F6");
   const keptF6 = await inXterm();
   ok("in the terminal, plain F6 stays with the program", opened && keptF6, `opened ${opened}, after F6 ${await regionNow()}`);
+  // The region before the terminal's screen is its own tab strip.
   await press(cdp, "F6", { shift: true });
   const leftTo = await regionNow();
+  const onStrip = await evaluate(cdp, `!!document.activeElement?.closest(".term-head")`);
   await press(cdp, "F6");
   const backIn = await inXterm();
-  ok("Shift+F6 leaves it for the previous region, and F6 from there comes back in", leftTo === "inspector" && backIn, `${leftTo}, back ${backIn}`);
+  ok("Shift+F6 leaves it for the terminal's tab strip, and F6 from there comes back in", leftTo === "tabs" && onStrip && backIn, `${leftTo}, strip ${onStrip}, back ${backIn}`);
   await press(cdp, "`", { ctrl: true });
   t = await when(onList);
   ok("Ctrl+` closes the terminal, the focus back on the list", onList(t) && !(await evaluate(cdp, `!!document.querySelector(".term-drawer.open")`)), t.focused?.role);

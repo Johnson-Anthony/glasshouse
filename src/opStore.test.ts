@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isCancelled, OpStore } from "./opStore";
 import { formatCount } from "./locale";
-import { progressText } from "./OpsTray";
+import { noteText, progressText } from "./OpsTray";
 
 function store() {
   const cancelled: string[] = [];
@@ -108,7 +108,7 @@ describe("an op's questions and notes", () => {
     const { s } = store();
     let answer!: (a: string) => void;
     const id = s.track(s.begin("copying dir", "bytes", () => new Promise<string>(r => { answer = r; })));
-    s.progress({ op_id: id, done: 512, total: 1024, note: "skipped 1" });
+    s.progress({ op_id: id, done: 512, total: 1024, note: { kind: "skipped", count: 1 } });
     const asked = s.ask({ op_id: id, ask_id: 1, question: {} });
     expect(s.snapshot()[0].asking).toBe(true);
     expect(progressText(s.snapshot()[0])).toBe("waiting for your answer · skipped 1");
@@ -124,13 +124,21 @@ describe("an op's questions and notes", () => {
     s.progress({ op_id: id, done: 512, total: 1024 });
     expect(s.snapshot()[0].note).toBeNull();
     expect(progressText(s.snapshot()[0])).toBe("50% · 512 bytes of 1.0 kB");
-    s.progress({ op_id: id, done: 512, total: 1024, note: "skipped 3" });
+    s.progress({ op_id: id, done: 512, total: 1024, note: { kind: "skipped", count: 3 } });
     s.progress({ op_id: id, done: 1024, total: 1024 });
-    expect(s.snapshot()[0].note).toBe("skipped 3");
+    expect(s.snapshot()[0].note).toEqual({ kind: "skipped", count: 3 });
     expect(progressText(s.snapshot()[0])).toBe("100% · 1.0 kB of 1.0 kB · skipped 3");
     // The note's number is written as every other count is.
-    s.progress({ op_id: id, done: 1024, total: 1024, note: "skipped 1204" });
+    s.progress({ op_id: id, done: 1024, total: 1024, note: { kind: "skipped", count: 1204 } });
     expect(progressText(s.snapshot()[0])).toBe(`100% · 1.0 kB of 1.0 kB · skipped ${formatCount(1204)}`);
+  });
+
+  it("words a note from its kind and count", () => {
+    expect(noteText({ kind: "skipped", count: 1 })).toBe("skipped 1");
+    expect(noteText({ kind: "files", count: 1 })).toBe("1 file");
+    expect(noteText({ kind: "files", count: 3 })).toBe("3 files");
+    expect(noteText({ kind: "files", count: 1204 })).toBe(`${formatCount(1204)} files`);
+    expect(noteText({ kind: "files", count: 0 })).toBe("0 files");
   });
 });
 

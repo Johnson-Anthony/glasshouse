@@ -9,11 +9,15 @@
 // To a screen reader the parent column is a list named for the parent folder,
 // with the current folder's row marked current. The right column is a list
 // named "Contents of <folder>" for a focused folder, or a group named
-// "Details of <file>" for a focused file. The outer columns don't take the
-// focus: the keys move in the middle column, and a click (or a screen
-// reader's own activation) on an outer row navigates. At the root there's no
-// parent column to read, so it's hidden from assistive technology.
+// "Details of <file>" for a focused file. The outer columns aren't in the
+// Tab order: the keys move in the middle column. An outer row takes the
+// focus from a click or a screen reader's cursor; there Enter (or Space)
+// opens it as a click does, Shift+F10 or the Menu key opens its menu, and
+// Escape goes back to the file list. At the root there's no parent column
+// to read, so it's hidden from assistive technology.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { isContextMenuKey, type MenuAnchor } from "./menuNav";
+import { goHome } from "./regions";
 import { FileName } from "./FileName";
 import { listenHere } from "./events";
 import { unwatchDir, watchDir, type FileEntry } from "./api";
@@ -37,8 +41,8 @@ export interface MillerViewProps {
   tagStore?: Record<string, string[]>;
   onNavigate: (path: string) => void;
   /** A right-click in an outer column: on a row, its path; elsewhere, the
-   *  folder the column lists. */
-  onPathContext?: (e: React.MouseEvent, path: string, isFolder: boolean) => void;
+   *  folder the column lists. Also a row's menu from the keyboard. */
+  onPathContext?: (e: MenuAnchor, path: string, isFolder: boolean) => void;
   /** The middle column: the file pane. */
   children: ReactNode;
 }
@@ -146,14 +150,33 @@ export function MillerView({
     onPathContext?.(e, path, isFolder);
   };
 
+  // A focused outer row's keys: Enter and Space open it, the menu keys open
+  // its menu under it, Escape goes back to the file list.
+  const rowKey = (ev: React.KeyboardEvent<HTMLElement>, e: FileEntry, onClick: () => void) => {
+    if (isContextMenuKey(ev)) {
+      const box = ev.currentTarget.getBoundingClientRect();
+      onPathContext?.({ clientX: box.left + 24, clientY: box.bottom, keyboard: true }, e.path, e.kind === "folder");
+    } else if ((ev.key === "Enter" || ev.key === " ") && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey) {
+      onClick();
+    } else if (ev.key === "Escape") {
+      goHome();
+    } else {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+
   const cwdNorm = normalizePath(cwd);
   const row = (e: FileEntry, onClick: () => void, current = false) => (
     <div key={e.path}
          role="listitem"
+         tabIndex={-1}
          aria-current={current || undefined}
          className={"mrow" + (current ? " hilite" : "") + (e.hidden ? " dim" : "")}
          data-drop-path={e.kind === "folder" ? e.path : undefined}
          onClick={onClick}
+         onKeyDown={ev => rowKey(ev, e, onClick)}
          onContextMenu={ev => menu(ev, e.path, e.kind === "folder")}>
       <span className="mic" aria-hidden="true">{rowIcon(e)}</span>
       <span className="mname"><FileName name={e.name} /></span>

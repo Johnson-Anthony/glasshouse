@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { hashSha256, type FileEntry } from "../api";
 import { FileName } from "../FileName";
+import { shownName } from "../bidi";
 import { isCancelled, runOp } from "../ops";
 import { errText } from "../errors";
 import { useEscapeClose } from "./useEscapeClose";
@@ -40,7 +41,7 @@ export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
     setHashing(true);
     setHashErr(null);
     try {
-      const hex = await runOp(`hashing ${entry.name}`, track => hashSha256(entry.path, track()));
+      const hex = await runOp(`hashing ${shownName(entry.name)}`, track => hashSha256(entry.path, track()));
       setSha(hex);
     } catch (err) {
       if (!isCancelled(err)) setHashErr(errText(err));

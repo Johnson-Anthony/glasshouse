@@ -3,6 +3,7 @@
 
 import { deviceEject, deviceMount, deviceUnmount, type Drive } from "./api";
 import { dialogs } from "./dialogs/DialogHost";
+import { shownName } from "./bidi";
 import { deviceName } from "./devices";
 import { showError } from "./errorDialog";
 import { errKind, errText } from "./errors";
@@ -30,7 +31,7 @@ export async function mountDevice(d: Drive): Promise<string | null> {
 /** Unmounts a volume, or ejects its whole drive. False when it's still
  *  there (the user has been told why: what's using it, for one). */
 export async function removeDevice(d: Drive, action: "Unmount" | "Eject"): Promise<boolean> {
-  const name = deviceName(d);
+  const name = shownName(deviceName(d));
   try {
     if (action === "Eject") await deviceEject(d.id);
     else await deviceUnmount(d.id);

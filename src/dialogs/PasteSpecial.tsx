@@ -2,6 +2,8 @@ import { useState } from "react";
 import { hashSha256, type TransferPolicy, type TransferReport } from "../api";
 import { isCancelled, runOp } from "../ops";
 import { basename } from "../paths";
+import { shownName } from "../bidi";
+import { FileName } from "../FileName";
 import type { SkipReason, TransferItem, TransferOp, TransferStep } from "../transfer";
 import { errText } from "../errors";
 import { pushUndo } from "../state";
@@ -129,7 +131,7 @@ export function PasteSpecialDialog({
       }
       const dst = step.dst;
       // Say so when the item landed under another name or replaced one.
-      const placed = (basename(dst) !== basename(it.path) ? ` as ${basename(dst)}` : "") +
+      const placed = (basename(dst) !== basename(it.path) ? ` as ${shownName(basename(dst))}` : "") +
         (step.replace ? " (old one trashed)" : "");
       working[i] = { ...working[i], state: "running" };
       setRows(working.slice());
@@ -161,7 +163,7 @@ export function PasteSpecialDialog({
           if (it.kind === "folder") {
             working[i] = { ...working[i], state: "ok", message: `copied${note} (dir — not hashed)` };
           } else {
-            const [h1, h2] = await runOp(`verifying ${basename(dst)}`, track =>
+            const [h1, h2] = await runOp(`verifying ${shownName(basename(dst))}`, track =>
               Promise.all([hashSha256(it.path, track()), hashSha256(dst, track())]));
             if (h1 === h2) {
               working[i] = { ...working[i], state: "ok", message: `ok${note} ${h1.slice(0, 12)}…` };
@@ -295,7 +297,7 @@ export function PasteSpecialDialog({
           <div>
             <span style={{ color: "var(--fg-3)" }}>source{items.length === 1 ? "" : "s"}: </span>
             <span>
-              {preview.join(", ")}
+              {preview.map((name, i) => <span key={i}>{i > 0 ? ", " : ""}<FileName name={name} /></span>)}
               {extra > 0 ? ` +${extra} more` : ""}
             </span>
           </div>
@@ -334,7 +336,7 @@ export function PasteSpecialDialog({
             }}>
               <span style={{ color: statusColor(r.state) }}>{statusGlyph(r.state)}</span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {r.name}{r.kind === "folder" ? "/" : ""}
+                <FileName name={r.name} />{r.kind === "folder" ? "/" : ""}
               </span>
               <span style={{
                 overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",

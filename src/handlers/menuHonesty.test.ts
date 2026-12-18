@@ -17,6 +17,8 @@ const dialogs = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 vi.mock("../dialogs/DialogHost", () => ({ dialogs }));
+const clipboard = vi.hoisted(() => ({ copyText: vi.fn(async (_t: string) => true) }));
+vi.mock("../clipboard", async orig => ({ ...(await orig<typeof import("../clipboard")>()), ...clipboard }));
 
 function entry(name: string): FileEntry {
   return { name, path: `/w/${name}`, kind: "text", size: 1, modified_ms: 0, hidden: false, ext: "", is_symlink: false, lossy: false, git: null } as FileEntry;
@@ -112,5 +114,42 @@ describe("menu items say what happened", () => {
     expect(dialogs.showAlert).toHaveBeenCalledWith(expect.objectContaining({
       title: "open in terminal failed", variant: "error", message: "no terminal emulator was found",
     }));
+  });
+});
+
+describe("menu items that do what they say (task 52)", () => {
+  it("Copy Path copies every selected path, one per line", async () => {
+    await run("Copy Path", makeCtx([entry("a.txt"), entry("b.txt"), entry("c.txt")], [0, 2]));
+    expect(clipboard.copyText).toHaveBeenLastCalledWith("/w/a.txt\n/w/c.txt");
+    await run("Copy Path", makeCtx([entry("a.txt")], [0]));
+    expect(clipboard.copyText).toHaveBeenLastCalledWith("/w/a.txt");
+  });
+
+  it("Single Pane hides the sidebar and the Inspector; Tree + Pane + Inspector shows both", async () => {
+    const setTweaks = vi.fn();
+    const tweaks = { showSidebar: true, showInspector: true, showStatusBar: true } as unknown as HandlerCtx["tweaks"];
+    await run("Single Pane", makeCtx([], [], { tweaks, setTweaks }));
+    expect(setTweaks).toHaveBeenLastCalledWith(expect.objectContaining({ showSidebar: false, showInspector: false, showStatusBar: true }));
+    await run("Tree + Pane + Inspector", makeCtx([], [], { tweaks, setTweaks }));
+    expect(setTweaks).toHaveBeenLastCalledWith(expect.objectContaining({ showSidebar: true, showInspector: true }));
+  });
+
+  it("Connect to Server… opens the dialog that connects", async () => {
+    const ctx = makeCtx([], []);
+    await run("Connect to Server…", ctx);
+    expect(ctx.app!.setConnectOpen).toHaveBeenCalledWith("connect");
+  });
+
+  it("Paste as Symlink and Hard Link refuse a path inside an archive, and make nothing", async () => {
+    vi.mocked(api.archiveLocate).mockImplementation(async p =>
+      p.startsWith("/t/a.zip/") ? { file: "/t/a.zip", inner: p.slice("/t/a.zip/".length), cloud: false } : null);
+    for (const label of ["Paste as Symlink", "Paste as Hard Link"]) {
+      await run(label, makeCtx([], [], { clipboardPaths: async () => ["/t/plain", "/t/a.zip/doc.txt"] }));
+      expect(dialogs.showAlert).toHaveBeenLastCalledWith(expect.objectContaining({
+        message: "“doc.txt” is inside “a.zip”, an archive, which is read-only: a link can't point into it. Extract the files first, then link to them.",
+      }));
+    }
+    expect(api.createSymlink).not.toHaveBeenCalled();
+    expect(api.createHardLink).not.toHaveBeenCalled();
   });
 });

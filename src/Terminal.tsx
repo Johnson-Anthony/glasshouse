@@ -17,6 +17,7 @@ import { PromptTracker, followDecision, makeCdCommand } from "./shellCd";
 import { errDetail, errText } from "./errors";
 import { showError } from "./errorDialog";
 import { describeForLog, logWarn } from "./log";
+import { goHome } from "./regions";
 
 export interface TerminalDrawerProps {
   open: boolean;
@@ -333,9 +334,12 @@ function TermPane({ profile, cwd, visible, open, follow, screenReader, height, o
     return () => window.removeEventListener("resize", onWinResize);
   }, []);
 
+  // The shown screen takes the focus, unless the keyboard is on a tab: the
+  // arrow keys there show each tab in turn and stay on the strip.
   useEffect(() => {
     if (!open || !visible) return;
     const t = window.setTimeout(() => {
+      if (document.activeElement?.closest(".term-head [role=tab]")) return;
       try { termRef.current?.focus(); } catch { /* ignore */ }
     }, 200);
     return () => window.clearTimeout(t);
@@ -357,6 +361,8 @@ export function TerminalDrawer({ open, cwd, profile, follow, screenReader = fals
   const [activeKey, setActiveKey] = useState(0);
   const [plusOpen, setPlusOpen] = useState(false);
   const nextKeyRef = useRef(1);
+  const plusRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const handledProfileRef = useRef<ShellProfile | null>(null);
@@ -456,11 +462,96 @@ export function TerminalDrawer({ open, cwd, profile, follow, screenReader = fals
 
   const activeTab = tabs.find(t => t.key === activeKey) ?? null;
 
+  // + with several profiles opens a menu of them; with one, a tab of it.
+  const several = profiles.length > 1;
+
   const handlePlus = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (profiles.length === 0) return;
-    if (profiles.length === 1) { addTab(profiles[0]); return; }
+    if (!several) { addTab(profiles[0]); return; }
     setPlusOpen(v => !v);
+  };
+
+  // The menu takes the focus as it opens, on its first profile, so the
+  // arrow keys work it whichever way it was opened.
+  useEffect(() => {
+    if (plusOpen) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }, [plusOpen]);
+
+  const closeMenu = () => {
+    setPlusOpen(false);
+    plusRef.current?.focus();
+  };
+
+  // Up and Down (Home, End) move through the profiles; Enter or Space opens
+  // one; Escape closes the menu and gives the focus back to +. Stopped here,
+  // so the window's own keys (Escape back to the file list) leave them be.
+  const onMenuKey = (e: React.KeyboardEvent, p: ShellProfile) => {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const n = items.length;
+    const at = items.indexOf(e.currentTarget as HTMLElement);
+    const to = e.key === "ArrowDown" ? (at + 1) % n
+      : e.key === "ArrowUp" ? (at - 1 + n) % n
+      : e.key === "Home" ? 0
+      : e.key === "End" ? n - 1
+      : -1;
+    if (to >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      items[to]?.focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      addTab(p);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu();
+    } else if (e.key === "Tab") {
+      setPlusOpen(false);
+    }
+  };
+
+  // Down on + opens the menu, as on a menu button.
+  const onPlusKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown" || !several || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPlusOpen(true);
+  };
+
+  // A tab closed from the keyboard hands the focus to the tab shown next.
+  const refocusTab = useRef(false);
+  useEffect(() => {
+    if (!refocusTab.current) return;
+    refocusTab.current = false;
+    drawerRef.current?.querySelector<HTMLElement>(".term-head [role=tab][aria-selected=true]")?.focus();
+  }, [tabs]);
+
+  // The tab strip's keys, as the file tabs': Left, Right, Home and End move
+  // along the tabs and show the one reached; Enter and Space show the tab
+  // with the focus. Delete closes it; closing the last one closes the
+  // terminal, and the focus goes back to the file list.
+  const onTabKey = (e: React.KeyboardEvent<HTMLElement>, i: number) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || tabs.length === 0) return;
+    const n = tabs.length;
+    if (e.key === "Delete") {
+      e.preventDefault();
+      if (n === 1) goHome();
+      else refocusTab.current = true;
+      closeTab(tabs[i].key);
+      return;
+    }
+    const to = e.key === "ArrowRight" ? (i + 1) % n
+      : e.key === "ArrowLeft" ? (i - 1 + n) % n
+      : e.key === "Home" ? 0
+      : e.key === "End" ? n - 1
+      : e.key === "Enter" || e.key === " " ? i
+      : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setActiveKey(tabs[to].key);
+    e.currentTarget.closest("[role=tablist]")?.querySelectorAll<HTMLElement>("[role=tab]")[to]?.focus();
   };
 
   const handleExport = (e: React.MouseEvent) => {
@@ -475,56 +566,87 @@ export function TerminalDrawer({ open, cwd, profile, follow, screenReader = fals
     onClose();
   };
 
+  // The drawer is the "Terminal" landmark. Its tab strip and its screen are
+  // two regions for F6 (regions.ts), the strip first: Tab moves between the
+  // strip's controls, and Escape goes back to the file list. A tab is its
+  // label (role "tab"); its close button sits beside it, out of the Tab
+  // order, as in the file tab bar. A mouse press on a tab leaves the focus
+  // where it was, and the shown screen then takes it. Closed, the drawer
+  // only slides out of view, so it's hidden from screen readers too.
   return (
-    <div ref={drawerRef} className={"term-drawer" + (open && placed ? " open" : "")} style={{ height }} role="region" aria-label="Terminal" data-region="terminal">
+    <div ref={drawerRef} className={"term-drawer" + (open && placed ? " open" : "")} style={{ height }} role="region" aria-label="Terminal" aria-hidden={open ? undefined : true}>
       <div className="term-resize" onMouseDown={onDragStart} title="drag to resize" />
-      <div className="term-head">
-        {tabs.map(t => {
-          const isActive = t.key === activeKey;
-          return (
-            <div
-              key={t.key}
-              className={"ttab" + (isActive ? " active" : "") + (t.dead ? " dead" : "")}
-              onClick={() => setActiveKey(t.key)}
-              onAuxClick={e => { if (e.button === 1) closeTab(t.key); }}
-              title={t.profile.label + (t.dead ? " (exited)" : "")}
-            >
-              <span>{ttabPrefix(t.profile)} · {ttabLabel(t.profile)}</span>
-              <span
-                className="close"
-                title="close tab"
-                onClick={e => { e.stopPropagation(); closeTab(t.key); }}
-              >×</span>
-            </div>
-          );
-        })}
-        <div
-          className="ttab plus"
-          title="new terminal tab (Ctrl+Shift+`)"
-          onMouseDown={e => e.stopPropagation()}
-          onClick={handlePlus}
-        >
-          +
+      <div className="term-head" data-region="tabs">
+        <div className="ttab-list" role="tablist" aria-label="Terminal tabs">
+          {tabs.map((t, i) => {
+            const isActive = t.key === activeKey;
+            const name = `${ttabPrefix(t.profile)} · ${ttabLabel(t.profile)}`;
+            return (
+              <div
+                key={t.key}
+                role="presentation"
+                className={"ttab" + (isActive ? " active" : "") + (t.dead ? " dead" : "")}
+                onMouseDown={e => { if (e.button === 0) e.preventDefault(); }}
+                onClick={() => setActiveKey(t.key)}
+                onAuxClick={e => { if (e.button === 1) closeTab(t.key); }}
+                title={t.profile.label + (t.dead ? " (exited)" : "")}
+              >
+                <span
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={t.dead ? `${name} (exited)` : undefined}
+                  tabIndex={isActive ? 0 : -1}
+                  onKeyDown={e => onTabKey(e, i)}
+                >{name}</span>
+                <button
+                  type="button"
+                  className="close plain-btn"
+                  tabIndex={-1}
+                  title="close tab"
+                  aria-label={`Close ${name}`}
+                  onClick={e => { e.stopPropagation(); closeTab(t.key); }}
+                >×</button>
+              </div>
+            );
+          })}
+        </div>
+        <span className="term-plus">
+          <button
+            ref={plusRef}
+            type="button"
+            className="ttab plus plain-btn"
+            title="new terminal tab (Ctrl+Shift+`)"
+            aria-label="New terminal tab"
+            aria-haspopup={several ? "menu" : undefined}
+            aria-expanded={several ? plusOpen : undefined}
+            onMouseDown={e => { e.stopPropagation(); if (e.button === 0) e.preventDefault(); }}
+            onClick={handlePlus}
+            onKeyDown={onPlusKey}
+          >+</button>
           {plusOpen && (
-            <div className="term-plus-menu" onMouseDown={e => e.stopPropagation()}>
+            <div ref={menuRef} className="term-plus-menu" role="menu" aria-label="New terminal tab" onMouseDown={e => e.stopPropagation()}>
               {profiles.map(p => (
-                <div
+                <button
                   key={p.id}
-                  className="item"
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="item plain-btn"
                   onClick={e => { e.stopPropagation(); addTab(p); }}
+                  onKeyDown={e => onMenuKey(e, p)}
                 >
                   {ttabPrefix(p)} · {ttabLabel(p)}
-                </div>
+                </button>
               ))}
             </div>
           )}
-        </div>
+        </span>
         <div className="right">
           <button type="button" className="plain-btn" title="open in external terminal" aria-label="Open in an external terminal" onClick={handleExport}>↗</button>
           <button type="button" className="plain-btn" title="close (Ctrl+`)" aria-label="Close the terminal" onClick={handleClose}>×</button>
         </div>
       </div>
-      <div className="term-stack">
+      <div className="term-stack" data-region="terminal">
         {tabs.map(t => (
           <TermPane
             key={t.key}

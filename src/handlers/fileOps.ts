@@ -17,7 +17,7 @@ import { isCancelled, runOp } from "../ops";
 import { type TransferOp, runTransfer, type TransferItem, type TransferResult } from "../transfer";
 import type { PasteSpecialItem } from "../dialogs/PasteSpecial";
 import type { Handler } from "./types";
-import { clearAllTags, copyWslPath, removeTagPrompt, revealInFileManager, runGitAction, selectedOrFirst, showBlame } from "./helpers";
+import { clearAllTags, copyWslPaths, pathLines, removeTagPrompt, revealInFileManager, runGitAction, selectedOrFirst, showBlame } from "./helpers";
 import { showLeftOut } from "./archive";
 import { afterPaste, copyFiles, copyText, filesToPaste } from "../clipboard";
 import { errDetail, errKind, errText } from "../errors";
@@ -382,14 +382,17 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
       if (firstPath) await revealInFileManager(activeHandle, firstPath);
       return true;
     }
+    // Every selected item's path, one per line, as Explorer's Copy as Path
+    // and Nautilus' Copy do.
     case "Copy Path": {
-      if (firstPath) await copyText(firstPath);
+      const paths = selectedOrFirst(ctx);
+      if (paths.length > 0) await copyText(pathLines(paths));
       return true;
     }
     case "Copy as WSL Path":
     case "Copy Path (WSL)": {
-      if (!firstPath) return true;
-      await copyWslPath(firstPath);
+      const paths = selectedOrFirst(ctx);
+      if (paths.length > 0) await copyWslPaths(paths);
       return true;
     }
     case "Add Tag…": {
@@ -444,7 +447,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
     case "Checksum (SHA256)": {
       if (!firstPath) return true;
       try {
-        const hex = await runOp(`hashing ${basename(firstPath)}`, track => hashSha256(firstPath, track()));
+        const hex = await runOp(`hashing ${shownName(basename(firstPath))}`, track => hashSha256(firstPath, track()));
         if (await copyText(hex)) dialogs.showToast({ message: `sha256 copied: ${hex.slice(0, 16)}…`, variant: "success" });
       } catch (err) {
         if (isCancelled(err)) return true;

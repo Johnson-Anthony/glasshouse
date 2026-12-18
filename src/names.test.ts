@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NameSet, checkRenames, freeNewName, nameProblem, orderRenames, renameFailure, renameStepsProblem, reverseRenameSteps,
-  runRenameSteps, type RenameMove, type RenameStep,
+  runRenameSteps, takenProblem, type RenameMove, type RenameStep,
 } from "./names";
 
 /** Apply rename steps to a list of names, failing on any overwrite. */
@@ -20,9 +20,18 @@ function simulate(names: string[], steps: RenameMove[], windows: boolean): strin
 }
 
 describe("NameSet", () => {
-  it("ignores case on Windows only", () => {
+  it("ignores case on Windows, and on Linux in a folder with Windows' rules", () => {
     expect(new NameSet(["README.md"], true).has("readme.MD")).toBe(true);
     expect(new NameSet(["README.md"], false).has("readme.md")).toBe(false);
+    // A FAT, exFAT or SMB folder on Linux (winNames): the drive takes no
+    // two names that differ only by case.
+    expect(new NameSet(["README.md"], false, true).has("readme.md")).toBe(true);
+  });
+
+  it("lets an entry on a FAT drive be renamed to its own name in another case", () => {
+    const fat = new NameSet(["Notes.txt", "other.txt"], false, true);
+    expect(nameProblem("notes.txt", fat, "Notes.txt")).toBeNull();
+    expect(nameProblem("OTHER.txt", fat, "Notes.txt")).toBe(takenProblem("OTHER.txt"));
   });
 });
 
@@ -78,8 +87,8 @@ describe("nameProblem", () => {
     expect(nameProblem("aux.txt", stick)).toBe('"aux" is a reserved name on this drive');
     expect(nameProblem("x/y", stick)).toBe("a name can't contain /");
     expect(nameProblem("b.txt", stick)).toBeNull();
-    // Linux's own case rule stays: the set only adds the name rules.
-    expect(nameProblem("A.txt", stick)).toBeNull();
+    // The drive ignores case, so "A.txt" is taken by "a.txt" (task 52).
+    expect(nameProblem("A.txt", stick)).toBe('"A.txt" already exists here');
   });
 });
 

@@ -55,7 +55,7 @@ export interface AppCommands {
   setBookmarkManagerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setBulkRenameItems: React.Dispatch<React.SetStateAction<BulkRenameItem[] | null>>;
   setCheatsheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setConnectOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setConnectOpen: React.Dispatch<React.SetStateAction<false | "connect" | "save">>;
   setFolderPicker: React.Dispatch<React.SetStateAction<{ initialPath?: string | undefined; title?: string | undefined; onPick: (p: string) => void; } | null>>;
   setManageRemotesOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setPalOpen: React.Dispatch<React.SetStateAction<boolean>>;

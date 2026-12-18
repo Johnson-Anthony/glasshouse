@@ -17,8 +17,12 @@
 //!   screen starts from the plugin's cache, the screen's size: it's given
 //!   the kept size and place instead (`reopened`).
 //!
-//! A window made full screen by the window manager's own shortcut isn't
-//! known here until it has already been resized, so it isn't covered.
+//! A window made full screen by the window manager's own shortcut (GNOME,
+//! Plasma, X11 window managers) is known here only once it has been resized,
+//! when the plugin has already taken the screen's size. So each window's
+//! last size and place while it isn't full screen is noted as it changes
+//! (`Windowed`), and a window found full screen that the app didn't put
+//! there is kept with that, as one the app did.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -36,9 +40,89 @@ struct Kept {
     seen: bool,
 }
 
-/// The windows that went full screen and haven't come back, by label.
+/// The windows that went full screen and haven't come back, by label; and
+/// each window's last size and place while it wasn't full screen.
 #[derive(Default)]
-pub struct Fullscreen(Mutex<HashMap<String, Kept>>);
+pub struct Fullscreen(Mutex<HashMap<String, Kept>>, Mutex<HashMap<String, Windowed>>);
+
+/// A window's last size and place while it wasn't full screen, as the
+/// plugin would save it: the inner size and outer place of the window when
+/// it was last neither maximized nor full screen, and whether it is
+/// maximized now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Windowed {
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+    maximized: bool,
+}
+
+/// What a window looks like at one resize or move, for `Windowed::note`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Shape {
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+    maximized: bool,
+    /// It covers its whole monitor: full screen, or about to be (the window
+    /// manager's resize can come before its full-screen state does).
+    covers_monitor: bool,
+}
+
+impl Windowed {
+    /// `self` after the window was seen as `shape` (not full screen). A
+    /// maximized window keeps its earlier size, as the plugin does; a
+    /// window covering its monitor tells nothing, since it may be on its
+    /// way into full screen.
+    fn note(prev: Option<Windowed>, shape: Shape) -> Option<Windowed> {
+        if shape.covers_monitor {
+            return prev;
+        }
+        if shape.maximized {
+            return prev.map(|w| Windowed { maximized: true, ..w });
+        }
+        if shape.width == 0 || shape.height == 0 {
+            return prev;
+        }
+        Some(Windowed { width: shape.width, height: shape.height, x: shape.x, y: shape.y, maximized: false })
+    }
+
+    /// The plugin's entry for this window: `template` (what the plugin's
+    /// file has for it, if anything) with this size and place.
+    fn entry(&self, template: Option<Value>) -> Value {
+        let mut e = template.filter(Value::is_object).unwrap_or_else(|| {
+            serde_json::json!({ "prev_x": 0, "prev_y": 0, "visible": true, "decorated": false, "fullscreen": false })
+        });
+        let m = e.as_object_mut().expect("an object");
+        m.insert("width".into(), self.width.into());
+        m.insert("height".into(), self.height.into());
+        m.insert("x".into(), self.x.into());
+        m.insert("y".into(), self.y.into());
+        m.insert("maximized".into(), self.maximized.into());
+        m.insert("fullscreen".into(), false.into());
+        e
+    }
+}
+
+/// `window` as it is now, for `Windowed::note`.
+fn shape_of(window: &WebviewWindow) -> Option<Shape> {
+    let size = window.inner_size().ok()?;
+    let at = window.outer_position().unwrap_or_default();
+    let covers_monitor = window.current_monitor().ok().flatten().is_some_and(|m| {
+        let (ms, mp) = (m.size(), m.position());
+        size.width >= ms.width && size.height >= ms.height && at.x <= mp.x && at.y <= mp.y
+    });
+    Some(Shape {
+        width: size.width,
+        height: size.height,
+        x: at.x,
+        y: at.y,
+        maximized: window.is_maximized().unwrap_or(false),
+        covers_monitor,
+    })
+}
 
 /// Whether `window` is full screen now. On Linux this is the window
 /// manager's answer: tao only remembers what the app last asked for, so a
@@ -106,12 +190,19 @@ pub fn on_window_event(app: &AppHandle, label: &str, event: &tauri::WindowEvent)
         return;
     };
     match event {
-        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. } => {
+        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) | tauri::WindowEvent::CloseRequested { .. } => {
+            let window = app.get_webview_window(label);
+            let now = window.as_ref().is_some_and(is_fullscreen_now);
             let mut kept = lock(&state.0);
             let Some(k) = kept.get_mut(label) else {
+                // Not one the app made full screen: note its windowed size,
+                // or, if the window manager made it full screen, keep it.
+                drop(kept);
+                if let Some(w) = window.filter(|_| !matches!(event, tauri::WindowEvent::CloseRequested { .. })) {
+                    follow_windowed(app, state.inner(), &w, now);
+                }
                 return;
             };
-            let now = app.get_webview_window(label).is_some_and(|w| is_fullscreen_now(&w));
             match step(k.seen, now) {
                 Step::Seen => k.seen = true,
                 Step::Left => {
@@ -126,9 +217,34 @@ pub fn on_window_event(app: &AppHandle, label: &str, event: &tauri::WindowEvent)
             if kept.get(label).is_some_and(|k| !k.seen) {
                 kept.remove(label);
             }
+            lock(&state.1).remove(label);
         }
         _ => {}
     }
+}
+
+/// A window the app didn't make full screen was resized or moved: note its
+/// windowed size and place, or, when it's full screen now (the window
+/// manager's own shortcut), keep it with the last of those, so it's saved
+/// at that size if it's closed or quit that way.
+fn follow_windowed(app: &AppHandle, state: &Fullscreen, window: &WebviewWindow, fullscreen_now: bool) {
+    let label = window.label();
+    if !fullscreen_now {
+        if let Some(shape) = shape_of(window) {
+            let mut windowed = lock(&state.1);
+            match Windowed::note(windowed.get(label).copied(), shape) {
+                Some(w) => windowed.insert(label.to_string(), w),
+                None => windowed.remove(label),
+            };
+        }
+        return;
+    }
+    let Some(w) = lock(&state.1).get(label).copied() else {
+        return;
+    };
+    let template = state_file(app).and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| entry_of(&t, label));
+    lock(&state.0).insert(label.to_string(), Kept { entry: w.entry(template), seen: true });
+    log::info!("full screen: {label} was made full screen by the window manager; its earlier size is kept");
 }
 
 /// What a resize or a close request says about a window that asked for
@@ -158,6 +274,13 @@ pub fn at_exit(app: &AppHandle) {
     let Some(state) = app.try_state::<Fullscreen>() else {
         return;
     };
+    // A window the window manager made full screen whose last resize came
+    // before its full-screen state did: kept now, from its windowed size.
+    for (label, w) in app.webview_windows() {
+        if !lock(&state.0).contains_key(&label) && is_fullscreen_now(&w) {
+            follow_windowed(app, state.inner(), &w, true);
+        }
+    }
     let back: Vec<(String, Value)> = lock(&state.0)
         .drain()
         .filter(|(label, k)| match app.get_webview_window(label) {
@@ -317,6 +440,52 @@ mod tests {
         assert_eq!(step(true, true), Step::Wait);
         // It left: the plugin follows its size again, nothing to put back.
         assert_eq!(step(true, false), Step::Left);
+    }
+
+    fn shape(width: u32, height: u32, x: i32, y: i32, maximized: bool, covers_monitor: bool) -> Shape {
+        Shape { width, height, x, y, maximized, covers_monitor }
+    }
+
+    #[test]
+    fn a_window_s_windowed_size_is_followed_until_the_window_manager_makes_it_full_screen() {
+        let w = |width, height, x, y, maximized| Some(Windowed { width, height, x, y, maximized });
+        // Resized and moved as a window.
+        let mut now = Windowed::note(None, shape(1280, 800, 120, 90, false, false));
+        assert_eq!(now, w(1280, 800, 120, 90, false));
+        now = Windowed::note(now, shape(1300, 820, 100, 80, false, false));
+        assert_eq!(now, w(1300, 820, 100, 80, false));
+        // Maximized: the earlier size stays, as the plugin keeps it.
+        now = Windowed::note(now, shape(2880, 1760, 0, 40, true, false));
+        assert_eq!(now, w(1300, 820, 100, 80, true));
+        // Back from maximized.
+        now = Windowed::note(now, shape(1300, 820, 100, 80, false, false));
+        assert_eq!(now, w(1300, 820, 100, 80, false));
+        // The window manager's resize into full screen can come before its
+        // full-screen state: a window covering the monitor tells nothing.
+        now = Windowed::note(now, shape(2880, 1800, 0, 0, false, true));
+        assert_eq!(now, w(1300, 820, 100, 80, false));
+        // Nothing measured yet.
+        assert_eq!(Windowed::note(None, shape(0, 0, 0, 0, false, false)), None);
+        assert_eq!(Windowed::note(None, shape(900, 600, 0, 0, true, false)), None);
+    }
+
+    #[test]
+    fn a_window_made_full_screen_by_the_window_manager_is_saved_at_its_windowed_size() {
+        let w = Windowed { width: 1300, height: 820, x: 100, y: 80, maximized: false };
+        // The plugin's own entry for it, with the screen's size, is the
+        // template: what it holds besides the size stays.
+        let plugin = entry(2880, 1800, 0, 0, false);
+        let kept = w.entry(Some(plugin));
+        assert_eq!(kept, entry(1300, 820, 100, 80, false));
+        // At exit that's what goes back into the file.
+        let at_exit = json!({ "main": entry(2880, 1800, 0, 0, false) }).to_string();
+        let fixed: Value = serde_json::from_str(&restore_entries(&at_exit, &[("main".to_string(), kept)]).unwrap()).unwrap();
+        assert_eq!(geometry_of(&fixed["main"]), Some(Geometry { width: 1300, height: 820, x: 100, y: 80, maximized: false }));
+        // With nothing in the file yet, an entry the plugin can read.
+        let fresh = Windowed { maximized: true, ..w }.entry(None);
+        assert_eq!(geometry_of(&fresh), Some(Geometry { width: 1300, height: 820, x: 100, y: 80, maximized: true }));
+        assert_eq!(fresh["fullscreen"], json!(false));
+        assert_eq!(fresh["visible"], json!(true));
     }
 
     #[test]
