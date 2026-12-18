@@ -177,6 +177,10 @@ html, body {
      own the 1fr — with a trailing auto row the StatusBar landed in the 1fr
      and left a dead band below it in sparse directories.) */
   grid-template-rows: auto auto auto 1fr auto;
+  /* The one column is the window's width: as an implicit auto column it grew
+     to the toolbar's min-content, every crumb of a long path side by side,
+     and pushed the search box, the Inspector and the window buttons out. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--bg-0);
   border: 1px solid var(--accent);
   border-radius: calc(10px * var(--rk, 1));
