@@ -1119,6 +1119,9 @@ pub fn set_permissions(path: String, mode: u32) -> Result<(), AppError> {
 /// symlink_file. Requires developer mode or admin on pre-1703 Windows.
 #[tauri::command(async)]
 pub fn create_symlink(target: String, link_path: String) -> Result<(), AppError> {
+    if let Some(why) = name_problem_at(&link_path) {
+        return Err(AppError::bad_name(Action::Link, &link_path, &why));
+    }
     let fail = |e: std::io::Error| AppError {
         detail: format!("symlink {} -> {}: {}", link_path, target, e),
         ..AppError::io(Action::Link, &link_path, &e)
@@ -1143,6 +1146,9 @@ pub fn create_symlink(target: String, link_path: String) -> Result<(), AppError>
 /// the same volume; errors otherwise.
 #[tauri::command(async)]
 pub fn create_hard_link(target: String, link_path: String) -> Result<(), AppError> {
+    if let Some(why) = name_problem_at(&link_path) {
+        return Err(AppError::bad_name(Action::Link, &link_path, &why));
+    }
     std::fs::hard_link(&target, &link_path).map_err(|e| AppError {
         detail: format!("hard_link {} -> {}: {}", link_path, target, e),
         ..AppError::io(Action::Link, &link_path, &e)
