@@ -91,6 +91,7 @@ jobs:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri build --debug --bundles nsis,msi
+        id: bundle
       - name: Uninstalling puts the folder default back
         shell: pwsh
         run: ./scripts/installers-check.ps1
@@ -100,6 +101,28 @@ jobs:
         with:
           name: msi-logs
           path: ${{ runner.temp }}/msi-*.log
+          if-no-files-found: ignore
+      # release.yml's smoke test of the installers, on these debug ones, so
+      # the script runs on every push and not first at a release: install,
+      # a short flow on the installed app, uninstall, nothing left behind.
+      - name: Install tauri-driver
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        run: cargo install tauri-driver --version 2.1.0 --locked
+      - name: Match msedgedriver to the WebView2 Runtime
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        shell: pwsh
+        run: ./e2e/edgedriver.ps1
+      - name: Release smoke test of the installers (NSIS and MSI)
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: ./scripts/release-smoke-windows.ps1 -Bundle src-tauri/target/debug/bundle -Version (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version -Artifacts "$env:RUNNER_TEMP/release-smoke"
+      - name: Keep the release smoke test's artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke-installers
+          path: ${{ runner.temp }}/release-smoke/
           if-no-files-found: ignore
 
   # Lints every workflow, with shellcheck (preinstalled on the runner) on each
