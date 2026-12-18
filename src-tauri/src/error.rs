@@ -136,7 +136,11 @@ impl AppError {
     /// because " (`winpath::name_problem`).
     pub fn bad_name(action: Action, path: impl AsRef<Path>, why: &str) -> Self {
         let path = path.as_ref();
-        let message = format!("Couldn't {} because {why}.", action.phrase(&quoted_name(path)));
+        // The name as written: on Windows a `Path` names `…\a:b` "b".
+        let raw = path.to_string_lossy();
+        let name = crate::winpath::last_name(&raw, cfg!(windows));
+        let shown = if name.is_empty() { quoted_name(path) } else { format!("“{name}”") };
+        let message = format!("Couldn't {} because {why}.", action.phrase(&shown));
         AppError::new(Kind::BadName, Some(path), message, format!("{}: {why}", path.display()))
     }
 

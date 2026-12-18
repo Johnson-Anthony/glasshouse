@@ -66,6 +66,31 @@ fn name_problem_words_what_name_ok_refuses() {
     assert_eq!(name_problem("nul", "on Windows").unwrap(), "\"nul\" is a reserved name on Windows");
 }
 
+/// A new entry's name is taken from the path as written, on any OS: a `Path`
+/// on Windows would read `a:b` as drive `a:` and name `b`.
+#[test]
+fn the_last_name_is_split_from_the_path_as_written() {
+    let win = |raw| last_name(raw, true);
+    assert_eq!(win(r"C:\Users\me\a:b"), "a:b");
+    assert_eq!(win("a:b"), "a:b");
+    assert_eq!(win(r"C:\Users\me\new folder\"), "new folder");
+    assert_eq!(win("C:/Users/me/CON.txt"), "CON.txt");
+    assert_eq!(win(r"\\?\C:\Users\me\notes."), "notes.");
+    assert_eq!(win(r"\\server\share\x|y"), "x|y");
+    assert_eq!(win(r"Z:\what?"), "what?");
+    assert_eq!(win(""), "");
+    // On Linux a backslash is part of a name (a FAT drive then refuses it).
+    assert_eq!(last_name(r"/media/stick/a\b", false), r"a\b");
+    assert_eq!(last_name("/media/stick/a:b/", false), "a:b");
+    // Each through name_problem, as make_dir, rename_entry and write_text check it.
+    let says = |raw| name_problem(win(raw), "on Windows");
+    assert_eq!(says(r"C:\d\a:b").as_deref(), Some("a name can't contain : on Windows"));
+    assert_eq!(says(r"C:\d\nul.txt").as_deref(), Some("\"nul\" is a reserved name on Windows"));
+    assert_eq!(says(r"C:\d\a. ").as_deref(), Some("a name can't end with a dot or a space on Windows"));
+    assert_eq!(says(r"C:\d\x*"), Some("a name can't contain * on Windows".into()));
+    assert_eq!(says(r"C:\d\fine.txt"), None);
+}
+
 #[test]
 fn fat_exfat_and_smb_have_windows_names_and_fat_holds_no_links() {
     for fs in ["vfat", "msdos", "exfat", "fuse.exfat", "cifs", "smb3", "smbfs", "VFAT", " exfat "] {
