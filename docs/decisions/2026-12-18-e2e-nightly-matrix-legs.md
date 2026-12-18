@@ -19,7 +19,7 @@ GitHub's runner docs (read on 2026-12-18) list these as standard runners, free a
 ### The legs
 | Leg | Runner | Why |
 |---|---|---|
-| wayland (weston-x11, mutter, kwin, sway) | ubuntu-24.04, the x64 build | The app on Wayland, which no other job covers. See "Wayland" below. |
+| wayland (weston, mutter, kwin, sway) | ubuntu-24.04 (weston: ubuntu-latest, see "The first run"), the x64 build | The app on Wayland, which no other job covers. See "Wayland" below. |
 | linux (ubuntu-latest) | ubuntu-latest (26.04) | The newest Ubuntu's WebKitGTK and GTK. |
 | linux (debian-12) | debian:12 container | The oldest Debian the README's system requirements name (glibc 2.35 and up). |
 | linux (fedora) | fedora:latest container | An RPM distribution with a newer WebKitGTK. Fedora ships WebKitWebDriver only in `webkitgtk6.0` (the GTK 4 build of the same release); whether it drives the 4.1 app is unverified until the first run. |
@@ -44,6 +44,12 @@ The harness got `E2E_COMPOSITOR` (see ARCHITECTURE's e2e section): the composito
 So each Wayland leg skips (Node 22's `--test-skip-pattern`, listed in the job summary) the flows that can't pass there: the clipboard flow on all four, the startup ID on weston, flow 8 on mutter. Everything else must pass. Skipping beats letting them fail every night: a leg that's always red gets ignored, and on kwin the clipboard failure also broke the flows after it. To prove the clipboard on Wayland, a test would type its Ctrl+C, Ctrl+X and Ctrl+V through the compositor (a virtual keyboard with a full keymap, or the compositor's own input injection); that's a follow-up for the test code, not this workflow.
 
 The default `pnpm e2e` (Xvfb, X11) doesn't change: the option is off unless set.
+
+### The first run (run 50405291704, 2026-12-18, main at c29f679)
+Seven legs passed: linux-x64-build, linux-arm64, both Windows legs, and wayland on sway, mutter and kwin. Four failed, none for a reason in the app:
+- **linux (debian-12) and linux (fedora):** the suite passed (22 tests: 21 passed, the FUSE flow skipped itself; WebKitGTK 2.50.6 on Debian 12, 2.54.5 on Fedora 45, whose WebKitWebDriver from `webkitgtk6.0` drove the 4.1 app). The job then failed in setup-node's post step: setup-node v5 turns on a pnpm cache from package.json's `packageManager`, and in the container its save found no store to save ("Path Validation Error"). These legs install nothing, so the two jobs that don't run `pnpm install` now set `package-manager-cache: false`.
+- **linux (ubuntu-latest):** apt had no `webkit2gtk-driver`. Ubuntu 26.04 renamed it `webkitgtk-webdriver` (same source and version as `libwebkit2gtk-4.1-0`, 2.52.6, checked in an ubuntu:26.04 container). The install steps now take `webkit2gtk-driver` when apt has a candidate for it and `webkitgtk-webdriver` otherwise.
+- **wayland (weston):** weston 13.0.0 (Ubuntu 24.04) logged "Detected an unmapped surface or view in the layer list, which should not occur" during split view's tab drag (which starts a Wayland drag-and-drop; weston also logged the missing `dnd-move` cursors), and a second later the app lost its connection ("Error reading events from display: Broken pipe"), so every later flow failed. Weston 14.0.2 passed the same flows here, so the weston leg moved to ubuntu-latest, which has 14.0.2. This is a weston 13 bug as far as the evidence goes; it wasn't reproduced here, since the app would have to be built inside an Ubuntu 24.04 container.
 
 ### Making e2e blocking: a recommendation, not a change
 This task changes no repository settings. The record on 2026-12-18:
