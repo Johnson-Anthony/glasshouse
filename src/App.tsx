@@ -67,7 +67,7 @@ import { useTabLayout } from "./useTabLayout";
 import { useTabMoves } from "./tabMoves";
 import { launchPlan } from "./launch";
 import { canExtractArchive } from "./handlers/archive";
-import { isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
+import { dragOutOfArchive, isKnownInside, realFolder, refusalText, setOpenArchives, validOpenArchives, withoutRefused } from "./archivePlace";
 import { setPreviewPrivate, setThumbSetting, validThumbSetting } from "./thumbs";
 import { revealPath, showBlame } from "./handlers/helpers";
 import { DISPLAY_MODE_KEY, LAYOUT_KEY, displayModeOf, savedDisplayMode, slugify } from "./handlers/view";
@@ -1389,10 +1389,15 @@ export function App() {
             .filter((p): p is string => !!p);
           const stopSwallowing = swallowHandOffClicks();
           // Out of an archive, other apps get copies from the cache, and a
-          // copy, since the archive keeps its files (archivePlace.ts).
+          // copy, since the archive keeps its files; a big one is refused
+          // (archivePlace.ts `dragOutOfArchive`).
           const inArchive = !!handle?.state.archive;
-          (inArchive ? Promise.all(paths.map(p => archiveReadEntry(p))) : Promise.resolve(paths))
-            .then(out => startDragOut(out, copy || inArchive))
+          (inArchive ? dragOutOfArchive(paths, p => archiveReadEntry(p)) : Promise.resolve({ copies: paths }))
+            .then(out => {
+              if ("copies" in out) return startDragOut(out.copies, copy || inArchive);
+              stopSwallowing();
+              dialogs.showToast({ message: out.refused, variant: "info" });
+            })
             .catch(e => {
               stopSwallowing();
               dialogs.showToast({ message: `couldn't drag out: ${errText(e)}`, variant: "error" });

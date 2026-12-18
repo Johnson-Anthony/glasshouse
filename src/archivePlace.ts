@@ -300,6 +300,45 @@ export function bigExtractQuestion(m: { files: number; bytes: number }, free: nu
     : `This will write ${size}${free !== null ? ` (${formatSize(free)} is free where it's going)` : ""}. Extract?`;
 }
 
+// ---------- dragging out of an archive ----------
+
+/** Dragging entries out to another app hands it copies from the cache,
+ *  made before the OS drag can start, while the button is held. Up to this
+ *  much the wait is short; more is refused with a pointer to Copy and
+ *  Extract, which run in the tray with progress. */
+export const DRAG_OUT_MAX_BYTES = 64_000_000;
+
+/** What dragging `paths` (entries inside an archive) out of the window
+ *  comes to: the cache copies to hand the OS, or why not. `copyOut` makes
+ *  one entry's copy (archiveReadEntry); `measure` reads the index only. The
+ *  button let go while the copies were being made (a pointerup or mouseup
+ *  on the window) means no drag: one started then would wait for a press. */
+export async function dragOutOfArchive(
+  paths: readonly string[],
+  copyOut: (path: string) => Promise<string>,
+  measure: (paths: string[]) => Promise<{ bytes: number }> = archiveMeasure,
+): Promise<{ copies: string[] } | { refused: string }> {
+  const { bytes } = await measure([...paths]);
+  const what = paths.length === 1 ? `“${shownName(basename(paths[0]))}”` : `these ${paths.length} items`;
+  if (bytes > DRAG_OUT_MAX_BYTES) {
+    return { refused: `${what} (${formatSize(bytes)}) is too large to drag out of an archive: copy and paste it, or use Extract.` };
+  }
+  let released = false;
+  const onUp = () => { released = true; };
+  window.addEventListener("pointerup", onUp, true);
+  window.addEventListener("mouseup", onUp, true);
+  try {
+    const copies = await Promise.all(paths.map(p => copyOut(p)));
+    if (released) {
+      return { refused: `${what} ${paths.length === 1 ? "wasn't" : "weren't"} ready before the button was let go: drag ${paths.length === 1 ? "it" : "them"} again.` };
+    }
+    return { copies };
+  } finally {
+    window.removeEventListener("pointerup", onUp, true);
+    window.removeEventListener("mouseup", onUp, true);
+  }
+}
+
 /** The question for copying `paths` out of archives into `dstDir`, or null
  *  when none is inside one or it's small enough. */
 export async function extractQuestion(paths: readonly string[], dstDir: string): Promise<string | null> {
