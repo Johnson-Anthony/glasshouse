@@ -173,6 +173,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Windows: a Copy or Cut could fail when another program read the clipboard at the same moment.** The files went on the clipboard without the mark that says copy or move, and a "copy failed" message stayed open. glasshouse now opens the clipboard for a hidden window of its own, which keeps other openers out until the write is done. (Not yet run on Windows outside CI.)
 - **Moving, renaming or updating the AppImage no longer breaks the integration settings:** start it once from its new place (or leave glasshouse running in the background) and the menu entry, "open folders with glasshouse", "show files for other apps" and the dialogs setting follow it.
 - **Alt+Enter in the file list opens Properties.** It used to open the selected folder or file instead.
 - Closing the terminal with Ctrl+` while typing in it puts the keyboard focus back on the file list.
