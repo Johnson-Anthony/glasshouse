@@ -518,6 +518,88 @@ fn set_permissions_applies_the_mode_and_refuses_anything_bigger() {
     assert_eq!(mode(), 0o2750);
 }
 
+/// A link is made as given (a relative target stays relative, one that
+/// doesn't exist yet is fine), and never in place of a name that's taken.
+#[cfg(unix)]
+#[test]
+fn create_symlink_points_where_asked_and_never_replaces_a_name() {
+    let d = Scratch::new("mk-symlink");
+    put(&d.join("target.txt"), "target");
+    std::fs::create_dir(d.join("folder")).unwrap();
+
+    create_symlink(s(&d.join("target.txt")), s(&d.join("to-file"))).unwrap();
+    assert_eq!(read(&d.join("to-file")), "target");
+    create_symlink(s(&d.join("folder")), s(&d.join("to-folder"))).unwrap();
+    assert!(d.join("to-folder").is_dir());
+    create_symlink("not-yet.txt".into(), s(&d.join("dangling"))).unwrap();
+    assert_eq!(std::fs::read_link(d.join("dangling")).unwrap(), Path::new("not-yet.txt"));
+
+    put(&d.join("taken.txt"), "keep me");
+    let err = create_symlink(s(&d.join("target.txt")), s(&d.join("taken.txt"))).unwrap_err();
+    assert_eq!(err.kind, crate::error::Kind::Exists, "{err:?}");
+    assert!(err.detail.contains("taken.txt") && err.detail.contains("target.txt"), "{}", err.detail);
+    assert_eq!(read(&d.join("taken.txt")), "keep me");
+    assert!(!std::fs::symlink_metadata(d.join("taken.txt")).unwrap().file_type().is_symlink());
+}
+
+/// A hard link is the same file under a second name: a write through one
+/// shows through the other. Not for a folder, and never onto a taken name.
+#[test]
+fn create_hard_link_shares_the_file_and_never_replaces_a_name() {
+    let d = Scratch::new("mk-hardlink");
+    put(&d.join("a.txt"), "one");
+    create_hard_link(s(&d.join("a.txt")), s(&d.join("b.txt"))).unwrap();
+    std::fs::write(d.join("b.txt"), "two").unwrap();
+    assert_eq!(read(&d.join("a.txt")), "two");
+
+    put(&d.join("taken.txt"), "keep me");
+    let err = create_hard_link(s(&d.join("a.txt")), s(&d.join("taken.txt"))).unwrap_err();
+    assert_eq!(err.kind, crate::error::Kind::Exists, "{err:?}");
+    assert_eq!(read(&d.join("taken.txt")), "keep me");
+
+    std::fs::create_dir(d.join("folder")).unwrap();
+    assert!(create_hard_link(s(&d.join("folder")), s(&d.join("folder-link"))).is_err());
+    assert!(create_hard_link(s(&d.join("missing.txt")), s(&d.join("c.txt"))).is_err());
+    assert!(std::fs::symlink_metadata(d.join("folder-link")).is_err() && std::fs::symlink_metadata(d.join("c.txt")).is_err());
+}
+
+/// "uid:gid" with numbers, either side may be left out; anything else is
+/// refused before chown runs. Changing to the owner it has always works;
+/// giving a file away needs root, which a test never has.
+#[cfg(unix)]
+#[test]
+fn change_owner_takes_numeric_ids_and_refuses_the_rest() {
+    use std::os::unix::fs::MetadataExt;
+    let d = Scratch::new("chown");
+    let f = d.join("a.txt");
+    put(&f, "a");
+    let meta = std::fs::metadata(&f).unwrap();
+    let (uid, gid) = (meta.uid(), meta.gid());
+    for owner in [format!("{uid}:{gid}"), format!("{uid}:"), format!(":{gid}"), ":".to_string()] {
+        change_owner(s(&f), owner.clone()).unwrap_or_else(|e| panic!("{owner}: {e}"));
+    }
+    let meta = std::fs::metadata(&f).unwrap();
+    assert_eq!((meta.uid(), meta.gid()), (uid, gid));
+
+    assert_eq!(change_owner(s(&f), format!("{uid}")).unwrap_err(), "change_owner: expected 'uid:gid'");
+    assert_eq!(change_owner(s(&f), "root:root".into()).unwrap_err(), "change_owner: non-numeric uid");
+    assert_eq!(change_owner(s(&f), format!("{uid}:wheel")).unwrap_err(), "change_owner: non-numeric gid");
+    assert!(change_owner(s(&d.join("missing")), format!("{uid}:{gid}")).unwrap_err().starts_with("chown "));
+    if unsafe { libc::geteuid() } != 0 {
+        let err = change_owner(s(&f), "0:".into()).unwrap_err();
+        assert!(err.contains("chown") && err.contains("a.txt"), "{err}");
+        assert_eq!(std::fs::metadata(&f).unwrap().uid(), uid);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn change_owner_says_it_is_not_supported() {
+    let d = Scratch::new("chown");
+    put(&d.join("a.txt"), "a");
+    assert_eq!(change_owner(s(&d.join("a.txt")), "0:0".into()).unwrap_err(), "change_owner: not supported on windows");
+}
+
 /// Paths past MAX_PATH, written plain as listings give them: the raw Win32
 /// calls (MoveFileExW, CopyFileW, ReplaceFileW) get the verbatim form, so
 /// they work without the system-wide long-path setting.
