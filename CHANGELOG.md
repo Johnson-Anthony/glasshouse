@@ -174,6 +174,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Windows: uninstalling (the setup.exe installer) could remove another program's entry for folders or drives** when that entry held nothing but a default value that isn't text. The uninstaller now removes such a key only when it holds nothing at all.
 - **View → Layout → Single Pane (F7) hides the sidebar and the Inspector**, and Tree + Pane + Inspector (F3) shows them; the ✓ follows View → Sidebar and View → Inspector.
 - **Copy Path and Copy Path (WSL) copy every selected file's path**, one per line, not just the first.
 - **A window quit while in the desktop's own full screen reopens at its earlier size**, not the size of the screen.
