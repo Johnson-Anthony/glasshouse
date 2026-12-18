@@ -16,6 +16,8 @@ pub mod git;
 pub mod hash;
 pub mod integration;
 #[cfg_attr(windows, allow(dead_code))]
+pub(crate) mod integration_menu;
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) mod integration_portal;
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) mod integration_xdg;
@@ -29,6 +31,7 @@ mod recycle_bin;
 pub mod replace;
 pub mod search;
 pub mod system;
+pub mod thumbnail;
 #[cfg(not(windows))]
 pub(crate) mod terminals;
 pub mod trash;

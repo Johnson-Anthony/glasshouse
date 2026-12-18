@@ -166,6 +166,8 @@ impl Request {
 /// process ends.
 fn run_chooser(exe: &Path, req: &ChooserRequest, job: &Job) -> Result<ChooserAnswer, String> {
     use std::os::unix::process::CommandExt;
+    // Looked up again each time, as for the resident's windows.
+    let exe = crate::startup::program_now(exe)?;
     let mut cmd = crate::child_env::own_command(exe);
     cmd.arg("--chooser")
         .env_remove("DBUS_STARTER_ADDRESS")

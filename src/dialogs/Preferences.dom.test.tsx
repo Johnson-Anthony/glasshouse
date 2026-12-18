@@ -12,12 +12,15 @@ import { FONTS, LOOK_CLASSIC, LOOK_DEFAULTS } from "../look";
 import { exportTheme, getUserThemes, resetUserThemesForTest } from "../userThemes";
 import type { TweakState } from "../components";
 import { STATUS_DEFAULTS, STATUS_ITEMS, STATUS_LEGACY } from "../statusItems";
-import { externalTerminals } from "../api";
+import { externalTerminals, integrationSet, integrationStatus, type IntegrationStatus } from "../api";
 
 // Only the external-terminal test gives an answer; with none the row is left out.
+// Integration likewise, as in a browser, unless a test gives a status.
 vi.mock("../api", async importOriginal => ({
   ...(await importOriginal<typeof import("../api")>()),
   externalTerminals: vi.fn(async () => null),
+  integrationStatus: vi.fn(async () => ({ supported: false, program: null, folders: null, menu: null, fileManager: null, dialogs: null, limits: [] })),
+  integrationSet: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,6 +28,7 @@ vi.mock("../api", async importOriginal => ({
 const START: TweakState = {
   autoUpdate: false,
   openArchives: "here",
+  thumbnails: "local",
   ...LOOK_CLASSIC,
   hidden: false,
   showExtensions: true,
@@ -131,6 +135,39 @@ describe("PreferencesDialog", () => {
     vi.mocked(externalTerminals).mockResolvedValue(null);
   });
 
+  it("integration: the app menu switch shows for an AppImage and says what it did", async () => {
+    const off = { on: false, detail: "An AppImage doesn't add itself to the app menu. This adds a menu entry and an icon for this one.", warning: null };
+    const status: IntegrationStatus = {
+      supported: true,
+      program: "/home/u/Apps/glasshouse.AppImage",
+      folders: { on: false, detail: "Folders open with Files.", warning: null },
+      menu: off,
+      fileManager: null,
+      dialogs: null,
+      limits: [],
+    };
+    vi.mocked(integrationStatus).mockResolvedValueOnce(status);
+    vi.mocked(integrationSet).mockResolvedValueOnce({ ...status, menu: { on: true, detail: "glasshouse is in the app menu, with its icon.", warning: null } });
+    await mount();
+    await category("integration");
+    expect(labels()).toEqual(["add glasshouse to the app menu", "open folders with glasshouse"]);
+    expect(pressed("add glasshouse to the app menu")).toEqual(["off"]);
+    expect(host.textContent).toContain("An AppImage doesn't add itself to the app menu.");
+    await click(button("add glasshouse to the app menu", "on"));
+    expect(integrationSet).toHaveBeenCalledWith("menu", true);
+    expect(pressed("add glasshouse to the app menu")).toEqual(["on"]);
+    expect(host.textContent).toContain("glasshouse is in the app menu, with its icon.");
+    expect(host.textContent).toContain("Settings start /home/u/Apps/glasshouse.AppImage.");
+    act(() => root.unmount());
+
+    // Not an AppImage, and no entry of ours: no row.
+    vi.mocked(integrationStatus).mockResolvedValueOnce({ ...status, menu: null });
+    root = createRoot(host);
+    await mount();
+    await category("integration");
+    expect(labels()).toEqual(["open folders with glasshouse"]);
+  });
+
   it("shows one category at a time, theme first", async () => {
     await mount();
     const nav = [...host.querySelectorAll(".prefs-nav button")].map(b => b.textContent);
@@ -140,7 +177,7 @@ describe("PreferencesDialog", () => {
     await category("text");
     expect(labels()).toEqual(["interface font", "file list font", "code font", "text size", "line spacing", "zoom"]);
     await category("files");
-    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates", "open archives"]);
+    expect(labels()).toEqual(["hidden files", "file extensions", "folders first", "git gutters", "dates", "open archives", "thumbnails"]);
     expect(host.querySelector(".prefs-nav [aria-current=page]")?.textContent).toBe("files");
   });
 

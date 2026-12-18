@@ -125,15 +125,16 @@ pub(crate) fn bus_path(arg: &str) -> Result<String, String> {
     operand_path(arg, Path::new("/"))
 }
 
-/// The program to start for another glasshouse process. An AppImage runs
-/// from a mount that goes away when it exits, so that's `$APPIMAGE`, the
-/// file itself. A binary replaced while running (a rebuild) reads as
-/// `… (deleted)`; the new file at that path is the one to run.
+/// The program to start for another glasshouse process, and the one the
+/// integration settings start. An AppImage runs from a mount that goes
+/// away when it exits, so that's the AppImage file: at `$APPIMAGE`, or
+/// where it was moved to while this process ran (`appimage::Held`). An
+/// error when it's gone. A binary replaced while running (a rebuild) reads
+/// as `… (deleted)`; the new file at that path is the one to run.
 pub(crate) fn self_exe() -> Result<PathBuf, String> {
-    if let Some(app) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
-        if app.is_absolute() && app.is_file() {
-            return Ok(app);
-        }
+    #[cfg(target_os = "linux")]
+    if let Some(image) = appimage::held() {
+        return image.now().ok_or_else(|| image.gone());
     }
     let exe = std::env::current_exe().map_err(|e| format!("can't tell where glasshouse runs from: {e}"))?;
     if cfg!(target_os = "linux") && !exe.exists() {
@@ -144,6 +145,119 @@ pub(crate) fn self_exe() -> Result<PathBuf, String> {
         }
     }
     Ok(exe)
+}
+
+/// Takes hold of the AppImage file this process runs from, if any, so a
+/// move or rename while it runs can be followed (`self_exe`). Call it
+/// first thing, before the file can move.
+#[cfg(target_os = "linux")]
+pub fn hold_appimage() {
+    let _ = appimage::held();
+}
+
+/// Whether this process runs from an AppImage file (`$APPIMAGE`, its own
+/// image's: not one inherited from another AppImage).
+#[cfg(target_os = "linux")]
+pub(crate) fn from_appimage() -> bool {
+    appimage::held().is_some()
+}
+
+/// The program a long-running process (the resident) starts a window or a
+/// dialog with, `taken` being `self_exe` when it started:
+/// - `taken`, while it's a file. An AppImage updated in place (the updater
+///   replaces the file) is the new version there.
+/// - Where this process's own AppImage is now, when it was moved or
+///   renamed: the integration's files are pointed there too.
+/// - The program the integration's files start now: after an update under
+///   another name, the new AppImage pointed them at itself when it started
+///   (`integration::follow`).
+#[cfg(target_os = "linux")]
+pub(crate) fn program_now(taken: &Path) -> Result<PathBuf, String> {
+    if taken.is_file() {
+        return Ok(taken.to_path_buf());
+    }
+    if let Ok(now) = self_exe() {
+        if now != taken && now.is_file() {
+            std::thread::spawn(crate::commands::integration::follow);
+            return Ok(now);
+        }
+    }
+    crate::commands::integration::recorded_program().ok_or_else(|| {
+        format!(
+            "{} isn't there any more, and no other glasshouse is set up: start glasshouse from where it is now, \
+             and the settings in Preferences → Integration follow it",
+            taken.display()
+        )
+    })
+}
+
+/// The AppImage file this process runs from.
+#[cfg(target_os = "linux")]
+mod appimage {
+    use std::fs::File;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    use std::os::unix::io::AsRawFd;
+    use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
+
+    /// `$APPIMAGE` as this process started, and a descriptor of the file
+    /// (`O_PATH`: it reads nothing, and holds nothing open but the name),
+    /// whose `/proc/self/fd` link the kernel keeps on the file's current
+    /// name through a move or rename on the same drive.
+    pub(crate) struct Held {
+        pub started: PathBuf,
+        file: File,
+    }
+
+    pub(crate) fn held() -> Option<&'static Held> {
+        static HELD: OnceLock<Option<Held>> = OnceLock::new();
+        HELD.get_or_init(|| {
+            if !crate::child_env::in_appimage() {
+                return None;
+            }
+            Held::open(PathBuf::from(std::env::var_os("APPIMAGE")?))
+        })
+        .as_ref()
+    }
+
+    impl Held {
+        pub(crate) fn open(started: PathBuf) -> Option<Held> {
+            if !started.is_absolute() {
+                return None;
+            }
+            let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH).open(&started).ok()?;
+            Some(Held { started, file })
+        }
+
+        /// Where the AppImage is now: `started` while that's a file (the
+        /// same one, or a newer one put in its place), else the file's new
+        /// name. None when it was deleted, or moved to another drive (a
+        /// copy, then a delete).
+        pub(crate) fn now(&self) -> Option<PathBuf> {
+            if self.started.is_file() {
+                return Some(self.started.clone());
+            }
+            let link = std::fs::read_link(format!("/proc/self/fd/{}", self.file.as_raw_fd())).ok()?;
+            same_file(&link, &self.file).then_some(link)
+        }
+
+        pub(crate) fn gone(&self) -> String {
+            format!(
+                "glasshouse's AppImage was {}, and it isn't there any more (deleted, or moved to another drive). \
+                 Start it again from where it is now.",
+                self.started.display()
+            )
+        }
+    }
+
+    /// Whether `path` is still `file` (a deleted file's link reads
+    /// `… (deleted)`, which names nothing or something else).
+    fn same_file(path: &Path, file: &File) -> bool {
+        match (std::fs::metadata(path), file.metadata()) {
+            (Ok(a), Ok(b)) => a.is_file() && a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
 }
 
 /// One path or URI from the command line, as an absolute path.
@@ -335,6 +449,38 @@ mod tests {
         assert_eq!(fix_windows_quote("C:\""), "C:\\");
         assert_eq!(fix_windows_quote("C:\\Users\\me\""), "C:\\Users\\me\\");
         assert_eq!(fix_windows_quote("C:\\Users"), "C:\\Users");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_held_appimage_is_followed_through_a_rename_and_lost_when_deleted() {
+        use crate::commands::testing::Scratch;
+        let root = Scratch::new("held-appimage");
+        let first = root.join("Apps/glasshouse.AppImage");
+        std::fs::create_dir_all(first.parent().unwrap()).unwrap();
+        std::fs::write(&first, b"one").unwrap();
+        assert!(appimage::Held::open(PathBuf::from("rel/glasshouse.AppImage")).is_none());
+        let held = appimage::Held::open(first.clone()).unwrap();
+        assert_eq!(held.now(), Some(first.clone()));
+
+        // Moved (and renamed) to another folder on the same drive.
+        let moved = root.join("Other/gh-0.3.AppImage");
+        std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+        std::fs::rename(&first, &moved).unwrap();
+        assert_eq!(held.now(), Some(moved.clone()));
+
+        // A file put at the old name (an update in place) wins: it's the
+        // newer one.
+        std::fs::write(&first, b"two").unwrap();
+        assert_eq!(held.now(), Some(first.clone()));
+        std::fs::remove_file(&first).unwrap();
+
+        // Deleted: nothing, even with another file now at the moved name.
+        std::fs::remove_file(&moved).unwrap();
+        assert_eq!(held.now(), None);
+        std::fs::write(&moved, b"three").unwrap();
+        assert_eq!(held.now(), None);
+        assert!(held.gone().contains("Apps/glasshouse.AppImage"));
     }
 
     #[test]

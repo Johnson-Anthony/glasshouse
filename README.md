@@ -58,7 +58,7 @@ Use the `arm64` files instead of the `x64` ones on a PC with an Arm processor (S
 `uname -m` says which processor you have: `x86_64` takes the `amd64` files, `aarch64` the `arm64` and `aarch64` ones.
 
 - **The .deb:** `sudo apt install ./glasshouse_<version>_amd64.deb`. apt also installs what it needs (WebKitGTK 4.1), and by default git, 7-Zip and xdg-utils, which some features use. To update, install the new .deb the same way: glasshouse isn't in an apt repository, so apt doesn't update it by itself. Help → Check for Updates tells you when there's a new one and links to it.
-- **The AppImage:** make it executable (`chmod +x glasshouse_*.AppImage`), then run it. It carries its own copy of WebKitGTK. AppImages need FUSE 2, which many distributions don't install by default: `sudo apt install libfuse2t64` on Ubuntu 24.04 and later and Debian 13 (`libfuse2` on older releases), `fuse-libs` on Fedora, `fuse2` on Arch. Without it, start the AppImage with `--appimage-extract-and-run`. An AppImage doesn't add itself to your app menu. To update, choose Help → Check for Updates: if the AppImage's folder is one you can write to, Install replaces the file, keeping its name, and restarts glasshouse (from the release after 0.2.0). Or replace the file with the new one yourself (if you've turned on [the integration settings](#use-it-as-your-file-manager) and the new file has another name or folder, turn them off and on again).
+- **The AppImage:** make it executable (`chmod +x glasshouse_*.AppImage`), then run it. It carries its own copy of WebKitGTK. AppImages need FUSE 2, which many distributions don't install by default: `sudo apt install libfuse2t64` on Ubuntu 24.04 and later and Debian 13 (`libfuse2` on older releases), `fuse-libs` on Fedora, `fuse2` on Arch. Without it, start the AppImage with `--appimage-extract-and-run`. An AppImage doesn't add itself to your app menu: turn on Preferences → Integration → Add glasshouse to the app menu, which adds a menu entry and icon for it, and removes them when turned off. To update, choose Help → Check for Updates: if the AppImage's folder is one you can write to, Install replaces the file, keeping its name, and restarts glasshouse (from the release after 0.2.0). Or replace the file with the new one yourself (if you've turned on [the integration settings](#use-it-as-your-file-manager) or the menu entry and the new file has another name or folder, delete the old one and start the new one once: the settings follow it).
 
 ### System requirements
 
@@ -105,11 +105,13 @@ glasshouse keeps your pins, tags, saved remotes, recent folders, window size and
 - **Linux:** `~/.config/io.github.johnson-anthony.glasshouse` and `~/.local/share/io.github.johnson-anthony.glasshouse` (settings and tabs, in the web view's storage).
 - **Windows:** `%APPDATA%\io.github.johnson-anthony.glasshouse` and `%LOCALAPPDATA%\io.github.johnson-anthony.glasshouse`.
 
+Thumbnails of your pictures are kept in a cache folder, so a folder shows them at once next time: `~/.cache/io.github.johnson-anthony.glasshouse/thumbnails` on Linux, and `thumbnails` in the `%LOCALAPPDATA%` folder above on Windows. It holds at most about 300 MB. A private tab adds nothing to it. Preferences → files → "clear thumbnail cache" empties it, and deleting the folder is safe.
+
 Up to 0.2.0 they were named `sh.glasshouse.viles`, and saved remotes were in `~/.glasshouse`. A newer version moves them the first time it starts.
 
 **Uninstalling:**
 - **Windows:** uninstall it in Settings → Apps. Both uninstallers turn "Open folders with glasshouse" off. The setup.exe's uninstaller also deletes the two folders if you tick "Delete the application data"; the MSI's never does, so delete them yourself if you want them gone.
-- **Linux:** turn the integration settings off first (Preferences → Integration, or `glasshouse --integration-off`), because a package manager can't remove files from your home folder ([why, and what's left if you forget](docs/INTEGRATION.md#uninstalling)). Then `sudo apt remove glasshouse`, or delete the AppImage. Delete the two folders if you want your settings gone too.
+- **Linux:** turn the integration settings off first (Preferences → Integration, or `glasshouse --integration-off`), because a package manager can't remove files from your home folder ([why, and what's left if you forget](docs/INTEGRATION.md#uninstalling)). Then `sudo apt remove glasshouse`, or delete the AppImage. Delete the two folders if you want your settings gone too, and `~/.cache/io.github.johnson-anthony.glasshouse` for the thumbnails.
 
 Otherwise the folders stay, so a reinstall starts where you left off.
 
