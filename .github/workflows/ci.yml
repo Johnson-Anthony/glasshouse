@@ -67,6 +67,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Only main saves: a cache per pull request filled the repo's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --all-targets
         env:
           RUSTFLAGS: -D warnings
@@ -89,6 +91,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Only main saves: a cache per pull request filled the repo's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri build --debug --bundles nsis,msi
         id: bundle
