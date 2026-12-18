@@ -673,10 +673,11 @@ export function App() {
     return () => setRegionHome(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.focus]);
-  // The terminal closed (Ctrl+`, ×) while it had the focus: back to the list,
-  // so the keyboard isn't left on a hidden screen.
+  // The terminal closed (Ctrl+`, ×) while it had the focus, on its screen or
+  // its tab strip: back to the list, so the keyboard isn't left on a hidden
+  // drawer.
   useEffect(() => {
-    if (termOpen || regionKind(regionOf(document.activeElement)) !== "terminal") return;
+    if (termOpen || !document.activeElement?.closest(".term-drawer")) return;
     setFocusedPane("files");
     goHome();
   }, [termOpen]);
@@ -772,6 +773,7 @@ export function App() {
           e.preventDefault();
           const kind = regionKind(next);
           if (kind === "sidebar" || kind === "terminal" || kind === "inspector") setFocusedPane(kind);
+          else if (next.closest(".term-drawer")) setFocusedPane("terminal"); // its tab strip
           regionTarget(next).focus();
         }
         return;

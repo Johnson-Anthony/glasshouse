@@ -2,8 +2,9 @@
 //
 // F6 and Shift+F6 go to the next or previous region in screen order: the tab
 // bar, the toolbar, the sidebar, each file pane (with its own tab bar in split
-// view), the Inspector, the terminal, the status bar, and the notifications
-// while one is shown. Each region is an element marked `data-region="<kind>"`.
+// view), the Inspector, the terminal's tab strip (a "tabs" region) and its
+// screen, the status bar, and the notifications while one is shown. Each
+// region is an element marked `data-region="<kind>"`.
 //
 // Inside the toolbar, a tab bar, the Inspector, the status bar and the
 // notifications, Tab moves between the region's controls and wraps; Escape
@@ -43,13 +44,13 @@ function shown(el: Element): boolean {
 }
 
 /** Whether a region counts as a stop now. The notifications count only
- *  while a toast is on show; the terminal only while its drawer is open. */
+ *  while a toast is on show; the terminal's tab strip and its screen only
+ *  while the drawer is open (it slides out of view, still in the page). */
 function isStop(region: HTMLElement): boolean {
   if (!shown(region)) return false;
-  const kind = regionKind(region);
-  if (kind === "toasts") return region.children.length > 0;
-  if (kind === "terminal") return region.classList.contains("open");
-  return true;
+  if (regionKind(region) === "toasts") return region.children.length > 0;
+  const drawer = region.closest(".term-drawer");
+  return !drawer || drawer.classList.contains("open");
 }
 
 /** The regions that are stops, in screen (document) order. */
