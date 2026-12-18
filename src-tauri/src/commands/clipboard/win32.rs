@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use tauri::AppHandle;
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HINSTANCE, HWND};
 use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
@@ -25,6 +25,7 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::{OleGetClipboard, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, HMENU, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE};
 
 use super::formats::{self, DROPEFFECT_MOVE, MAX_BYTES, MAX_FILES, MAX_TEXT_BYTES};
 use super::Read;
@@ -32,27 +33,64 @@ use super::Read;
 const PREFERRED_DROP_EFFECT: PCWSTR = w!("Preferred DropEffect");
 const PASTE_SUCCEEDED: PCWSTR = w!("Paste Succeeded");
 
-/// The clipboard, open for this thread until dropped.
-struct Open;
+/// The clipboard, open for this thread until dropped, for a window of its
+/// own: a message-only one, made for the purpose and destroyed with it.
+///
+/// Not for no window (a null HWND): a clipboard opened that way doesn't
+/// keep out another opener that also gives none, whether another app's
+/// thread or one of glasshouse's own (each command runs on a thread of its
+/// own). That opener took the clipboard in the middle of a write, and the
+/// rest of the write failed with "Thread does not have a clipboard open"
+/// (0x8007058A): the files went on the clipboard without their "Preferred
+/// DropEffect", and a "copy failed" alert stayed open. CI's Windows e2e run
+/// at 23ea3ac showed it, when the test's PowerShell read the clipboard while
+/// a Copy was writing.
+struct Open {
+    window: HWND,
+}
 
 impl Open {
     /// Another app can have the clipboard open for a moment (a clipboard
     /// manager, a remote-desktop sync), so this tries for a quarter of a
     /// second before saying so.
     fn new() -> Result<Open, String> {
+        // SAFETY: a system class and no strings of ours; the window is
+        // destroyed on this thread, in `drop` or below.
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                PCWSTR::null(),
+                WINDOW_STYLE::default(),
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                HMENU::default(),
+                HINSTANCE::default(),
+                None,
+            )
+        }
+        .map_err(|e| format!("couldn't make a window to open the clipboard with: {e}"))?;
         for _ in 0..10 {
-            if unsafe { OpenClipboard(HWND::default()) }.is_ok() {
-                return Ok(Open);
+            if unsafe { OpenClipboard(window) }.is_ok() {
+                return Ok(Open { window });
             }
             std::thread::sleep(Duration::from_millis(25));
         }
+        let _ = unsafe { DestroyWindow(window) };
         Err("another app is using the clipboard".into())
     }
 }
 
 impl Drop for Open {
     fn drop(&mut self) {
+        // Closed first. The window is the clipboard's owner after a write;
+        // destroying it leaves the data there (only formats promised for
+        // later rendering, which these writes never use, would go).
         let _ = unsafe { CloseClipboard() };
+        let _ = unsafe { DestroyWindow(self.window) };
     }
 }
 
