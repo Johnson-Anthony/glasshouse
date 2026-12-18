@@ -77,8 +77,8 @@ pub(super) fn scan_repo_statuses(dir: &Path) -> Option<HashMap<PathBuf, String>>
     let mut dirty = 0;
     for s in statuses.iter() {
         let rel = match s.path() {
-            Some(p) => p,
-            None => continue,
+            Ok(p) => p,
+            Err(_) => continue,
         };
         let Some(code) = git_status_code(s.status()) else {
             continue;
@@ -216,7 +216,7 @@ fn upstream_ahead_behind(repo: &git2::Repository) -> Result<Option<(usize, usize
         }
         Err(e) => return Err(e),
     };
-    let (true, Some(name), Some(local)) = (head.is_branch(), head.name(), head.target()) else {
+    let (true, Ok(name), Some(local)) = (head.is_branch(), head.name(), head.target()) else {
         return Ok(None);
     };
     let upstream = match repo.branch_upstream_name(name) {
@@ -224,7 +224,7 @@ fn upstream_ahead_behind(repo: &git2::Repository) -> Result<Option<(usize, usize
         Err(e) if e.code() == ErrorCode::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
-    let Some(upstream) = upstream.as_str() else {
+    let Ok(upstream) = upstream.as_str() else {
         return Ok(None);
     };
     let upstream_oid = match repo.refname_to_id(upstream) {
@@ -249,7 +249,7 @@ pub fn git_status(path: String, max_age_ms: Option<u64>) -> Option<GitInfo> {
     let head = repo.head().ok();
     let branch = head
         .as_ref()
-        .and_then(|h| h.shorthand().map(|s| s.to_string()))
+        .and_then(|h| h.shorthand().ok().map(|s| s.to_string()))
         .unwrap_or_else(|| "(detached)".to_string());
 
     // The toolbar just hides zero counts, so a failure here shows nothing.
@@ -329,12 +329,14 @@ pub fn git_blame(path: String, max_lines: u32) -> Result<Vec<BlameLine>, String>
         let count = hunk.lines_in_hunk();
         let sha_full = hunk.final_commit_id().to_string();
         let sha = sha_full.chars().take(8).collect::<String>();
+        // No signature (libgit2 left it out) reads as an unknown author.
         let sig = hunk.final_signature();
         let author = sig
-            .name()
+            .as_ref()
+            .and_then(|s| s.name().ok())
             .map(|s| s.to_string())
             .unwrap_or_else(|| "?".to_string());
-        let timestamp_ms = sig.when().seconds() * 1000;
+        let timestamp_ms = sig.as_ref().map_or(0, |s| s.when().seconds() * 1000);
         for i in 0..count {
             let line_no = (start + i) as u32;
             let content = lines
@@ -513,14 +515,13 @@ fn reset_to_head(
 /// taking each path exactly, and leave the index alone.
 ///
 /// `checkout_head` reads its paths as patterns unless
-/// GIT_CHECKOUT_DISABLE_PATHSPEC_MATCH is set, which git2 0.19 can't do
-/// (0.21's `disable_pathspec_match` can), so the flag goes on the raw
-/// options. The index isn't updated here because checkout still reads the
-/// paths as patterns to choose the conflicts it drops: a name that starts
-/// with `#` reads as nothing, which means every conflict in the repo.
+/// `disable_pathspec_match` is set. The index isn't updated here because
+/// checkout still reads the paths as patterns to choose the conflicts it
+/// drops: a name that starts with `#` reads as nothing, which means every
+/// conflict in the repo.
 fn checkout_head_exact(repo: &git2::Repository, files: &[String]) -> Result<(), String> {
     let mut opts = git2::build::CheckoutBuilder::new();
-    opts.force().update_index(false);
+    opts.force().update_index(false).disable_pathspec_match(true);
     for p in files {
         opts.path(p.as_str());
     }
@@ -530,34 +531,7 @@ fn checkout_head_exact(repo: &git2::Repository, files: &[String]) -> Result<(), 
     if files.iter().any(|p| p.contains('\\')) {
         opts.path("/");
     }
-    let gitdir = git2::IntoCString::into_c_string(repo.path()).map_err(|e| e.to_string())?;
-    #[allow(clippy::unnecessary_cast)] // u32, but i32 under MSVC
-    let exact = libgit2_sys::GIT_CHECKOUT_DISABLE_PATHSPEC_MATCH as u32;
-    // SAFETY: `raw_opts` points into `opts`, which outlives it, and `handle`
-    // is a repository of our own, freed before leaving.
-    let rc = unsafe {
-        let mut raw_opts: libgit2_sys::git_checkout_options = std::mem::zeroed();
-        let mut rc = libgit2_sys::git_checkout_init_options(
-            &mut raw_opts,
-            libgit2_sys::GIT_CHECKOUT_OPTIONS_VERSION,
-        );
-        if rc == 0 {
-            opts.configure(&mut raw_opts);
-            raw_opts.checkout_strategy |= exact;
-            let mut handle = std::ptr::null_mut();
-            rc = libgit2_sys::git_repository_open(&mut handle, gitdir.as_ptr());
-            if rc == 0 {
-                rc = libgit2_sys::git_checkout_head(handle, &raw_opts);
-                libgit2_sys::git_repository_free(handle);
-            }
-        }
-        rc
-    };
-    if rc < 0 {
-        let why = git2::Error::last_error(rc).map_or_else(|| format!("error {}", rc), |e| e.to_string());
-        return Err(format!("checkout_head: {}", why));
-    }
-    Ok(())
+    repo.checkout_head(Some(&mut opts)).map_err(|e| format!("checkout_head: {}", e))
 }
 
 /// The status of `dir` and everything under it (`""` is the whole repo), as
@@ -583,7 +557,7 @@ fn statuses_under(
     Ok(statuses
         .iter()
         .filter_map(|s| {
-            let p = s.path()?;
+            let p = s.path().ok()?;
             git_path_under(p.trim_end_matches('/'), dir).then(|| (p.to_string(), s.status()))
         })
         .collect())
@@ -1352,17 +1326,17 @@ pub fn git_commit_info(cwd: String) -> Result<CommitInfo, String> {
     let head = repo.head().ok();
     let branch = head
         .as_ref()
-        .and_then(|h| h.is_branch().then(|| h.shorthand().map(str::to_string)).flatten())
+        .and_then(|h| h.is_branch().then(|| h.shorthand().ok().map(str::to_string)).flatten())
         // A branch with no commits yet: HEAD names it, but it doesn't exist.
         .or_else(|| {
-            let target = repo.find_reference("HEAD").ok()?.symbolic_target()?.to_string();
+            let target = repo.find_reference("HEAD").ok()?.symbolic_target().ok().flatten()?.to_string();
             target.strip_prefix("refs/heads/").map(str::to_string)
         })
         .unwrap_or_else(|| "(detached)".to_string());
     let head_message = head
         .as_ref()
         .and_then(|h| h.peel_to_commit().ok())
-        .and_then(|c| c.message().map(str::to_string));
+        .and_then(|c| c.message().ok().map(str::to_string));
 
     let mut opts = status_options();
     opts.renames_head_to_index(true);
@@ -1392,7 +1366,7 @@ pub fn git_commit_info(cwd: String) -> Result<CommitInfo, String> {
         let new_path = delta.as_ref().and_then(|d| d.new_file().path());
         let old_path = delta.as_ref().and_then(|d| d.old_file().path());
         let lossy = |p: &Path| p.to_string_lossy().into_owned();
-        let Some(path) = new_path.or(old_path).map(lossy).or_else(|| s.path().map(str::to_string)) else {
+        let Some(path) = new_path.or(old_path).map(lossy).or_else(|| s.path().ok().map(str::to_string)) else {
             continue;
         };
         let code = if flags.contains(Status::INDEX_RENAMED) {
@@ -2254,7 +2228,7 @@ mod tests {
         assert_eq!(read(&dir.join("docs/f.txt")), "edited");
         let r = run_menu_command(&s(&dir), &args(&["checkout", "other", "--"]), &Op::untracked()).unwrap();
         assert!(r.ok, "{:?}", r.stderr);
-        assert_eq!(git2::Repository::open(&dir).unwrap().head().unwrap().shorthand(), Some("other"));
+        assert_eq!(git2::Repository::open(&dir).unwrap().head().unwrap().shorthand().ok(), Some("other"));
         assert_eq!(read(&dir.join("docs/f.txt")), "edited");
         let _ = std::fs::remove_dir_all(&dir);
     }
