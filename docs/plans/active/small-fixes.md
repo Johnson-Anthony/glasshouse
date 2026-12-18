@@ -33,8 +33,8 @@ Branch `claude/small-fixes`, from main at `03746cb`.
 18. **The chooser's first search hint may not be read.** *Fix.* The live region is in the page from the start.
 
 ### The window and the listing
-19. **A long path makes the page wider than a narrow window.** *Fix.* The path bar shrinks and the page keeps its width (to be reproduced in the demo first).
-20. **A drag from a window flush with the screen's edge may never hand off to the OS.** *Fix, if it reproduces under Xvfb:* hand off a few pixels inside an edge that touches the screen's edge. Otherwise recorded with what was seen.
+19. **A long path makes the page wider than a narrow window.** *Fix.* Reproduced in the demo at 760 pixels: the search box ended at 1595 and the Inspector at 1667. The window's grid had an implicit auto column, which grew to the toolbar's min-content (every crumb side by side); it's now `minmax(0, 1fr)`. `site:capture check` checks it.
+20. **A drag from a window flush with the screen's edge may never hand off to the OS.** *Fix.* cross-window-file-drag saw it under Xvfb: a pointer at x=0 or y=0 never reached the page's handoff. An edge that touches the screen's edge (all of them when maximized or full screen, otherwise from the window's place on the screen) now hands off within 6 pixels, past tao's 5-pixel resize border. Unit-tested; not driven with a real pointer here (WebDriver's pointer is synthesized inside the page).
 21. **A folder holding a dead mount point waits on it.** *Fix.* A listing reads a mount point's details on a thread with a short deadline and shows the row without them when it doesn't answer (Linux).
 
 ## Tests
@@ -43,3 +43,4 @@ Each fix gets a vitest or cargo test; hand checks go into the existing sections 
 ## Status
 - 12-04: plan written; two helpers started, both stopped by the usage limit with their work uncommitted.
 - 12-18: their work checked (clippy, cargo test, vitest) and committed by item; main merged at d209c9f. Done: 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 21. Left: 4, 19, 20, then docs/testing hand checks and the full checks.
+- 12-18: 4, 19 and 20 done; hand checks added (L3.9, L9.19, L15.7, L16.33–35, L17.19, L18.15–16, L19.11, L21.17–19, L23.13–16; W4.9, W8.18, W13.24, W17.34, W18.16, W21.9, W22.10). Item 11 waits until after the release. Next: merge main, the full checks.
