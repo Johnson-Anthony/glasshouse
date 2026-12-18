@@ -31,7 +31,7 @@ The scan for the user's own paths and names found none in app code. The gaps are
 | 43 | docs-and-community | docs + repo files | S–M | merged 11-20 (`claude/elegant-jemison-47aa69`; plan in `docs/plans/completed/docs-and-community.md`) |
 | **Wave 7d: more testing** |||||
 | 44 | e2e-core-flows | test code | M | after 32 |
-| 45 | e2e-nightly-matrix | CI | S–M | running (12-18, release push) |
+| 45 | e2e-nightly-matrix | CI | S–M | merged (12-18) |
 | 46 | release-smoke | CI + docs | M | merged (12-18) |
 | 49 | appimage-menu-entry | both | M | merged 12-18 (`claude/appimage-menu-entry`; plan in `docs/plans/completed/appimage-menu-entry.md`) |
 | 50 | split-and-tear-off | both | L | merged 11-21: phase 1 split view (11-20), phase 2 one process with many windows, phase 3 tear-off (user request 11-20: "split view for tabs" and dragging tabs into their own window "like you can with browsers"; one process with many windows, in three phases) |
