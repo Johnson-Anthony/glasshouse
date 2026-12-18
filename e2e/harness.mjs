@@ -54,6 +54,23 @@ export function capabilities(app, { browserLog = IS_WINDOWS } = {}) {
   };
 }
 
+/** Linux: the LC_TIME the app is started with, for the dates flow, or null.
+ *  `E2E_LC_TIME` if it's set; else de_DE.UTF-8 when `locale -a` lists it
+ *  (CI makes it with locale-gen). Only an installed locale is picked by
+ *  default: with one the C library lacks, GTK's setlocale(LC_ALL, "")
+ *  fails and the whole process falls back to the "C" locale. Windows takes
+ *  the regional format from the user's profile, so there's nothing to set. */
+export function timeLocale() {
+  if (IS_WINDOWS) return null;
+  if (process.env.E2E_LC_TIME) return process.env.E2E_LC_TIME;
+  try {
+    const installed = execFileSync("locale", ["-a"], { encoding: "utf8", timeout: 10_000 }).split("\n");
+    return installed.some(l => /^de_DE\.utf-?8$/i.test(l.trim())) ? "de_DE.UTF-8" : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The known folders the Linux scratch home gets, as XDG names them. */
 const XDG_USER_DIRS = { DESKTOP: "Desktop", DOCUMENTS: "Documents", DOWNLOAD: "Downloads", PICTURES: "Pictures" };
 
@@ -78,6 +95,13 @@ export function appEnv(scratch) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (keep.includes(k) || k.startsWith("LC_") || k.startsWith("WEBKIT_")) env[k] = v;
+  }
+  // Dates in another country's format than the ISO one a "C" or C.UTF-8
+  // run gives: LC_ALL would decide for every category, so it goes.
+  const lcTime = timeLocale();
+  if (lcTime) {
+    env.LC_TIME = lcTime;
+    delete env.LC_ALL;
   }
   const home = join(scratch, "home");
   const runtime = join(scratch, "runtime");
