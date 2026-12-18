@@ -168,6 +168,24 @@ describe.runIf(has("pwsh"))("release-smoke-lib.ps1", () => {
     });
   });
 
+  it("takes an empty first snapshot for no lines, not for one blank line", () => {
+    // CI's second run, on a clean runner: nothing matched before the NSIS
+    // install, the snapshot function returned $null, and Compare-Snapshot
+    // reported a blank line as "gone".
+    mkdirSync(join(dir, "clean"));
+    const diff = pwsh(`
+      $before = Get-FileSnapshot -Roots @(@{ Path = '${dir}/clean' })
+      if ($null -ne $before) { throw "expected nothing from an empty folder, got: $before" }
+      Compare-Snapshot -Before $before -After @('file:${dir}/clean/io.github.johnson-anthony.glasshouse') -Allowed @('io\\.github') | ConvertTo-Json -Compress`);
+    expect(diff).toEqual({ Kept: [`file:${dir}/clean/io.github.johnson-anthony.glasshouse`], Left: [], Removed: [], Cleared: [] });
+    expect(pwsh(`Compare-Snapshot -Before $null -After $null | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [], Cleared: [] });
+  });
+
+  it("ignores blank lines in either snapshot", () => {
+    const diff = pwsh(`Compare-Snapshot -Before @('', 'reg:A', '  ', $null) -After @('reg:A', '', 'reg:B', [string]::Empty) | ConvertTo-Json -Compress`);
+    expect(diff).toEqual({ Kept: [], Left: ["reg:B"], Removed: [], Cleared: [] });
+  });
+
   it("finds no change between equal snapshots, empty ones included", () => {
     expect(pwsh(`Compare-Snapshot -Before @() -After @() | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [], Cleared: [] });
     expect(pwsh(`Compare-Snapshot -Before @('a', 'b') -After @('B', 'a') | ConvertTo-Json -Compress`)).toEqual({ Kept: [], Left: [], Removed: [], Cleared: [] });
