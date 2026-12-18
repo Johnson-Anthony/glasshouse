@@ -22,7 +22,7 @@
 // Artifacts go to e2e/artifacts/ whatever the outcome.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename as posixBasename, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
@@ -1655,6 +1655,43 @@ async function benchThumbs(dir, goTo, pictured) {
   writeFileSync(join(ARTIFACTS, "thumbs-bench.json"), JSON.stringify(result, null, 2) + "\n");
   notes.push(`thumbnail bench: ${JSON.stringify(result)}`);
 }
+
+// Flow 14 (Linux): dates follow LC_TIME, the regional format, not the UI's
+// language (docs/decisions/2026-11-23-locale-and-names-formats.md). The
+// harness starts the app with LC_TIME=de_DE.UTF-8 where that locale is
+// installed (timeLocale); without it every date is ISO, and the flow is
+// skipped, except on CI, which installs it. Windows reads the profile's
+// regional format: a hand check there.
+test("dates in the system's regional format", { timeout: 60_000, skip: IS_WINDOWS && "the regional format comes from the runner's profile: a hand check (docs/testing/windows.md)" }, async t => {
+  const lcTime = appVars.LC_TIME ?? null;
+  if (lcTime === null) {
+    assert.ok(!process.env.E2E_NEED_LOCALE, "E2E_NEED_LOCALE is set, and de_DE.UTF-8 isn't installed (locale -a)");
+    notes.push("no de_DE.UTF-8 locale here (locale -a): the dates flow didn't run; E2E_LC_TIME=de_DE.UTF-8 forces it");
+    t.skip("no de_DE.UTF-8 locale installed");
+    return;
+  }
+  assert.match(lcTime, /^de_DE\b/, "the flow expects German dates");
+  const dir = join(scratch, "dates flow");
+  mkdirSync(dir);
+  const file = join(dir, "dated.txt");
+  writeFileSync(file, "dated\n");
+  // 4 March 2026, 15:06 local time: the day before the month, both with
+  // two digits, a 24-hour clock.
+  const when = new Date(2026, 2, 4, 15, 6, 30);
+  utimesSync(file, when, when);
+
+  await session.chord([Keys.CONTROL, "l"]);
+  const input = await waitFor("the Go to Path prompt", () => session.execute(() => {
+    const message = [...document.querySelectorAll("div")].find(d => d.textContent === "path to navigate to:");
+    return message?.parentElement?.querySelector("input") ?? null;
+  }));
+  await session.sendKeys(input, `${Keys.CONTROL}a${Keys.CONTROL}${dir}${Keys.ENTER}`);
+  const shown = await waitFor("the file's date in the list", () => session.execute(() => {
+    const row = [...document.querySelectorAll(".pane .row")].find(r => r.querySelector(".name")?.textContent.trim() === "dated.txt");
+    return row?.querySelector(".c-date")?.textContent.trim() || null;
+  }), { timeoutMs: 45_000 });
+  assert.match(shown, /^04\.03\.2026,? 15:06$/, `the list's date under LC_TIME=${lcTime}`);
+});
 
 test("no uncaught errors", { timeout: 30_000 }, async () => {
   const seen = await session.execute(() => window.__e2e ?? null);
