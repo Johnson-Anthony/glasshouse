@@ -1,3 +1,6 @@
+// Most of these tests are unix-only, so on Windows some imports go unused.
+#![cfg_attr(not(unix), allow(unused_imports))]
+
 use super::*;
 use crate::commands::integration_portal::{self as portal, HealPaths};
 use crate::commands::integration_xdg::{self as xdg};

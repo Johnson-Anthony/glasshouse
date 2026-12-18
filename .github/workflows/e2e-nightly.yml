@@ -1,0 +1,302 @@
+# The e2e suite (e2e/, "End-to-end tests" in docs/ARCHITECTURE.md) on more
+# systems than e2e.yml covers: Wayland compositors, arm64 Linux and Windows,
+# the newest Ubuntu, Debian 12 and Fedora, and the Windows release exe.
+# It runs nightly and by hand only, never on a push, a pull request or a tag,
+# so it can't hold up a merge or a release. Every leg runs to the end however
+# the others do (fail-fast off); a failed leg shows as a failed job.
+# Artifacts are kept from every leg, whatever the outcome.
+# See docs/decisions/2026-12-18-e2e-nightly-matrix-legs.md.
+name: e2e-nightly
+
+on:
+  schedule:
+    # 03:17 UTC: off the top of the hour, when scheduled runs queue up.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # One x64 Linux debug build, for every x64 Linux leg below. Built on
+  # ubuntu-22.04, as e2e.yml and the release's Linux packages are, so the
+  # binary runs on that glibc and anything newer: Debian 12, Fedora and the
+  # newer Ubuntus, as the .deb and the AppImage do.
+  linux-x64-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the build dependencies
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Reads e2e.yml's entry (the same build on the same image), and never
+      # saves one: the repo's Actions cache is over its 10 GB limit.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: e2e
+          save-if: false
+      - run: pnpm install --frozen-lockfile
+      - run: cargo install tauri-driver --version 2.1.0 --locked
+      - run: pnpm tauri build --debug --no-bundle
+      # A tarball keeps the files' executable bits, which artifacts drop.
+      - name: Pack the app and tauri-driver
+        run: tar -cf "$RUNNER_TEMP/app.tar" -C src-tauri/target/debug glasshouse -C ~/.cargo/bin tauri-driver
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-app
+          path: ${{ runner.temp }}/app.tar
+          retention-days: 2
+
+  # The x64 build under each Wayland compositor (E2E_COMPOSITOR in
+  # e2e/harness.mjs): mutter, kwin and sway headless, weston on its X11
+  # backend inside Xvfb (its headless backend has no seat). The app gets
+  # GDK_BACKEND=wayland and no DISPLAY; the clipboard's other app is
+  # wl-clipboard. `skip` names flows that can't pass there for a reason
+  # outside the app (docs/decisions/2026-12-18-e2e-nightly-matrix-legs.md):
+  # - the OS clipboard: WebDriver's keys don't come through the compositor,
+  #   so the app has no fresh input serial and Wayland refuses its copy;
+  # - weston has no xdg-activation, so a started app gets no startup ID;
+  # - mutter has no data-control, so wl-copy can't fill its clipboard, which
+  #   flow 8 does at its end.
+  wayland:
+    needs: linux-x64-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compositor: weston
+            packages: weston
+            skip: "the OS clipboard|an app it starts gets a startup ID"
+          - compositor: mutter
+            packages: mutter
+            skip: "the OS clipboard|a folder with entries its destination can't hold"
+          - compositor: kwin
+            packages: kwin-wayland
+            skip: "the OS clipboard"
+          - compositor: sway
+            packages: sway grim
+            skip: "the OS clipboard"
+    name: wayland (${{ matrix.compositor }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install WebKitGTK, its WebDriver and ${{ matrix.compositor }}
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb dbus wl-clipboard xclip x11-utils imagemagick git fuse-overlayfs fuse3 ${{ matrix.packages }}
+      # A path in the workspace: in a container job, runner.temp names the
+      # host's folder, not the one the container sees.
+      - uses: actions/download-artifact@v5
+        with:
+          name: linux-x64-app
+          path: e2e-app
+      - name: Unpack the app
+        run: |
+          tar -xf e2e-app/app.tar -C e2e-app
+          echo "E2E_APP=$PWD/e2e-app/glasshouse" >> "$GITHUB_ENV"
+          echo "E2E_TAURI_DRIVER=$PWD/e2e-app/tauri-driver" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Versions
+        run: |
+          dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver ${{ matrix.packages }} | tee -a "$GITHUB_STEP_SUMMARY"
+      # `pnpm e2e`'s command, with the flows in `skip` left out (Node 22's
+      # --test-skip-pattern; they're listed in the job summary instead).
+      - name: Smoke test (${{ matrix.compositor }}, Wayland, some flows skipped)
+        timeout-minutes: 10
+        env:
+          E2E_COMPOSITOR: ${{ matrix.compositor }}
+          E2E_SKIP: ${{ matrix.skip }}
+        run: |
+          echo "Skipped on ${{ matrix.compositor }}: $E2E_SKIP" >> "$GITHUB_STEP_SUMMARY"
+          xvfb-run -a -s "-screen 0 1920x1080x24" node --test --test-concurrency=1 --test-reporter=spec \
+            --test-skip-pattern="^(${E2E_SKIP})\$" e2e/smoke.test.mjs e2e/xdg-chooser.test.mjs
+      - name: Keep the artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-wayland-${{ matrix.compositor }}
+          path: e2e/artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The x64 build on other distributions, under Xvfb as in e2e.yml, with
+  # each one's own WebKitGTK: the newest Ubuntu on its runner, Debian 12 and
+  # Fedora in containers (as root, so WebKit's bubblewrap sandbox, which
+  # needs user namespaces the container doesn't give, is turned off).
+  linux-distros:
+    needs: linux-x64-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The newest Ubuntu GitHub offers (26.04 on 2026-12-18). The
+          # pinned actionlint (ci.yml) doesn't know the ubuntu-26.04 label.
+          - name: ubuntu-latest
+            runner: ubuntu-latest
+            container: ""
+          - name: debian-12
+            runner: ubuntu-24.04
+            container: debian:12
+          - name: fedora
+            runner: ubuntu-24.04
+            container: fedora:latest
+    name: linux (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install WebKitGTK, its WebDriver, Xvfb and the tools the flows use
+        timeout-minutes: 15
+        env:
+          # A container has no terminal to answer tzdata's questions on.
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo=""
+          [ "$(id -u)" = 0 ] || sudo=sudo
+          if command -v apt-get >/dev/null; then
+            $sudo apt-get update
+            $sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb xauth dbus xclip imagemagick git tar xz-utils
+            dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            # Fedora ships WebKitWebDriver only in webkitgtk6.0, the GTK 4
+            # build of the same WebKit release. Whether it drives a 4.1 app
+            # is unverified; this leg's first run tells.
+            dnf install -y webkit2gtk4.1 /usr/bin/WebKitWebDriver /usr/bin/xvfb-run /usr/bin/xauth /usr/bin/dbus-run-session xclip ImageMagick git tar xz
+            rpm -q webkit2gtk4.1 webkitgtk6.0 | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          grep PRETTY_NAME /etc/os-release | tee -a "$GITHUB_STEP_SUMMARY"
+      # A path in the workspace: in a container job, runner.temp names the
+      # host's folder, not the one the container sees.
+      - uses: actions/download-artifact@v5
+        with:
+          name: linux-x64-app
+          path: e2e-app
+      - name: Unpack the app
+        run: |
+          tar -xf e2e-app/app.tar -C e2e-app
+          echo "E2E_APP=$PWD/e2e-app/glasshouse" >> "$GITHUB_ENV"
+          echo "E2E_TAURI_DRIVER=$PWD/e2e-app/tauri-driver" >> "$GITHUB_ENV"
+          if [ -n "${{ matrix.container }}" ]; then
+            # A container sets no locale; a desktop session has a UTF-8 one.
+            echo "LANG=C.UTF-8" >> "$GITHUB_ENV"
+            echo "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1" >> "$GITHUB_ENV"
+          fi
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Smoke test (${{ matrix.name }}, Xvfb)
+        timeout-minutes: 10
+        run: pnpm e2e
+      - name: Keep the artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-linux-${{ matrix.name }}
+          path: e2e/artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # arm64 Linux, which the release ships (built on ubuntu-22.04-arm there):
+  # its own build, under Xvfb as in e2e.yml.
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the build dependencies, WebKitGTK's WebDriver and Xvfb
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf webkit2gtk-driver xvfb imagemagick dbus xclip fuse-overlayfs fuse3
+          dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - run: cargo install tauri-driver --version 2.1.0 --locked
+      - run: pnpm tauri build --debug --no-bundle
+      - name: Smoke test (arm64, Xvfb)
+        timeout-minutes: 10
+        run: pnpm e2e
+      - name: Keep the artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-linux-arm64
+          path: e2e/artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Windows as e2e.yml runs it, on arm64 (debug), and with the release exe
+  # on x64: the debug exe is a console program, the release exe isn't, and
+  # child processes and the cold start differ between the two.
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64-debug
+            os: windows-11-arm
+            profile: debug
+            build: pnpm tauri build --debug --no-bundle
+          - name: x64-release
+            os: windows-latest
+            profile: release
+            build: pnpm tauri build --no-bundle
+    name: windows (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - run: cargo install tauri-driver --version 2.1.0 --locked
+      - name: Build (${{ matrix.profile }})
+        run: ${{ matrix.build }}
+      - name: Match msedgedriver to the WebView2 Runtime
+        shell: pwsh
+        run: ./e2e/edgedriver.ps1
+      # The harness starts tauri-driver without admin rights
+      # (e2e/unelevated.ps1), as in e2e.yml.
+      - name: Smoke test (${{ matrix.name }})
+        timeout-minutes: 10
+        env:
+          E2E_APP: ${{ github.workspace }}\src-tauri\target\${{ matrix.profile }}\glasshouse.exe
+        run: node --test --test-reporter=spec e2e/smoke.test.mjs
+      - name: Keep the artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-windows-${{ matrix.name }}
+          path: e2e/artifacts/
+          if-no-files-found: warn
+          retention-days: 14

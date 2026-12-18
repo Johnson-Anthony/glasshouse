@@ -13,9 +13,13 @@
 //                      first (`marco`, say), for the steps only a window
 //                      manager can answer, such as full screen. Without one
 //                      those steps are noted and skipped.
+//   E2E_COMPOSITOR     Linux: run the app on a Wayland compositor instead of
+//                      the Xvfb display: weston, mutter, kwin or sway
+//                      (startCompositor, through startWindowManager). The OS
+//                      clipboard is then wl-clipboard's. Not with E2E_WM.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -256,6 +260,20 @@ export function makeFatFolder(scratch, env) {
 
 const xclip = (args, options) => execFileSync("xclip", ["-selection", "clipboard", ...args], { timeout: 10_000, ...options });
 
+/** With E2E_COMPOSITOR: the environment that reaches the compositor (set by
+ *  startCompositor), for wl-clipboard and the desktop screenshot. */
+let wayland = null;
+
+/** Linux on a compositor: wl-paste or wl-copy on this run's Wayland display. */
+const wlClip = (bin, args, options) => {
+  try {
+    return execFileSync(bin, args, { timeout: 10_000, env: wayland.env, ...options });
+  } catch (e) {
+    if (e.code === "ENOENT") throw new Error(`${bin} isn't installed: the clipboard flow needs it on Wayland (apt install wl-clipboard)`);
+    throw e;
+  }
+};
+
 /** Runs e2e/windows-clipboard.ps1, which reads and fills the clipboard as
  *  Explorer and Notepad do, and returns what it printed. */
 function winClipboard(args) {
@@ -285,8 +303,18 @@ export const osClipboard = {
     return IS_WINDOWS ? JSON.parse(winClipboard(["-Read"])).text : this.target("UTF8_STRING");
   },
 
-  /** Linux: what one target holds, as text; null when it isn't offered. */
+  /** Linux: what one target holds, as text; null when it isn't offered.
+   *  "TARGETS" lists them, one a line. */
   target(name) {
+    if (wayland) {
+      try {
+        const args = name === "TARGETS" ? ["--list-types"] : ["--no-newline", "--type", name];
+        return wlClip("wl-paste", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      } catch (e) {
+        if (e.message.includes("isn't installed")) throw e;
+        return null;
+      }
+    }
     try {
       return xclip(["-o", "-t", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     } catch (e) {
@@ -317,11 +345,12 @@ export const osClipboard = {
     else this.put("UTF8_STRING", text);
   },
 
-  /** Linux: offers `data` as the one target `name`. xclip stays behind to
-   *  answer for it; with its output not a pipe, this returns once it has
-   *  the data. */
+  /** Linux: offers `data` as the one target `name`. xclip (or wl-copy)
+   *  stays behind to answer for it; with its output not a pipe, this
+   *  returns once it has the data. */
   put(name, data) {
-    xclip(["-i", "-t", name], { input: data, stdio: ["pipe", "ignore", "ignore"] });
+    if (wayland) wlClip("wl-copy", ["--type", name], { input: data, stdio: ["pipe", "ignore", "ignore"] });
+    else xclip(["-i", "-t", name], { input: data, stdio: ["pipe", "ignore", "ignore"] });
   },
 };
 
@@ -442,6 +471,10 @@ export async function startDriver({ env, wrap = [], logFile }) {
  *  goes to `logFile`. */
 export async function startWindowManager(env, logFile) {
   const wm = process.env.E2E_WM;
+  if (!IS_WINDOWS && process.env.E2E_COMPOSITOR) {
+    if (wm) throw new Error("E2E_WM and E2E_COMPOSITOR can't both be set");
+    return startCompositor(env, logFile);
+  }
   if (IS_WINDOWS || !wm) return null;
   const log = openSync(logFile, "w");
   const proc = spawn(wm, [], { env: { ...env, GSETTINGS_BACKEND: "memory" }, stdio: ["ignore", log, log] });
@@ -472,6 +505,91 @@ export async function startWindowManager(env, logFile) {
   }
 }
 
+/** The Wayland compositors E2E_COMPOSITOR can name, each with a 1920x1080
+ *  output, listening on `socket` in the scratch XDG_RUNTIME_DIR (sway picks
+ *  its own name). All run headless but weston: its headless backend has no
+ *  seat (no keyboard or pointer), and GTK can't take keys or the clipboard
+ *  without one, so weston runs on its X11 backend, in a window on the run's
+ *  Xvfb display (`x11`). Sway's headless seat has no keyboard either, and
+ *  mutter's acts the same: the app's windows get no keyboard focus there,
+ *  and Wayland refuses their clipboard, so the clipboard flow can't pass.
+ *  (A virtual keyboard from wtype doesn't help: its keymap holds only the
+ *  keys it types, and GTK maps WebDriver's keys through it.) */
+const COMPOSITORS = {
+  weston: socket => ({ argv: ["weston", "--backend=x11", "--renderer=pixman", "--width=1920", "--height=1080", `--socket=${socket}`, "--idle-time=0", "--no-config"], x11: true }),
+  mutter: socket => ({ argv: ["mutter", "--headless", "--virtual-monitor", "1920x1080", "--wayland", "--no-x11", "--sm-disable", "--wayland-display", socket] }),
+  // KWIN_COMPOSE=Q: its software (QPainter) compositing.
+  kwin: socket => ({ env: { KWIN_COMPOSE: "Q" }, argv: ["kwin_wayland", "--virtual", "--width", "1920", "--height", "1080", "--socket", socket, "--no-lockscreen", "--no-global-shortcuts", "--no-kactivities"] }),
+  sway: (socket, scratch) => {
+    const config = join(scratch, "sway.conf");
+    writeFileSync(config, "output HEADLESS-1 resolution 1920x1080\n");
+    return { argv: ["sway", "--config", config], env: { WLR_BACKENDS: "headless", WLR_RENDERER: "pixman", WLR_LIBINPUT_NO_DEVICES: "1" }, ownSocket: true };
+  },
+};
+
+/** The Wayland sockets in a runtime folder. */
+const waylandSockets = dir => readdirSync(dir).filter(n => /^wayland-[^.]+$/.test(n));
+
+/** Whether a Unix socket takes a connection. */
+const answers = path => new Promise(ok => {
+  const s = connect(path);
+  s.once("connect", () => { s.destroy(); ok(true); });
+  s.once("error", () => ok(false));
+});
+
+/** Linux, with E2E_COMPOSITOR set: that compositor, started headless in the
+ *  app's scratch environment, on a private bus of its own (`sessionBus`'s
+ *  config: mutter and kwin want one), once its socket takes a connection.
+ *  Then `env` is changed so the app can only use it: WAYLAND_DISPLAY set,
+ *  GDK_BACKEND=wayland, DISPLAY and XAUTHORITY gone. Its output goes to
+ *  `logFile`. */
+async function startCompositor(env, logFile) {
+  const name = process.env.E2E_COMPOSITOR;
+  const make = COMPOSITORS[name];
+  if (!make) throw new Error(`E2E_COMPOSITOR=${name}: not one of ${Object.keys(COMPOSITORS).join(", ")}`);
+  const runtime = env.XDG_RUNTIME_DIR;
+  const scratch = resolve(env.HOME, "..");
+  const socket = "wayland-e2e";
+  const { argv, env: extra = {}, ownSocket = false, x11 = false } = make(socket, scratch);
+  const compEnv = { ...env, ...extra, GSETTINGS_BACKEND: "memory", XDG_SESSION_TYPE: "wayland" };
+  for (const k of [...(x11 ? [] : ["DISPLAY", "XAUTHORITY"]), "WAYLAND_DISPLAY", "GDK_BACKEND"]) delete compEnv[k];
+  if (!found(argv[0], compEnv)) throw new Error(`${argv[0]} not found: install it to run E2E_COMPOSITOR=${name}`);
+  const before = new Set(waylandSockets(runtime));
+  const command = [...sessionBus(scratch, env), ...argv];
+  const log = openSync(logFile, "w");
+  const proc = spawn(command[0], command.slice(1), { env: compEnv, stdio: ["ignore", log, log], detached: true });
+  closeSync(log);
+  let exited = null;
+  proc.on("exit", (code, signal) => { exited = signal ?? code; });
+  proc.on("error", e => { exited = e.message; });
+  const kill = sig => { try { process.kill(-proc.pid, sig); } catch { /* gone */ } };
+  const onExit = () => kill("SIGKILL");
+  process.on("exit", onExit);
+  const stop = async () => {
+    wayland = null;
+    kill("SIGTERM");
+    for (let i = 0; i < 50 && exited === null; i++) await sleep(100);
+    kill("SIGKILL");
+    process.off("exit", onExit);
+  };
+  const end = Date.now() + 30_000;
+  for (;;) {
+    await sleep(200);
+    if (exited !== null) throw new Error(`${name} exited (${exited}); see ${logFile}`);
+    const got = ownSocket ? waylandSockets(runtime).find(n => !before.has(n)) : waylandSockets(runtime).find(n => n === socket);
+    if (got && await answers(join(runtime, got))) {
+      for (const k of ["DISPLAY", "XAUTHORITY"]) delete env[k];
+      Object.assign(env, { WAYLAND_DISPLAY: got, GDK_BACKEND: "wayland", XDG_SESSION_TYPE: "wayland" });
+      wayland = { name, x11, env: { ...env } };
+      return { name: `${name} (Wayland, ${x11 ? "in a window on the X display" : "headless"})`, stop };
+    }
+    if (Date.now() > end) {
+      await stop();
+      throw new Error(`${name} didn't open a Wayland socket in 30 s; see ${logFile}`);
+    }
+  }
+}
+
 /** A screenshot of the whole screen, taken while the app is open: on Xvfb
  *  with ImageMagick, on Windows with CopyFromScreen (windows-desktop.ps1,
  *  which also writes who's logged on, the screens and the app's window).
@@ -480,6 +598,10 @@ export function captureDesktop(dir) {
   try {
     if (IS_WINDOWS) {
       execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(ROOT, "e2e", "windows-desktop.ps1"), "-OutDir", dir], { stdio: "inherit", timeout: 60_000 });
+    } else if (wayland && !wayland.x11) {
+      // grim needs wlr-screencopy, which sway has and the others don't.
+      if (wayland.name !== "sway") return `no desktop screenshot on ${wayland.name}`;
+      execFileSync("grim", [join(dir, "desktop.png")], { env: wayland.env, stdio: "inherit", timeout: 30_000 });
     } else {
       execFileSync("import", ["-display", process.env.DISPLAY, "-window", "root", join(dir, "desktop.png")], { stdio: "inherit", timeout: 30_000 });
     }
