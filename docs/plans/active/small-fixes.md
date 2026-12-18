@@ -41,4 +41,5 @@ Branch `claude/small-fixes`, from main at `03746cb`.
 Each fix gets a vitest or cargo test; hand checks go into the existing sections of `docs/testing/linux.md` and `windows.md`.
 
 ## Status
-- 12-04: plan written.
+- 12-04: plan written; two helpers started, both stopped by the usage limit with their work uncommitted.
+- 12-18: their work checked (clippy, cargo test, vitest) and committed by item; main merged at d209c9f. Done: 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 21. Left: 4, 19, 20, then docs/testing hand checks and the full checks.
