@@ -95,6 +95,11 @@ $registryRoots = @(
 ) + @($uninstallKeys | ForEach-Object { @{ Path = $_; Recurse = $true; Filter = $true } })
 # The app's own data: an uninstall leaves it, so a reinstall keeps settings.
 $allowed = @($env:LOCALAPPDATA, $env:APPDATA) | ForEach-Object { '^file:' + [regex]::Escape((Join-Path $_ $identifier)) + '$' }
+# An empty key that was there before may go: turning "Open folders with
+# glasshouse" off removes Directory, Drive and their shell keys once nothing
+# is left in them (hooks.nsh, integration_win.rs), and an empty key holds
+# nothing of anyone's. A key with anything in it must stay.
+$harmlessGone = @('^reg:[^|]* \(empty\)$')
 
 function Get-Snapshot([string]$Name) {
   $lines = @(Get-FileSnapshot -Roots $fileRoots) + @(Get-RegistrySnapshot -Roots $registryRoots)
@@ -141,6 +146,15 @@ function Invoke-Round {
   param([string]$Round, [string]$Installer, [scriptblock]$Install, [string]$Exe, [string]$UninstallRoot, [scriptblock]$Uninstall)
   Write-Host "::group::$Round ($Installer): install"
   $before = Get-Snapshot "$Round-before"
+  # A folder from an earlier install would be taken for this one's, and its
+  # removal for a loss. (installers-check.ps1 uninstalls in place, with _?=,
+  # which leaves the NSIS folder: run it after this script.)
+  $installDir = Split-Path $Exe
+  if (Test-Path $installDir) {
+    Write-Host '::endgroup::'
+    Add-Failure $Round "$installDir is already there before installing ($((Get-ChildItem -Force $installDir).Name -join ', ')), so this round can't tell what the install adds and leaves; start from a machine without glasshouse"
+    return
+  }
   try {
     & $Install
   } catch {
@@ -190,8 +204,9 @@ function Invoke-Round {
   }
   $after = Get-Snapshot "$Round-uninstalled"
   Write-Host '::endgroup::'
-  $diff = Compare-Snapshot -Before $before -After $after -Allowed $allowed
+  $diff = Compare-Snapshot -Before $before -After $after -Allowed $allowed -HarmlessGone $harmlessGone
   foreach ($line in $diff.Kept) { Write-Host "${Round}: kept, the app's own data: $line" }
+  foreach ($line in $diff.Cleared) { Write-Host "${Round}: removed, but it was an empty key: $line" }
   foreach ($line in $diff.Left) { Add-Failure $Round "left after uninstalling: $line" }
   foreach ($line in $diff.Removed) { Add-Failure $Round "gone after uninstalling, though it was there before installing: $line" }
   if ($diff.Left.Count -eq 0 -and $diff.Removed.Count -eq 0) { Write-Host "${Round}: nothing left behind" }

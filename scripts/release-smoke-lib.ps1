@@ -23,9 +23,9 @@ function Get-FileSnapshot {
   return @($lines | Sort-Object -Unique)
 }
 
-# Registry keys and values under each root. One line per key ("reg:<key>")
-# and per value ("reg:<key>|<name>=<data>", the default value's name is
-# empty). With Filter, only lines that match $Match; with Recurse, every key
+# Registry keys and values under each root. One line per key ("reg:<key>",
+# or "reg:<key> (empty)" for a key with no subkeys and no values) and per
+# value ("reg:<key>|<name>=<data>", the default value's name is empty). With Filter, only lines that match $Match; with Recurse, every key
 # below the root too, else the root and its direct subkeys' names only.
 function Get-RegistrySnapshot {
   param(
@@ -43,8 +43,9 @@ function Get-RegistrySnapshot {
       $keys += @(Get-ChildItem -LiteralPath $root.Path -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ Name = $_.Name; NameOnly = $true } })
     }
     $found = foreach ($key in $keys) {
+      if ($key.PSObject.Properties['NameOnly']) { "reg:$($key.Name)"; continue }
+      if ($key.SubKeyCount -eq 0 -and $key.ValueCount -eq 0) { "reg:$($key.Name) (empty)"; continue }
       "reg:$($key.Name)"
-      if ($key.PSObject.Properties['NameOnly']) { continue }
       foreach ($name in $key.GetValueNames()) {
         $data = $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames')
         if ($data -is [array]) { $data = $data -join ',' }
@@ -58,13 +59,16 @@ function Get-RegistrySnapshot {
 
 # What changed from $Before to $After. Added lines that match one of the
 # $Allowed patterns are Kept (the app's own data, which an uninstall leaves);
-# every other added line is Left, and every line that went is Removed.
-# Comparison ignores case, as Windows paths and registry keys do.
+# every other added line is Left. Lines that went and match one of the
+# $HarmlessGone patterns are Cleared (an empty key, which held nothing of
+# anyone's); every other line that went is Removed. Comparison ignores case,
+# as Windows paths and registry keys do.
 function Compare-Snapshot {
   param(
     [AllowEmptyCollection()][string[]]$Before = @(),
     [AllowEmptyCollection()][string[]]$After = @(),
-    [string[]]$Allowed = @()
+    [string[]]$Allowed = @(),
+    [string[]]$HarmlessGone = @()
   )
   $cmp = [System.StringComparer]::OrdinalIgnoreCase
   $was = [System.Collections.Generic.HashSet[string]]::new([string[]]@($Before), $cmp)
@@ -72,6 +76,7 @@ function Compare-Snapshot {
   $kept = [System.Collections.Generic.List[string]]::new()
   $left = [System.Collections.Generic.List[string]]::new()
   $removed = [System.Collections.Generic.List[string]]::new()
+  $cleared = [System.Collections.Generic.List[string]]::new()
   foreach ($line in $now) {
     if ($was.Contains($line)) { continue }
     $ok = $false
@@ -79,11 +84,15 @@ function Compare-Snapshot {
     if ($ok) { $kept.Add($line) } else { $left.Add($line) }
   }
   foreach ($line in $was) {
-    if (-not $now.Contains($line)) { $removed.Add($line) }
+    if ($now.Contains($line)) { continue }
+    $ok = $false
+    foreach ($pattern in $HarmlessGone) { if ($line -match $pattern) { $ok = $true; break } }
+    if ($ok) { $cleared.Add($line) } else { $removed.Add($line) }
   }
   return [pscustomobject]@{
     Kept = @($kept | Sort-Object)
     Left = @($left | Sort-Object)
     Removed = @($removed | Sort-Object)
+    Cleared = @($cleared | Sort-Object)
   }
 }
