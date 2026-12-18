@@ -3,7 +3,7 @@
  "npm": [
   {
    "name": "@tauri-apps/api",
-   "version": "2.12.4",
+   "version": "2.12.5",
    "license": "Apache-2.0 OR MIT",
    "licenses": [
     {
@@ -13,10 +13,6 @@
     {
      "id": "LICENSE-MIT",
      "text": 1
-    },
-    {
-     "id": "LICENSE.spdx",
-     "text": 2
     }
    ]
   },
@@ -27,7 +23,7 @@
    "licenses": [
     {
      "id": "LICENSE.spdx",
-     "text": 3
+     "text": 2
     }
    ]
   },
@@ -38,7 +34,7 @@
    "licenses": [
     {
      "id": "LICENSE.spdx",
-     "text": 3
+     "text": 2
     }
    ]
   },
@@ -49,7 +45,7 @@
    "licenses": [
     {
      "id": "LICENSE",
-     "text": 4
+     "text": 3
     }
    ]
   },
@@ -60,13 +56,13 @@
    "licenses": [
     {
      "id": "LICENSE",
-     "text": 5
+     "text": 4
     }
    ]
   },
   {
    "name": "pdfjs-dist",
-   "version": "6.2.108",
+   "version": "6.5.438",
    "license": "Apache-2.0",
    "licenses": [
     {
@@ -82,7 +78,7 @@
    "licenses": [
     {
      "id": "LICENSE",
-     "text": 6
+     "text": 5
     }
    ]
   },
@@ -93,7 +89,7 @@
    "licenses": [
     {
      "id": "LICENSE",
-     "text": 6
+     "text": 5
     }
    ]
   },
@@ -104,7 +100,7 @@
    "licenses": [
     {
      "id": "LICENSE",
-     "text": 6
+     "text": 5
     }
    ]
   }
@@ -121,7 +117,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -136,7 +132,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 8
+     "text": 7
     }
    ]
   },
@@ -151,7 +147,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -166,7 +162,7 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 10
+     "text": 9
     }
    ]
   },
@@ -181,7 +177,7 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 11
+     "text": 10
     }
    ]
   },
@@ -196,7 +192,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -210,7 +206,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 12
+     "text": 11
     }
    ]
   },
@@ -224,7 +220,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -238,7 +234,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -252,7 +248,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -266,7 +262,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -280,7 +276,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -294,7 +290,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 13
+     "text": 12
     }
    ]
   },
@@ -308,7 +304,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -322,7 +318,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -336,7 +332,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -350,7 +346,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -364,7 +360,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -379,11 +375,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 15
+     "text": 14
     },
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -398,7 +394,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 16
+     "text": 15
     }
    ]
   },
@@ -413,7 +409,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 17
+     "text": 16
     }
    ]
   },
@@ -428,7 +424,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 18
+     "text": 17
     }
    ]
   },
@@ -443,7 +439,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 18
+     "text": 17
     }
    ]
   },
@@ -458,7 +454,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -473,7 +469,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -488,7 +484,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 20
+     "text": 19
     }
    ]
   },
@@ -503,7 +499,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 21
+     "text": 20
     }
    ]
   },
@@ -517,7 +513,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -532,11 +528,11 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 10
+     "text": 9
     },
     {
      "id": "MIT",
-     "text": 22
+     "text": 21
     }
    ]
   },
@@ -551,7 +547,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -566,7 +562,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 24
+     "text": 23
     }
    ]
   },
@@ -581,7 +577,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 25
+     "text": 24
     }
    ]
   },
@@ -596,7 +592,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 26
+     "text": 25
     }
    ]
   },
@@ -611,7 +607,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -626,7 +622,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -641,7 +637,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 27
+     "text": 26
     }
    ]
   },
@@ -656,7 +652,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 28
+     "text": 27
     }
    ]
   },
@@ -670,7 +666,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -684,7 +680,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -699,7 +695,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -714,7 +710,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -729,7 +725,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -744,7 +740,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 29
+     "text": 28
     }
    ]
   },
@@ -759,7 +755,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     }
    ]
   },
@@ -774,7 +770,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -789,7 +785,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 31
+     "text": 30
     }
    ]
   },
@@ -804,7 +800,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 32
+     "text": 31
     }
    ]
   },
@@ -819,7 +815,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 33
+     "text": 32
     }
    ]
   },
@@ -833,7 +829,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -848,7 +844,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 34
+     "text": 33
     }
    ]
   },
@@ -863,7 +859,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 35
+     "text": 34
     }
    ]
   },
@@ -878,7 +874,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 36
+     "text": 35
     }
    ]
   },
@@ -893,7 +889,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 37
+     "text": 36
     }
    ]
   },
@@ -908,7 +904,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 38
+     "text": 37
     }
    ]
   },
@@ -923,7 +919,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 34
+     "text": 33
     }
    ]
   },
@@ -938,7 +934,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 39
+     "text": 38
     }
    ]
   },
@@ -953,7 +949,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 40
+     "text": 39
     }
    ]
   },
@@ -968,7 +964,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 40
+     "text": 39
     }
    ]
   },
@@ -983,7 +979,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 40
+     "text": 39
     }
    ]
   },
@@ -998,7 +994,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 40
+     "text": 39
     }
    ]
   },
@@ -1013,7 +1009,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 41
+     "text": 40
     }
    ]
   },
@@ -1028,7 +1024,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 42
+     "text": 41
     }
    ]
   },
@@ -1043,7 +1039,7 @@
    "licenses": [
     {
      "id": "MPL-2.0",
-     "text": 43
+     "text": 42
     }
    ]
   },
@@ -1058,7 +1054,7 @@
    "licenses": [
     {
      "id": "MPL-2.0",
-     "text": 43
+     "text": 42
     }
    ]
   },
@@ -1073,7 +1069,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 44
+     "text": 43
     }
    ]
   },
@@ -1088,7 +1084,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 45
+     "text": 44
     }
    ]
   },
@@ -1103,7 +1099,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 46
+     "text": 45
     }
    ]
   },
@@ -1118,7 +1114,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 46
+     "text": 45
     }
    ]
   },
@@ -1133,7 +1129,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 46
+     "text": 45
     }
    ]
   },
@@ -1147,7 +1143,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 47
+     "text": 46
     }
    ]
   },
@@ -1162,7 +1158,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 48
+     "text": 47
     }
    ]
   },
@@ -1177,7 +1173,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 49
+     "text": 48
     }
    ]
   },
@@ -1192,7 +1188,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 50
+     "text": 49
     }
    ]
   },
@@ -1207,7 +1203,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 50
+     "text": 49
     }
    ]
   },
@@ -1222,7 +1218,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 51
+     "text": 50
     }
    ]
   },
@@ -1237,7 +1233,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 52
+     "text": 51
     }
    ]
   },
@@ -1252,7 +1248,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 53
+     "text": 52
     }
    ]
   },
@@ -1267,7 +1263,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 53
+     "text": 52
     }
    ]
   },
@@ -1282,7 +1278,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1296,7 +1292,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -1310,7 +1306,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -1325,7 +1321,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 54
+     "text": 53
     }
    ]
   },
@@ -1340,7 +1336,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 55
+     "text": 54
     }
    ]
   },
@@ -1355,11 +1351,11 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 56
+     "text": 55
     },
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -1373,7 +1369,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -1388,7 +1384,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1403,7 +1399,7 @@
    "licenses": [
     {
      "id": "MPL-2.0",
-     "text": 57
+     "text": 56
     }
    ]
   },
@@ -1418,7 +1414,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 35
+     "text": 34
     }
    ]
   },
@@ -1433,7 +1429,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1448,7 +1444,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 58
+     "text": 57
     }
    ]
   },
@@ -1463,15 +1459,15 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 59
+     "text": 58
     },
     {
      "id": "BSD-3-Clause",
-     "text": 60
+     "text": 59
     },
     {
      "id": "MIT",
-     "text": 61
+     "text": 60
     }
    ]
   },
@@ -1486,7 +1482,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -1500,7 +1496,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1514,7 +1510,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 62
+     "text": 61
     }
    ]
   },
@@ -1528,7 +1524,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 63
+     "text": 62
     }
    ]
   },
@@ -1543,7 +1539,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 64
+     "text": 63
     }
    ]
   },
@@ -1558,7 +1554,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1572,7 +1568,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 65
+     "text": 64
     }
    ]
   },
@@ -1586,7 +1582,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1600,7 +1596,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1615,7 +1611,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1630,7 +1626,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 66
+     "text": 65
     }
    ]
   },
@@ -1645,7 +1641,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 67
+     "text": 66
     }
    ]
   },
@@ -1659,7 +1655,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 68
+     "text": 67
     }
    ]
   },
@@ -1674,7 +1670,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 69
+     "text": 68
     }
    ]
   },
@@ -1689,7 +1685,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 70
+     "text": 69
     }
    ]
   },
@@ -1704,7 +1700,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     }
    ]
   },
@@ -1719,7 +1715,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 71
+     "text": 70
     }
    ]
   },
@@ -1734,7 +1730,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 72
+     "text": 71
     }
    ]
   },
@@ -1749,7 +1745,7 @@
    "licenses": [
     {
      "id": "Zlib",
-     "text": 73
+     "text": 72
     }
    ]
   },
@@ -1764,7 +1760,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 74
+     "text": 73
     }
    ]
   },
@@ -1779,7 +1775,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1794,7 +1790,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1808,7 +1804,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1822,7 +1818,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1836,11 +1832,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 15
+     "text": 14
     },
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -1855,7 +1851,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1870,7 +1866,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1885,7 +1881,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1900,7 +1896,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 75
+     "text": 74
     }
    ]
   },
@@ -1914,7 +1910,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -1928,7 +1924,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -1942,7 +1938,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -1956,7 +1952,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -1970,7 +1966,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -1984,7 +1980,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -1998,7 +1994,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2013,7 +2009,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 76
+     "text": 75
     }
    ]
   },
@@ -2028,7 +2024,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 77
+     "text": 76
     }
    ]
   },
@@ -2043,7 +2039,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 78
+     "text": 77
     }
    ]
   },
@@ -2058,7 +2054,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 79
+     "text": 78
     }
    ]
   },
@@ -2073,7 +2069,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 80
+     "text": 79
     }
    ]
   },
@@ -2087,7 +2083,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2101,7 +2097,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2116,7 +2112,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     }
    ]
   },
@@ -2130,7 +2126,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2144,7 +2140,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2158,7 +2154,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2173,7 +2169,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -2188,7 +2184,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -2202,7 +2198,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2217,7 +2213,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -2232,7 +2228,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -2247,7 +2243,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -2261,7 +2257,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2275,7 +2271,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2289,7 +2285,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -2304,7 +2300,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 81
+     "text": 80
     }
    ]
   },
@@ -2318,7 +2314,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 82
+     "text": 81
     }
    ]
   },
@@ -2333,7 +2329,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 82
+     "text": 81
     }
    ]
   },
@@ -2347,7 +2343,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 83
+     "text": 82
     }
    ]
   },
@@ -2362,7 +2358,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 51
+     "text": 50
     }
    ]
   },
@@ -2377,7 +2373,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -2392,7 +2388,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 84
+     "text": 83
     }
    ]
   },
@@ -2407,7 +2403,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 85
+     "text": 84
     }
    ]
   },
@@ -2422,7 +2418,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 86
+     "text": 85
     }
    ]
   },
@@ -2437,7 +2433,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 87
+     "text": 86
     }
    ]
   },
@@ -2452,7 +2448,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 88
+     "text": 87
     }
    ]
   },
@@ -2467,7 +2463,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 32
+     "text": 31
     }
    ]
   },
@@ -2482,7 +2478,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 89
+     "text": 88
     }
    ]
   },
@@ -2497,7 +2493,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 90
+     "text": 89
     }
    ]
   },
@@ -2512,7 +2508,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 91
+     "text": 90
     }
    ]
   },
@@ -2526,7 +2522,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 92
+     "text": 91
     }
    ]
   },
@@ -2541,7 +2537,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 93
+     "text": 92
     }
    ]
   },
@@ -2556,7 +2552,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2571,7 +2567,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2586,7 +2582,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2601,7 +2597,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2616,7 +2612,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2631,7 +2627,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2646,7 +2642,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -2661,7 +2657,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 95
+     "text": 94
     }
    ]
   },
@@ -2676,7 +2672,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 96
+     "text": 95
     }
    ]
   },
@@ -2691,7 +2687,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 97
+     "text": 96
     }
    ]
   },
@@ -2706,7 +2702,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -2721,7 +2717,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 66
+     "text": 65
     }
    ]
   },
@@ -2736,7 +2732,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 66
+     "text": 65
     }
    ]
   },
@@ -2751,7 +2747,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 98
+     "text": 97
     }
    ]
   },
@@ -2766,7 +2762,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 99
+     "text": 98
     }
    ]
   },
@@ -2780,7 +2776,7 @@
    "licenses": [
     {
      "id": "ISC",
-     "text": 100
+     "text": 99
     }
    ]
   },
@@ -2794,7 +2790,7 @@
    "licenses": [
     {
      "id": "ISC",
-     "text": 101
+     "text": 100
     }
    ]
   },
@@ -2809,7 +2805,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 102
+     "text": 101
     }
    ]
   },
@@ -2824,7 +2820,7 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 103
+     "text": 102
     }
    ]
   },
@@ -2839,7 +2835,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 104
+     "text": 103
     }
    ]
   },
@@ -2854,7 +2850,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 105
+     "text": 104
     }
    ]
   },
@@ -2868,7 +2864,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 106
+     "text": 105
     }
    ]
   },
@@ -2882,7 +2878,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 106
+     "text": 105
     }
    ]
   },
@@ -2897,7 +2893,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -2911,7 +2907,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 107
+     "text": 106
     }
    ]
   },
@@ -2925,7 +2921,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 108
+     "text": 107
     }
    ]
   },
@@ -2940,7 +2936,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 109
+     "text": 108
     }
    ]
   },
@@ -2955,7 +2951,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 110
+     "text": 109
     }
    ]
   },
@@ -2970,7 +2966,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 111
+     "text": 110
     }
    ]
   },
@@ -2984,7 +2980,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 112
+     "text": 111
     }
    ]
   },
@@ -2999,7 +2995,7 @@
    "licenses": [
     {
      "id": "bzip2-1.0.6",
-     "text": 113
+     "text": 112
     }
    ]
   },
@@ -3014,7 +3010,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 114
+     "text": 113
     }
    ]
   },
@@ -3028,11 +3024,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 115
+     "text": 114
     },
     {
      "id": "MIT",
-     "text": 47
+     "text": 46
     }
    ]
   },
@@ -3047,15 +3043,15 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     },
     {
      "id": "MIT",
-     "text": 116
+     "text": 115
     },
     {
      "id": "libgit2 (bundled C source)",
-     "text": 117
+     "text": 116
     }
    ]
   },
@@ -3070,11 +3066,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 118
+     "text": 117
     },
     {
      "id": "zlib (bundled C source)",
-     "text": 119
+     "text": 118
     }
    ]
   },
@@ -3088,7 +3084,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3102,7 +3098,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3117,7 +3113,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -3132,7 +3128,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 120
+     "text": 119
     }
    ]
   },
@@ -3147,7 +3143,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -3162,7 +3158,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 121
+     "text": 120
     }
    ]
   },
@@ -3177,7 +3173,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 84
+     "text": 83
     }
    ]
   },
@@ -3192,7 +3188,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 122
+     "text": 121
     }
    ]
   },
@@ -3207,7 +3203,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -3222,7 +3218,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 123
+     "text": 122
     }
    ]
   },
@@ -3236,7 +3232,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 124
+     "text": 123
     }
    ]
   },
@@ -3251,7 +3247,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 125
+     "text": 124
     }
    ]
   },
@@ -3266,7 +3262,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -3281,11 +3277,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 126
+     "text": 125
     },
     {
      "id": "MIT",
-     "text": 127
+     "text": 126
     }
    ]
   },
@@ -3300,7 +3296,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 128
+     "text": 127
     }
    ]
   },
@@ -3315,7 +3311,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 129
+     "text": 128
     }
    ]
   },
@@ -3330,7 +3326,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 130
+     "text": 129
     }
    ]
   },
@@ -3345,7 +3341,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 131
+     "text": 130
     }
    ]
   },
@@ -3360,7 +3356,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 132
+     "text": 131
     }
    ]
   },
@@ -3375,7 +3371,7 @@
    "licenses": [
     {
      "id": "CC0-1.0",
-     "text": 133
+     "text": 132
     }
    ]
   },
@@ -3390,7 +3386,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 69
+     "text": 68
     }
    ]
   },
@@ -3405,7 +3401,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 69
+     "text": 68
     }
    ]
   },
@@ -3419,7 +3415,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 134
+     "text": 133
     }
    ]
   },
@@ -3433,7 +3429,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 135
+     "text": 134
     }
    ]
   },
@@ -3448,7 +3444,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 136
+     "text": 135
     }
    ]
   },
@@ -3463,7 +3459,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -3478,7 +3474,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3493,7 +3489,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 137
+     "text": 136
     }
    ]
   },
@@ -3507,7 +3503,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     }
    ]
   },
@@ -3522,7 +3518,7 @@
    "licenses": [
     {
      "id": "MPL-2.0",
-     "text": 138
+     "text": 137
     }
    ]
   },
@@ -3536,7 +3532,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3550,7 +3546,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -3564,7 +3560,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 14
+     "text": 13
     }
    ]
   },
@@ -3578,7 +3574,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3593,7 +3589,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 120
+     "text": 119
     }
    ]
   },
@@ -3608,7 +3604,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 120
+     "text": 119
     }
    ]
   },
@@ -3622,7 +3618,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3637,7 +3633,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 139
+     "text": 138
     }
    ]
   },
@@ -3652,7 +3648,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 96
+     "text": 95
     }
    ]
   },
@@ -3667,7 +3663,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 140
+     "text": 139
     }
    ]
   },
@@ -3682,7 +3678,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 140
+     "text": 139
     }
    ]
   },
@@ -3697,7 +3693,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 140
+     "text": 139
     }
    ]
   },
@@ -3712,7 +3708,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 140
+     "text": 139
     }
    ]
   },
@@ -3727,7 +3723,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3741,7 +3737,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3756,7 +3752,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 141
+     "text": 140
     }
    ]
   },
@@ -3771,7 +3767,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 142
+     "text": 141
     }
    ]
   },
@@ -3785,7 +3781,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3800,7 +3796,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 70
+     "text": 69
     }
    ]
   },
@@ -3815,7 +3811,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -3830,7 +3826,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 143
+     "text": 142
     }
    ]
   },
@@ -3845,7 +3841,7 @@
    "licenses": [
     {
      "id": "CC0-1.0",
-     "text": 144
+     "text": 143
     }
    ]
   },
@@ -3860,7 +3856,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 145
+     "text": 144
     }
    ]
   },
@@ -3874,7 +3870,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3888,7 +3884,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3902,7 +3898,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3916,7 +3912,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 146
+     "text": 145
     }
    ]
   },
@@ -3930,7 +3926,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 146
+     "text": 145
     }
    ]
   },
@@ -3945,7 +3941,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -3960,7 +3956,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 129
+     "text": 128
     }
    ]
   },
@@ -3975,7 +3971,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 147
+     "text": 146
     }
    ]
   },
@@ -3990,7 +3986,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 148
+     "text": 147
     }
    ]
   },
@@ -4005,7 +4001,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4020,7 +4016,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 149
+     "text": 148
     }
    ]
   },
@@ -4035,7 +4031,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 112
+     "text": 111
     }
    ]
   },
@@ -4050,7 +4046,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 112
+     "text": 111
     }
    ]
   },
@@ -4065,7 +4061,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -4080,7 +4076,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -4095,7 +4091,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 19
+     "text": 18
     }
    ]
   },
@@ -4110,7 +4106,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 150
+     "text": 149
     }
    ]
   },
@@ -4125,11 +4121,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 151
+     "text": 150
     },
     {
      "id": "MIT",
-     "text": 152
+     "text": 151
     }
    ]
   },
@@ -4144,10 +4140,14 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 153
+     "text": 152
     },
     {
      "id": "Apache-2.0",
+     "text": 153
+    },
+    {
+     "id": "ISC",
      "text": 154
     },
     {
@@ -4229,10 +4229,6 @@
     {
      "id": "ISC",
      "text": 174
-    },
-    {
-     "id": "ISC",
-     "text": 175
     }
    ]
   },
@@ -4247,7 +4243,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 13
+     "text": 12
     }
    ]
   },
@@ -4261,7 +4257,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4275,7 +4271,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4290,7 +4286,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 90
+     "text": 89
     }
    ]
   },
@@ -4304,7 +4300,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 90
+     "text": 89
     }
    ]
   },
@@ -4319,7 +4315,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 176
+     "text": 175
     }
    ]
   },
@@ -4334,7 +4330,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 177
+     "text": 176
     }
    ]
   },
@@ -4349,7 +4345,7 @@
    "licenses": [
     {
      "id": "ISC",
-     "text": 178
+     "text": 177
     }
    ]
   },
@@ -4364,7 +4360,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 179
+     "text": 178
     }
    ]
   },
@@ -4379,7 +4375,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 180
+     "text": 179
     }
    ]
   },
@@ -4394,11 +4390,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 181
+     "text": 180
     },
     {
      "id": "MIT",
-     "text": 180
+     "text": 179
     }
    ]
   },
@@ -4413,7 +4409,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 182
+     "text": 181
     }
    ]
   },
@@ -4428,7 +4424,7 @@
    "licenses": [
     {
      "id": "MPL-2.0",
-     "text": 138
+     "text": 137
     }
    ]
   },
@@ -4443,7 +4439,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4458,7 +4454,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4473,7 +4469,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4488,7 +4484,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4503,7 +4499,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4518,7 +4514,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4533,7 +4529,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4548,7 +4544,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -4563,7 +4559,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 58
+     "text": 57
     }
    ]
   },
@@ -4578,7 +4574,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 58
+     "text": 57
     }
    ]
   },
@@ -4593,7 +4589,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4608,7 +4604,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 35
+     "text": 34
     }
    ]
   },
@@ -4623,7 +4619,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 184
+     "text": 183
     }
    ]
   },
@@ -4638,7 +4634,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 184
+     "text": 183
     }
    ]
   },
@@ -4653,7 +4649,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4668,7 +4664,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 185
+     "text": 184
     }
    ]
   },
@@ -4683,7 +4679,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 122
+     "text": 121
     }
    ]
   },
@@ -4698,7 +4694,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 185
+     "text": 184
     }
    ]
   },
@@ -4712,7 +4708,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 186
+     "text": 185
     }
    ]
   },
@@ -4727,7 +4723,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 187
+     "text": 186
     }
    ]
   },
@@ -4741,7 +4737,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 188
+     "text": 187
     }
    ]
   },
@@ -4756,7 +4752,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 189
+     "text": 188
     }
    ]
   },
@@ -4771,7 +4767,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 154
+     "text": 153
     }
    ]
   },
@@ -4786,7 +4782,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -4801,7 +4797,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 190
+     "text": 189
     }
    ]
   },
@@ -4816,7 +4812,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 191
+     "text": 190
     }
    ]
   },
@@ -4831,7 +4827,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     }
    ]
   },
@@ -4845,7 +4841,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 192
+     "text": 191
     }
    ]
   },
@@ -4859,7 +4855,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 108
+     "text": 107
     }
    ]
   },
@@ -4873,7 +4869,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 108
+     "text": 107
     }
    ]
   },
@@ -4888,7 +4884,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 193
+     "text": 192
     }
    ]
   },
@@ -4903,7 +4899,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 194
+     "text": 193
     }
    ]
   },
@@ -4918,7 +4914,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 195
+     "text": 194
     }
    ]
   },
@@ -4933,7 +4929,7 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 196
+     "text": 195
     }
    ]
   },
@@ -4947,7 +4943,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4962,7 +4958,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4977,7 +4973,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -4992,7 +4988,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 35
+     "text": 34
     }
    ]
   },
@@ -5007,7 +5003,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 197
+     "text": 196
     }
    ]
   },
@@ -5022,7 +5018,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 198
+     "text": 197
     }
    ]
   },
@@ -5037,7 +5033,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 56
+     "text": 55
     }
    ]
   },
@@ -5051,7 +5047,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 199
+     "text": 198
     }
    ]
   },
@@ -5111,7 +5107,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5126,7 +5122,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5141,7 +5137,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5156,7 +5152,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5171,7 +5167,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5186,7 +5182,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5246,7 +5242,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 200
+     "text": 199
     }
    ]
   },
@@ -5261,7 +5257,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 201
+     "text": 200
     }
    ]
   },
@@ -5276,7 +5272,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5291,7 +5287,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5306,7 +5302,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5321,7 +5317,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5336,7 +5332,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 202
+     "text": 201
     }
    ]
   },
@@ -5351,7 +5347,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 202
+     "text": 201
     }
    ]
   },
@@ -5366,7 +5362,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 202
+     "text": 201
     }
    ]
   },
@@ -5381,7 +5377,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -5396,7 +5392,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 203
+     "text": 202
     }
    ]
   },
@@ -5411,7 +5407,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 204
+     "text": 203
     }
    ]
   },
@@ -5426,7 +5422,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 203
+     "text": 202
     }
    ]
   },
@@ -5441,7 +5437,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5455,7 +5451,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 30
+     "text": 29
     }
    ]
   },
@@ -5470,7 +5466,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5484,7 +5480,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5498,7 +5494,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5512,7 +5508,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5527,7 +5523,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5542,7 +5538,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 183
+     "text": 182
     }
    ]
   },
@@ -5557,7 +5553,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 205
+     "text": 204
     }
    ]
   },
@@ -5572,7 +5568,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 206
+     "text": 205
     }
    ]
   },
@@ -5587,7 +5583,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 205
+     "text": 204
     }
    ]
   },
@@ -5602,7 +5598,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 205
+     "text": 204
     }
    ]
   },
@@ -5617,7 +5613,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 207
+     "text": 206
     }
    ]
   },
@@ -5631,7 +5627,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 207
+     "text": 206
     }
    ]
   },
@@ -5646,11 +5642,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 207
+     "text": 206
     },
     {
      "id": "MIT",
-     "text": 208
+     "text": 207
     }
    ]
   },
@@ -5665,7 +5661,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 209
+     "text": 208
     }
    ]
   },
@@ -5680,7 +5676,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 210
+     "text": 209
     }
    ]
   },
@@ -5695,7 +5691,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5710,7 +5706,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5725,7 +5721,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 211
+     "text": 210
     }
    ]
   },
@@ -5740,11 +5736,11 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     },
     {
      "id": "Unicode-3.0",
-     "text": 212
+     "text": 211
     }
    ]
   },
@@ -5758,7 +5754,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 82
+     "text": 81
     }
    ]
   },
@@ -5773,7 +5769,7 @@
    "licenses": [
     {
      "id": "ISC",
-     "text": 213
+     "text": 212
     }
    ]
   },
@@ -5788,7 +5784,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 96
+     "text": 95
     }
    ]
   },
@@ -5802,7 +5798,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 214
+     "text": 213
     }
    ]
   },
@@ -5817,7 +5813,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 215
+     "text": 214
     }
    ]
   },
@@ -5832,7 +5828,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -5847,7 +5843,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 61
+     "text": 60
     }
    ]
   },
@@ -5862,7 +5858,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 216
+     "text": 215
     }
    ]
   },
@@ -5877,7 +5873,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 9
+     "text": 8
     }
    ]
   },
@@ -5892,7 +5888,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 217
+     "text": 216
     }
    ]
   },
@@ -5907,7 +5903,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 84
+     "text": 83
     }
    ]
   },
@@ -5922,7 +5918,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 218
+     "text": 217
     }
    ]
   },
@@ -5936,7 +5932,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 219
+     "text": 218
     }
    ]
   },
@@ -5950,7 +5946,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 220
+     "text": 219
     }
    ]
   },
@@ -5964,7 +5960,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5978,7 +5974,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -5992,7 +5988,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6007,7 +6003,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 221
+     "text": 220
     }
    ]
   },
@@ -6022,7 +6018,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 222
+     "text": 221
     }
    ]
   },
@@ -6036,7 +6032,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 223
+     "text": 222
     }
    ]
   },
@@ -6050,7 +6046,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 179
+     "text": 178
     }
    ]
   },
@@ -6064,7 +6060,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 224
+     "text": 223
     }
    ]
   },
@@ -6078,7 +6074,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6092,7 +6088,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6106,7 +6102,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6120,7 +6116,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6134,7 +6130,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6148,7 +6144,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6162,7 +6158,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6176,7 +6172,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6190,7 +6186,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6204,7 +6200,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6218,7 +6214,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6232,7 +6228,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6246,7 +6242,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6260,7 +6256,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6274,7 +6270,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6288,7 +6284,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6302,7 +6298,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6316,7 +6312,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6330,7 +6326,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6344,7 +6340,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6358,7 +6354,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6372,7 +6368,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6386,7 +6382,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6400,7 +6396,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6414,7 +6410,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6428,7 +6424,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6442,7 +6438,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6456,7 +6452,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6470,7 +6466,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6484,7 +6480,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6498,7 +6494,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6512,7 +6508,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6526,7 +6522,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6540,7 +6536,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6554,7 +6550,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6568,7 +6564,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6582,7 +6578,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6596,7 +6592,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6610,7 +6606,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 23
+     "text": 22
     }
    ]
   },
@@ -6624,7 +6620,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 225
+     "text": 224
     }
    ]
   },
@@ -6638,7 +6634,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 225
+     "text": 224
     }
    ]
   },
@@ -6653,7 +6649,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 225
+     "text": 224
     }
    ]
   },
@@ -6667,7 +6663,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 226
+     "text": 225
     }
    ]
   },
@@ -6681,7 +6677,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 227
+     "text": 226
     }
    ]
   },
@@ -6696,7 +6692,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6711,7 +6707,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 228
+     "text": 227
     }
    ]
   },
@@ -6725,7 +6721,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -6739,7 +6735,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -6753,7 +6749,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 200
+     "text": 199
     }
    ]
   },
@@ -6768,7 +6764,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6783,7 +6779,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6797,7 +6793,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 229
+     "text": 228
     }
    ]
   },
@@ -6811,7 +6807,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 229
+     "text": 228
     }
    ]
   },
@@ -6825,7 +6821,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 229
+     "text": 228
     }
    ]
   },
@@ -6840,7 +6836,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6855,7 +6851,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6870,7 +6866,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 230
+     "text": 229
     }
    ]
   },
@@ -6885,7 +6881,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 231
+     "text": 230
     }
    ]
   },
@@ -6900,7 +6896,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6915,7 +6911,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6930,7 +6926,7 @@
    "licenses": [
     {
      "id": "Unicode-3.0",
-     "text": 94
+     "text": 93
     }
    ]
   },
@@ -6945,7 +6941,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 208
+     "text": 207
     }
    ]
   },
@@ -6960,7 +6956,7 @@
    "licenses": [
     {
      "id": "Zlib",
-     "text": 232
+     "text": 231
     }
    ]
   },
@@ -6975,7 +6971,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   },
@@ -6990,7 +6986,7 @@
    "licenses": [
     {
      "id": "Apache-2.0",
-     "text": 233
+     "text": 232
     }
    ]
   },
@@ -7005,7 +7001,7 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 234
+     "text": 233
     }
    ]
   },
@@ -7020,7 +7016,7 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
-     "text": 234
+     "text": 233
     }
    ]
   },
@@ -7035,6 +7031,10 @@
    "licenses": [
     {
      "id": "BSD-3-Clause",
+     "text": 233
+    },
+    {
+     "id": "BSD-3-Clause",
      "text": 234
     },
     {
@@ -7042,12 +7042,8 @@
      "text": 235
     },
     {
-     "id": "BSD-3-Clause",
-     "text": 236
-    },
-    {
      "id": "zstd (bundled C source)",
-     "text": 235
+     "text": 234
     }
    ]
   },
@@ -7062,7 +7058,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 237
+     "text": 236
     }
    ]
   },
@@ -7077,7 +7073,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 237
+     "text": 236
     }
    ]
   },
@@ -7091,7 +7087,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 229
+     "text": 228
     }
    ]
   },
@@ -7105,7 +7101,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 229
+     "text": 228
     }
    ]
   },
@@ -7119,7 +7115,7 @@
    "licenses": [
     {
      "id": "MIT",
-     "text": 7
+     "text": 6
     }
    ]
   }
@@ -7127,7 +7123,6 @@
  "texts": [
   "\n                                 Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Definitions.\n\n      \"License\" shall mean the terms and conditions for use, reproduction,\n      and distribution as defined by Sections 1 through 9 of this document.\n\n      \"Licensor\" shall mean the copyright owner or entity authorized by\n      the copyright owner that is granting the License.\n\n      \"Legal Entity\" shall mean the union of the acting entity and all\n      other entities that control, are controlled by, or are under common\n      control with that entity. For the purposes of this definition,\n      \"control\" means (i) the power, direct or indirect, to cause the\n      direction or management of such entity, whether by contract or\n      otherwise, or (ii) ownership of fifty percent (50%) or more of the\n      outstanding shares, or (iii) beneficial ownership of such entity.\n\n      \"You\" (or \"Your\") shall mean an individual or Legal Entity\n      exercising permissions granted by this License.\n\n      \"Source\" form shall mean the preferred form for making modifications,\n      including but not limited to software source code, documentation\n      source, and configuration files.\n\n      \"Object\" form shall mean any form resulting from mechanical\n      transformation or translation of a Source form, including but\n      not limited to compiled object code, generated documentation,\n      and conversions to other media types.\n\n      \"Work\" shall mean the work of authorship, whether in Source or\n      Object form, made available under the License, as indicated by a\n      copyright notice that is included in or attached to the work\n      (an example is provided in the Appendix below).\n\n      \"Derivative Works\" shall mean any work, whether in Source or Object\n      form, that is based on (or derived from) the Work and for which the\n      editorial revisions, annotations, elaborations, or other modifications\n      represent, as a whole, an original work of authorship. For the purposes\n      of this License, Derivative Works shall not include works that remain\n      separable from, or merely link (or bind by name) to the interfaces of,\n      the Work and Derivative Works thereof.\n\n      \"Contribution\" shall mean any work of authorship, including\n      the original version of the Work and any modifications or additions\n      to that Work or Derivative Works thereof, that is intentionally\n      submitted to Licensor for inclusion in the Work by the copyright owner\n      or by an individual or Legal Entity authorized to submit on behalf of\n      the copyright owner. For the purposes of this definition, \"submitted\"\n      means any form of electronic, verbal, or written communication sent\n      to the Licensor or its representatives, including but not limited to\n      communication on electronic mailing lists, source code control systems,\n      and issue tracking systems that are managed by, or on behalf of, the\n      Licensor for the purpose of discussing and improving the Work, but\n      excluding communication that is conspicuously marked or otherwise\n      designated in writing by the copyright owner as \"Not a Contribution.\"\n\n      \"Contributor\" shall mean Licensor and any individual or Legal Entity\n      on behalf of whom a Contribution has been received by Licensor and\n      subsequently incorporated within the Work.\n\n   2. Grant of Copyright License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      copyright license to reproduce, prepare Derivative Works of,\n      publicly display, publicly perform, sublicense, and distribute the\n      Work and such Derivative Works in Source or Object form.\n\n   3. Grant of Patent License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      (except as stated in this section) patent license to make, have made,\n      use, offer to sell, sell, import, and otherwise transfer the Work,\n      where such license applies only to those patent claims licensable\n      by such Contributor that are necessarily infringed by their\n      Contribution(s) alone or by combination of their Contribution(s)\n      with the Work to which such Contribution(s) was submitted. If You\n      institute patent litigation against any entity (including a\n      cross-claim or counterclaim in a lawsuit) alleging that the Work\n      or a Contribution incorporated within the Work constitutes direct\n      or contributory patent infringement, then any patent licenses\n      granted to You under this License for that Work shall terminate\n      as of the date such litigation is filed.\n\n   4. Redistribution. You may reproduce and distribute copies of the\n      Work or Derivative Works thereof in any medium, with or without\n      modifications, and in Source or Object form, provided that You\n      meet the following conditions:\n\n      (a) You must give any other recipients of the Work or\n          Derivative Works a copy of this License; and\n\n      (b) You must cause any modified files to carry prominent notices\n          stating that You changed the files; and\n\n      (c) You must retain, in the Source form of any Derivative Works\n          that You distribute, all copyright, patent, trademark, and\n          attribution notices from the Source form of the Work,\n          excluding those notices that do not pertain to any part of\n          the Derivative Works; and\n\n      (d) If the Work includes a \"NOTICE\" text file as part of its\n          distribution, then any Derivative Works that You distribute must\n          include a readable copy of the attribution notices contained\n          within such NOTICE file, excluding those notices that do not\n          pertain to any part of the Derivative Works, in at least one\n          of the following places: within a NOTICE text file distributed\n          as part of the Derivative Works; within the Source form or\n          documentation, if provided along with the Derivative Works; or,\n          within a display generated by the Derivative Works, if and\n          wherever such third-party notices normally appear. The contents\n          of the NOTICE file are for informational purposes only and\n          do not modify the License. You may add Your own attribution\n          notices within Derivative Works that You distribute, alongside\n          or as an addendum to the NOTICE text from the Work, provided\n          that such additional attribution notices cannot be construed\n          as modifying the License.\n\n      You may add Your own copyright statement to Your modifications and\n      may provide additional or different license terms and conditions\n      for use, reproduction, or distribution of Your modifications, or\n      for any such Derivative Works as a whole, provided Your use,\n      reproduction, and distribution of the Work otherwise complies with\n      the conditions stated in this License.\n\n   5. Submission of Contributions. Unless You explicitly state otherwise,\n      any Contribution intentionally submitted for inclusion in the Work\n      by You to the Licensor shall be under the terms and conditions of\n      this License, without any additional terms or conditions.\n      Notwithstanding the above, nothing herein shall supersede or modify\n      the terms of any separate license agreement you may have executed\n      with Licensor regarding such Contributions.\n\n   6. Trademarks. This License does not grant permission to use the trade\n      names, trademarks, service marks, or product names of the Licensor,\n      except as required for reasonable and customary use in describing the\n      origin of the Work and reproducing the content of the NOTICE file.\n\n   7. Disclaimer of Warranty. Unless required by applicable law or\n      agreed to in writing, Licensor provides the Work (and each\n      Contributor provides its Contributions) on an \"AS IS\" BASIS,\n      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n      implied, including, without limitation, any warranties or conditions\n      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n      PARTICULAR PURPOSE. You are solely responsible for determining the\n      appropriateness of using or redistributing the Work and assume any\n      risks associated with Your exercise of permissions under this License.\n\n   8. Limitation of Liability. In no event and under no legal theory,\n      whether in tort (including negligence), contract, or otherwise,\n      unless required by applicable law (such as deliberate and grossly\n      negligent acts) or agreed to in writing, shall any Contributor be\n      liable to You for damages, including any direct, indirect, special,\n      incidental, or consequential damages of any character arising as a\n      result of this License or out of the use or inability to use the\n      Work (including but not limited to damages for loss of goodwill,\n      work stoppage, computer failure or malfunction, or any and all\n      other commercial damages or losses), even if such Contributor\n      has been advised of the possibility of such damages.\n\n   9. Accepting Warranty or Additional Liability. While redistributing\n      the Work or Derivative Works thereof, You may choose to offer,\n      and charge a fee for, acceptance of support, warranty, indemnity,\n      or other liability obligations and/or rights consistent with this\n      License. However, in accepting such obligations, You may act only\n      on Your own behalf and on Your sole responsibility, not on behalf\n      of any other Contributor, and only if You agree to indemnify,\n      defend, and hold each Contributor harmless for any liability\n      incurred by, or claims asserted against, such Contributor by reason\n      of your accepting any such warranty or additional liability.\n\n   END OF TERMS AND CONDITIONS\n",
   "MIT License\n\nCopyright (c) 2017 - Present Tauri Apps Contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
-  "SPDXVersion: SPDX-2.1\nDataLicense: CC0-1.0\nPackageName: tauri\nDataFormat: SPDXRef-1\nPackageSupplier: Organization: The Tauri Programme in the Commons Conservancy\nPackageHomePage: https://tauri.app\nPackageLicenseDeclared: Apache-2.0\nPackageLicenseDeclared: MIT\nPackageCopyrightText: 2019-2025, The Tauri Programme in the Commons Conservancy\nPackageSummary: <text>Tauri is a rust project that enables developers to make secure\nand small desktop applications using a web frontend.\n                </text>\nPackageComment: <text>The package includes the following libraries; see\nRelationship information.\n                </text>\nCreated: 2019-05-20T09:00:00Z\nPackageDownloadLocation: git://github.com/tauri-apps/tauri\nPackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git\nPackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git\nCreator: Person: Daniel Thompson-Yvetot\n",
   "SPDXVersion: SPDX-2.1\nDataLicense: CC0-1.0\nPackageName: tauri\nDataFormat: SPDXRef-1\nPackageSupplier: Organization: The Tauri Programme in the Commons Conservancy\nPackageHomePage: https://tauri.app\nPackageLicenseDeclared: Apache-2.0\nPackageLicenseDeclared: MIT\nPackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy\nPackageSummary: <text>Tauri is a rust project that enables developers to make secure\nand small desktop applications using a web frontend.\n                </text>\nPackageComment: <text>The package includes the following libraries; see\nRelationship information.\n                </text>\nCreated: 2019-05-20T09:00:00Z\nPackageDownloadLocation: git://github.com/tauri-apps/tauri\nPackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git\nPackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git\nCreator: Person: Daniel Thompson-Yvetot",
   "Copyright (c) 2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.\n",
   "Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)\nCopyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)\nCopyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.\n",
