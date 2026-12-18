@@ -316,8 +316,12 @@ fn names_in_an_old_code_page_and_invalid_utf8_get_one_stable_name() {
     let once = names(&list(&zip));
     assert_eq!(once.len(), 3);
     assert!(once.contains(&"café.txt".to_string()) && once.contains(&"ünï.txt".to_string()), "{once:?}");
-    // The same names on a second reading (another process, a Redo).
-    lock(&CACHE).clear();
+    // The same names on a second reading (another process, a Redo). Only
+    // this archive's index is forgotten: the cache is shared with the tests
+    // running beside this one, and clearing all of it made
+    // `going_between_folders_reads_the_archive_once_until_it_changes` read
+    // its archive again now and then.
+    lock(&CACHE).retain(|(p, _)| p != &zip);
     assert_eq!(names(&list(&zip)), once);
     let out = d.join("out.txt");
     assert!(extract(&zip.join("café.txt"), &out, &Op::untracked()).unwrap().done);
