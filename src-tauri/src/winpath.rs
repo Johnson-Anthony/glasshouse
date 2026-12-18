@@ -59,6 +59,30 @@ pub fn name_ok(name: &str) -> bool {
         && !is_device_name(name)
 }
 
+/// Why `name_ok` refuses `name`, worded as `windowsNameProblem` in
+/// `src/winNames.ts` words it: "a name can't contain : on this drive".
+/// `place` ends the sentence. None when it takes the name.
+pub fn name_problem(name: &str, place: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some(format!("a name can't be empty {place}"));
+    }
+    if let Some(c) = name.chars().find(|&c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\') || c < ' ') {
+        return Some(if c < ' ' {
+            format!("a name can't contain control characters {place}")
+        } else {
+            format!("a name can't contain {c} {place}")
+        });
+    }
+    if name.ends_with(['.', ' ']) {
+        return Some(format!("a name can't end with a dot or a space {place}"));
+    }
+    if is_device_name(name) {
+        let stem = name.split('.').next().unwrap_or("").trim_end();
+        return Some(format!("\"{stem}\" is a reserved name {place}"));
+    }
+    None
+}
+
 /// A Linux file system type (`/proc/self/mounts`) that has Windows' name
 /// rules: FAT, exFAT and SMB shares. NTFS mounted on Linux takes any name.
 /// `hasWindowsNames` in `src/winNames.ts` is the same list.

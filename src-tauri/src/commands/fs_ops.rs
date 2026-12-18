@@ -4,7 +4,7 @@ use super::clamp_limit;
 use super::listing::home_dir_path;
 #[cfg(windows)]
 use super::launch::CREATE_NO_WINDOW;
-use super::copy_items::{stops_the_copy, Items, Kind as ItemKind, Policy, Report, Verdict};
+use super::copy_items::{stops_the_copy, Items, Kind as ItemKind, Policy, Report, Rules, Verdict};
 use crate::error::{Action, AppError, Kind};
 use crate::ops::{Op, OpRegistry};
 use tauri::State;
@@ -17,14 +17,39 @@ use tauri::State;
 /// existing one is fine.
 #[tauri::command(async)]
 pub fn make_dir(path: String, all: Option<bool>) -> Result<(), AppError> {
-    let made = if all.unwrap_or(false) { std::fs::create_dir_all(&path) } else { std::fs::create_dir(&path) };
+    let made = if all.unwrap_or(false) {
+        std::fs::create_dir_all(&path)
+    } else {
+        if let Some(why) = name_problem_at(Path::new(&path)) {
+            return Err(AppError::bad_name(Action::Create, &path, &why));
+        }
+        std::fs::create_dir(&path)
+    };
     made.map_err(|e| AppError::io(Action::Create, &path, &e))
 }
 
 /// Rename, refusing a target that already exists instead of replacing it.
 #[tauri::command(async)]
 pub fn rename_entry(from: String, to: String) -> Result<(), AppError> {
+    if let Some(why) = name_problem_at(Path::new(&to)) {
+        return Err(AppError::bad_name(Action::Rename, &from, &why));
+    }
     rename_no_replace(Path::new(&from), Path::new(&to)).map_err(|e| transfer_err(Action::Rename, &from, &to, &e))
+}
+
+/// Why the drive can't take the name of a new entry at `path` as written,
+/// if it can't: Windows' name rules apply on Windows, and on Linux in a
+/// folder whose file system has them (FAT, exFAT, SMB; `Rules::for_dest`).
+/// The page checks first (`src/names.ts`); this holds for any caller.
+fn name_problem_at(path: &Path) -> Option<String> {
+    name_problem_where(path, Rules::for_dest(path).win_names)
+}
+
+/// `name_problem_at` once it's known whether Windows' rules apply there.
+pub(super) fn name_problem_where(path: &Path, win_names: bool) -> Option<String> {
+    let name = path.file_name().filter(|_| win_names)?;
+    let place = if cfg!(windows) { "on Windows" } else { "on this drive" };
+    crate::winpath::name_problem(&name.to_string_lossy(), place)
 }
 
 /// The error for a create or rename whose target is taken, in the wording
@@ -986,6 +1011,9 @@ pub fn write_text(path: String, content: String, overwrite: Option<bool>) -> Res
     use std::io::Write;
     if overwrite.unwrap_or(false) {
         return std::fs::write(&path, content).map_err(|e| AppError::io(Action::Save, &path, &e));
+    }
+    if let Some(why) = name_problem_at(Path::new(&path)) {
+        return Err(AppError::bad_name(Action::Create, &path, &why));
     }
     let mut file = std::fs::File::create_new(&path).map_err(|e| AppError::io(Action::Create, &path, &e))?;
     if let Err(e) = file.write_all(content.as_bytes()) {
