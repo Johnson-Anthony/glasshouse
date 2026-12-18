@@ -35,4 +35,28 @@ No app bug that loses or changes data. Three things that look like bugs and aren
 Two test hazards, fixed in the test: a submenu that opens under the resting pointer takes the highlight from the keys (flow 20 moves the pointer to the status bar first), and a same-size edit made in the commit's second can look unchanged to git (flow 19's edit changes the size).
 
 ## Status
-Started 2026-12-18.
+Done 2026-12-18. Flows 15 to 23 are in `e2e/smoke.test.mjs`, and ARCHITECTURE's "End-to-end tests" lists them.
+
+What changed in the suite besides the flows:
+- `toKnownState` also closes the terminal drawer.
+- `startSession` is split out of `before()`, so flow 23 can start the app again.
+- `Session.moveMouse` is in `e2e/webdriver.mjs`.
+- New helpers: `paletteRun` (checks the highlighted label before Enter), `menuRun` (only for menus whose items keep their place), `restoreFromTrash`, `holds`, `answerQuestion`, `answerPrompt`, `goToPath`, `otherDriveFolder`, `appRunning`.
+- "no uncaught errors" also counts the first window's errors from before flow 23's restart.
+
+No app code changed.
+
+Checks:
+- `pnpm e2e`, ten runs in a row on the finished flows: 10 of 10 passed. Each run had 31 passes and 1 skip (flow 14, since this machine has no de_DE locale). Runs took 54 to 88 s, depending on what else the machine was running; the nine new flows take about 20 s of that when the machine is quiet. Before them the suite took about 41 s.
+- After merging main at cef4461: 2 of 2 `pnpm e2e` runs passed (66 s each). The Wayland legs ran with `E2E_COMPOSITOR=sway` and `kwin`, and all nine new flows passed on both.
+  - The clipboard flow failed on both, as ARCHITECTURE says it does on Wayland. Node 20 here has no `--test-skip-pattern`, so it ran.
+  - On kwin, flows 6 and 8 failed after it. Main's own suite fails the same three on kwin with the same binary, so this isn't from this branch. The nightly leaves the clipboard flow out.
+- After merging main at 1db90e0: the debug build passed with `-D warnings`, and `pnpm e2e` passed 2 of 2 (31 pass, 1 skip; 65 and 68 s).
+- `pnpm build` (part of the debug build) and `pnpm test` passed: 120 files, 1717 passed, 2 skipped. `pnpm check:wiring` is clean. No workflow changed, so actionlint wasn't needed.
+
+Not run here:
+- Windows. windows-latest is the first run of flows 15 to 23 there. That covers the `D:\` move across volumes (required when `CI` is set), the Recycle Bin restore, pwsh through ConPTY, git with the runner's autocrlf, Ctrl+= under WebView2, Notepad in Open With, and the restart through msedgedriver.
+
+Follow-ups worth a task:
+- Key `MenuList`'s items by label, and keep a keyboard highlight on its item when a loaded list arrives.
+- A note, or a check, for the trash crate's restore placeholder: if the rename fails, an empty file is left at the original path.
