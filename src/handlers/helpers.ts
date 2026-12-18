@@ -7,6 +7,7 @@ import { copyText } from "../clipboard";
 import { showError } from "../errorDialog";
 import { discardReport, gitTargets, type GitAction } from "../gitTargets";
 import { basename } from "../paths";
+import { shownName } from "../bidi";
 import { markIrreversible, type RevealResult, type UseTabResult } from "../state";
 import { winPathToWsl } from "../shellCd";
 import { parseTyped } from "../typedPath";
@@ -55,7 +56,7 @@ export async function revealPath(handle: UseTabResult | undefined, path: string 
   if (result === "selected") {
     if (!isModalOpen()) document.querySelector<HTMLElement>("section.pane")?.focus();
   } else if (result === "not-listed") {
-    const name = basename(typeof path === "string" ? path : path[0] ?? "");
+    const name = shownName(basename(typeof path === "string" ? path : path[0] ?? ""));
     dialogs.showToast({
       message: handle.state.showHidden
         ? `${name} is no longer in this folder`
@@ -87,7 +88,7 @@ export async function openTyped(text: string, ctx: HandlerCtx): Promise<string |
   // "unknown": the stat itself failed, so let the listing say why.
   // A zip, and a folder inside one, are places (archivePlace.ts).
   const kind = await placeKind(typed.path, true);
-  if (kind === null) return `no such file or folder: ${typed.path}`;
+  if (kind === null) return `no such file or folder: ${shownName(typed.path)}`;
   if (kind === "file") void revealPath(ctx.activeHandle, typed.path);
   else ctx.activeHandle?.actions.goTo(typed.path);
   return null;

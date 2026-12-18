@@ -3,6 +3,7 @@
 import { hashCrc32, hashMd5, hashSha256 } from "../api";
 import { runOp } from "../ops";
 import { basename } from "../paths";
+import { shownName } from "../bidi";
 
 export interface Checksums {
   path: string;
@@ -14,7 +15,7 @@ export interface Checksums {
 type Hasher = (path: string) => Promise<[string, string, string]>;
 
 const hashAll: Hasher = path =>
-  runOp(`hashing ${basename(path)}`, track =>
+  runOp(`hashing ${shownName(basename(path))}`, track =>
     Promise.all([hashSha256(path, track()), hashMd5(path, track()), hashCrc32(path, track())]));
 
 /** Hash `path`. Resolves null when `inspecting()` is another path by the

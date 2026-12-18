@@ -305,7 +305,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       const body = JSON.stringify({ version: 2, settings }, null, 2);
       if (!(await exportLayout(ctx.cwd, body))) return true;
       dialogs.showToast({
-        message: `exported ${count(Object.keys(settings).length, "setting")} → ${joinPath(ctx.cwd, ".glasshouserc")}`,
+        message: `exported ${count(Object.keys(settings).length, "setting")} → ${shownName(joinPath(ctx.cwd, ".glasshouserc"))}`,
         variant: "success",
       });
       ctx.refresh();
@@ -324,7 +324,7 @@ export const miscHandler: Handler = async (label, ctx) => {
         const msg = errText(e);
         await dialogs.showAlert({
           title: "import layout",
-          message: `could not read ${source}\n\n${msg}`,
+          message: `could not read ${shownName(source)}\n\n${msg}`,
           variant: "error",
         });
         return true;
@@ -339,7 +339,7 @@ export const miscHandler: Handler = async (label, ctx) => {
       if (entries.length === 0) {
         await dialogs.showAlert({
           title: "import layout",
-          message: `${source} has no importable settings (expected a v2 .glasshouserc export)`,
+          message: `${shownName(source)} has no importable settings (expected a v2 .glasshouserc export)`,
           variant: "error",
         });
         return true;

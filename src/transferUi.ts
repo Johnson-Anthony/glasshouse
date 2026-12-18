@@ -9,6 +9,7 @@ import { NameSet, nameProblem, takenProblem } from "./names";
 import { runOp } from "./ops";
 import { count } from "./locale";
 import { basename } from "./paths";
+import { shownName } from "./bidi";
 import { IS_WINDOWS } from "./platform";
 import { pushUndo } from "./state";
 import { movingTags, trashPath } from "./tags";
@@ -30,7 +31,7 @@ import { copyUndo, moveUndo } from "./undoActions";
 // An entry the destination can't hold is asked about through `ask`
 // (itemQuestion.ts).
 const copyAsking = (ask: AskHandler): TransferDeps["copy"] => (src, dst, policy) =>
-  runOp(`copying ${basename(src)}`, track => copyEntry(src, dst, track(), policy), "bytes", ask);
+  runOp(`copying ${shownName(basename(src))}`, track => copyEntry(src, dst, track(), policy), "bytes", ask);
 
 // A move takes the item's tags along (those of what it leaves behind stay);
 // a copy starts untagged, and an item replaced (trashed) loses its tags
@@ -38,7 +39,7 @@ const copyAsking = (ask: AskHandler): TransferDeps["copy"] => (src, dst, policy)
 // it; across drives it's a copy, with the same questions.
 const moveAsking = (ask: AskHandler): TransferDeps["move"] => (src, dst, policy) =>
   movingTags(src, dst, () =>
-    runOp(`moving ${basename(src)}`, track => moveEntry(src, dst, track(), policy), "bytes", ask));
+    runOp(`moving ${shownName(basename(src))}`, track => moveEntry(src, dst, track(), policy), "bytes", ask));
 
 /** Copy and move for a dialog that runs them itself and stays open (Paste
  *  Special): as `transferDeps`', with the questions shown over the dialog. */

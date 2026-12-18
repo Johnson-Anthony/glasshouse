@@ -444,7 +444,7 @@ export const fileOpsHandler: Handler = async (label, ctx) => {
     case "Checksum (SHA256)": {
       if (!firstPath) return true;
       try {
-        const hex = await runOp(`hashing ${basename(firstPath)}`, track => hashSha256(firstPath, track()));
+        const hex = await runOp(`hashing ${shownName(basename(firstPath))}`, track => hashSha256(firstPath, track()));
         if (await copyText(hex)) dialogs.showToast({ message: `sha256 copied: ${hex.slice(0, 16)}…`, variant: "success" });
       } catch (err) {
         if (isCancelled(err)) return true;
