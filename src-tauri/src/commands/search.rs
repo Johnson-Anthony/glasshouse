@@ -25,6 +25,10 @@ pub struct FindResult {
 const FIND_MAX_FILE_BYTES: u64 = 1 << 20; // 1 MiB per task spec
 const FIND_HARD_CAP: usize = 10_000;
 
+#[path = "search_walk.rs"]
+mod walk;
+pub(super) use walk::walk_from;
+
 /// Search the files under `root` for `query`. With `op_id` it reports files
 /// searched and can be cancelled (see ops.rs); a cancelled search returns
 /// "cancelled", not the matches found so far. Cloud files aren't read (a
@@ -59,7 +63,6 @@ fn search_contents(
 ) -> Result<FindResult, String> {
     use grep_regex::RegexMatcherBuilder;
     use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
-    use ignore::WalkBuilder;
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -79,7 +82,7 @@ fn search_contents(
     let cloud_skipped = AtomicU32::new(0);
     let cloud_skipped = &cloud_skipped;
 
-    let walker = WalkBuilder::new(root).standard_filters(true).build_parallel();
+    let walker = walk_from(root).build_parallel();
 
     walker.run(|| {
         let results = Arc::clone(&results);
@@ -203,7 +206,6 @@ pub fn find_file_by_name(
 }
 
 fn search_names(root: &str, pattern: &str, max_results: u32, op: &Op) -> Result<Vec<String>, String> {
-    use ignore::WalkBuilder;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -220,7 +222,7 @@ fn search_names(root: &str, pattern: &str, max_results: u32, op: &Op) -> Result<
     let results: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let done = Arc::new(AtomicBool::new(false));
 
-    let walker = WalkBuilder::new(root).standard_filters(true).build_parallel();
+    let walker = walk_from(root).build_parallel();
     walker.run(|| {
         let results = Arc::clone(&results);
         let done = Arc::clone(&done);
@@ -315,6 +317,42 @@ mod tests {
         // "Search them too".
         let all = search_contents(&s(d.path()), "needle", false, 0, &Op::untracked(), None).unwrap();
         assert_eq!((all.matches.len(), all.cloud_skipped), (2, 0));
+    }
+
+    /// The searches leave out what the listing hides: a leading dot outside
+    /// Windows; on Windows the Hidden or System attribute, and a dot-name
+    /// is a plain name. Find & Replace walks the same way (`walk_from`).
+    #[test]
+    fn searches_leave_out_what_the_listing_hides() {
+        let d = Scratch::new("find-hidden");
+        put(&d.join(".config/needle.txt"), "needle");
+        put(&d.join("plain/needle.txt"), "needle");
+        put(&d.join("secret/needle.txt"), "needle");
+        #[cfg(windows)]
+        {
+            let hide = std::process::Command::new("attrib").arg("+h").arg(d.join("secret")).status().unwrap();
+            assert!(hide.success());
+        }
+        #[cfg(not(windows))]
+        std::fs::rename(d.join("secret"), d.join(".secret")).unwrap();
+        let want: Vec<String> = if cfg!(windows) { vec![".config", "plain"] } else { vec!["plain"] }
+            .into_iter()
+            .map(|dir| s(&d.join(dir).join("needle.txt")))
+            .collect();
+
+        let mut names = search_names(&s(d.path()), "needle", 0, &Op::untracked()).unwrap();
+        names.sort();
+        assert_eq!(names, want);
+        let mut found: Vec<String> =
+            search_contents(&s(d.path()), "needle", false, 0, &Op::untracked(), None).unwrap().matches.into_iter().map(|m| m.path).collect();
+        found.sort();
+        assert_eq!(found, want);
+        // A hidden root is searched all the same.
+        #[cfg(windows)]
+        let root = d.join("secret");
+        #[cfg(not(windows))]
+        let root = d.join(".secret");
+        assert_eq!(search_names(&s(&root), "needle", 0, &Op::untracked()).unwrap().len(), 1);
     }
 
     #[test]

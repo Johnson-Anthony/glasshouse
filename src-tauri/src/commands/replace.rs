@@ -185,10 +185,7 @@ fn plan_replace_with(request: &ReplaceRequest, op: &Op, cloud: Option<crate::clo
     };
     // In name order, one file at a time, so a capped preview lists the same
     // files each time. Links aren't followed, as in Find in Files.
-    let walker = ignore::WalkBuilder::new(&request.root)
-        .standard_filters(true)
-        .sort_by_file_name(|a, b| a.cmp(b))
-        .build();
+    let walker = super::search::walk_from(&request.root).sort_by_file_name(|a, b| a.cmp(b)).build();
     let mut searcher = SearcherBuilder::new()
         .binary_detection(BinaryDetection::quit(b'\0'))
         .build();
