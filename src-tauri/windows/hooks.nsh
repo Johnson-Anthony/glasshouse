@@ -9,20 +9,14 @@
 ; Uninstalling also forgets the install folder (GLASSHOUSE_FORGET_INSTALL_DIR),
 ; and installing removes the one 0.2.0 kept under its old publisher name.
 
-; A key under HKCU, if nothing is left in it: no subkeys, no named values
-; and no default value. (Index 0 can be the default value, whose name is
-; empty, so index 1 is checked too.)
+; A key under HKCU, if nothing is left in it: no subkeys and no values, the
+; default value of any type included. NSIS itself checks (RegEnumKey and
+; RegEnumValue at index 0, since NSIS 3.06; Tauri uses 3.13), so a
+; key that still holds another program's data is never deleted. The earlier
+; check here, with EnumRegValue and ReadRegStr, took a key whose only value
+; was a non-string default (REG_DWORD, REG_BINARY) for empty.
 !macro GLASSHOUSE_DELETE_IF_EMPTY KEY
-  EnumRegKey $R2 HKCU "${KEY}" 0
-  EnumRegValue $R3 HKCU "${KEY}" 0
-  EnumRegValue $R4 HKCU "${KEY}" 1
-  ReadRegStr $R5 HKCU "${KEY}" ""
-  ${If} $R2 == ""
-  ${AndIf} $R3 == ""
-  ${AndIf} $R4 == ""
-  ${AndIf} $R5 == ""
-    DeleteRegKey HKCU "${KEY}"
-  ${EndIf}
+  DeleteRegKey /ifnosubkeys /ifnovalues HKCU "${KEY}"
 !macroend
 
 ; One shell key (Directory or Drive): put back the default verb we replaced,
