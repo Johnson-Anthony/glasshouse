@@ -7,7 +7,7 @@
 // What takes a tab is marked in the DOM: a tab bar has `data-tab-bar` (its
 // pane) and its tabs `data-tab-index`; a pane's file area has
 // `data-tab-pane`.
-import { keepSelection, leftWindow } from "./dragDrop";
+import { flushEdgesNow, keepSelection, leftWindow } from "./dragDrop";
 import type { Landing, Side } from "./tabLayout";
 
 export type TabDropTarget =
@@ -205,7 +205,7 @@ export function beginTabDrag(down: { clientX: number; clientY: number; button: n
       }
       document.documentElement.classList.add("tab-dragging");
     }
-    if (mode === "handoff" && leftWindow(ev.clientX, ev.clientY, window.innerWidth, window.innerHeight)) {
+    if (mode === "handoff" && leftWindow(ev.clientX, ev.clientY, window.innerWidth, window.innerHeight, flushEdgesNow())) {
       handOff();
       return;
     }
