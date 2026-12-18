@@ -103,12 +103,20 @@ pub(crate) fn temp_dir(name: &str) -> PathBuf {
     d
 }
 
-/// Alive = in /proc and not a zombie. A killed orphan can sit as a
-/// zombie under whichever ancestor reaps orphans, which may not reap.
+/// Alive = in /proc and neither a zombie (Z) nor being reaped (X). A killed
+/// orphan can sit as a zombie under whichever ancestor reaps orphans, which
+/// may not reap. While that ancestor reaps it, /proc shows X for a moment
+/// before the entry goes: counting X as alive made a check that had just
+/// seen Z see the same process alive again, and
+/// `run_capped_kills_the_whole_tree_at_the_timeout` failed about once in a
+/// hundred runs.
 #[cfg(target_os = "linux")]
 pub(crate) fn process_alive(pid: u32) -> bool {
     match std::fs::read_to_string(format!("/proc/{}/stat", pid)) {
-        Ok(stat) => stat.rsplit(')').next().and_then(|s| s.trim().chars().next()) != Some('Z'),
+        Ok(stat) => !matches!(
+            stat.rsplit(')').next().and_then(|s| s.trim().chars().next()),
+            Some('Z' | 'X')
+        ),
         Err(_) => false,
     }
 }
