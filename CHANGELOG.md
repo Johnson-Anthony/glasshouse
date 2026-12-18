@@ -105,6 +105,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Changed
 
+- **Dependencies are up to date**, with every known security advisory against them cleared. Compare Files can show slightly different, more git-like hunks for large or messy differences.
 - **File → Connect to Server… now connects:** it saves the server and opens an ssh session to it in the terminal.
 - **Colored text is easier to read in 27 themes,** and a highlighted danger item gets a red ring.
 - Screen readers follow the menu bar and menus, including check marks and shortcuts. Miller Columns' side columns are named. The open and save dialog's title, first focus and messages are read.
@@ -174,6 +175,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Windows: deleting a file too big for the Recycle Bin no longer deletes it for good.** It stays where it is, and glasshouse says why. (Not yet tried by hand on Windows.)
 - **View → Layout → Single Pane (F7) hides the sidebar and the Inspector**, and Tree + Pane + Inspector (F3) shows them; the ✓ follows View → Sidebar and View → Inspector.
 - **Copy Path and Copy Path (WSL) copy every selected file's path**, one per line, not just the first.
 - **A window quit while in the desktop's own full screen reopens at its earlier size**, not the size of the screen.

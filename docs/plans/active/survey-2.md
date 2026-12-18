@@ -39,7 +39,7 @@ On 2026-11-11, four read-only agents surveyed the app (at `45ea31b`): frontend b
 | **Wave 6: tests, CI and dependencies** |||||
 | 26 | test-gaps | both | S | merged (12-18) |
 | 27 | ci-hygiene | CI | S | merged (7bb4385) |
-| 28 | deps-bump | both | M | running (12-18, release push) |
+| 28 | deps-bump | both | M | merged (12-18) |
 | **User requests** |||||
 | 29 | settings-dialog | frontend | M | merged (`distracted-yalow-967327`, 11-13; user-requested) |
 | 30 | folder-handler | both (Linux D-Bus, Windows registry) | L | merged (`suspicious-heisenberg-08b25d`, 11-20; user request) |
