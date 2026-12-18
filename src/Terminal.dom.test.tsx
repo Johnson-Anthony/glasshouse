@@ -133,6 +133,14 @@ describe("the terminal's tab strip", () => {
     expect(drawer.hasAttribute("data-region")).toBe(false);
     expect([...drawer.querySelectorAll("[data-region]")].map(r => r.getAttribute("data-region"))).toEqual(["tabs", "terminal"]);
     expect(strip().getAttribute("data-region")).toBe("tabs");
+    expect(drawer.hasAttribute("aria-hidden")).toBe(false);
+    // Closed, it only slides out of view: screen readers don't get it.
+    act(() => root.render(
+      <TerminalDrawer open={false} cwd="/h" profile={null} follow={false}
+        height={200} onHeightChange={() => {}} onClose={() => {}} />,
+    ));
+    await settle();
+    expect(drawer.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("moves along the tabs with the arrow keys, Home and End, showing each; Delete closes one", async () => {

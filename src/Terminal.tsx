@@ -571,9 +571,10 @@ export function TerminalDrawer({ open, cwd, profile, follow, screenReader = fals
   // strip's controls, and Escape goes back to the file list. A tab is its
   // label (role "tab"); its close button sits beside it, out of the Tab
   // order, as in the file tab bar. A mouse press on a tab leaves the focus
-  // where it was, and the shown screen then takes it.
+  // where it was, and the shown screen then takes it. Closed, the drawer
+  // only slides out of view, so it's hidden from screen readers too.
   return (
-    <div ref={drawerRef} className={"term-drawer" + (open && placed ? " open" : "")} style={{ height }} role="region" aria-label="Terminal">
+    <div ref={drawerRef} className={"term-drawer" + (open && placed ? " open" : "")} style={{ height }} role="region" aria-label="Terminal" aria-hidden={open ? undefined : true}>
       <div className="term-resize" onMouseDown={onDragStart} title="drag to resize" />
       <div className="term-head" data-region="tabs">
         <div className="ttab-list" role="tablist" aria-label="Terminal tabs">

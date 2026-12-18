@@ -842,11 +842,13 @@ async function checkA11y(cdp, base, dump) {
   await press(cdp, "F6");
   const keptF6 = await inXterm();
   ok("in the terminal, plain F6 stays with the program", opened && keptF6, `opened ${opened}, after F6 ${await regionNow()}`);
+  // The region before the terminal's screen is its own tab strip.
   await press(cdp, "F6", { shift: true });
   const leftTo = await regionNow();
+  const onStrip = await evaluate(cdp, `!!document.activeElement?.closest(".term-head")`);
   await press(cdp, "F6");
   const backIn = await inXterm();
-  ok("Shift+F6 leaves it for the previous region, and F6 from there comes back in", leftTo === "inspector" && backIn, `${leftTo}, back ${backIn}`);
+  ok("Shift+F6 leaves it for the terminal's tab strip, and F6 from there comes back in", leftTo === "tabs" && onStrip && backIn, `${leftTo}, strip ${onStrip}, back ${backIn}`);
   await press(cdp, "`", { ctrl: true });
   t = await when(onList);
   ok("Ctrl+` closes the terminal, the focus back on the list", onList(t) && !(await evaluate(cdp, `!!document.querySelector(".term-drawer.open")`)), t.focused?.role);
