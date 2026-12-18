@@ -734,6 +734,11 @@ fn names_windows_can_not_take_are_refused_before_anything_is_made() {
     assert_eq!(e.message, "Couldn't rename “a.txt” because a name can't end with a dot or a space on Windows.");
     let e = rename_entry(s(&d.join("a.txt")), in_dir(d.path(), "a:b")).unwrap_err();
     assert_eq!(e.message, "Couldn't rename “a.txt” because a name can't contain : on Windows.");
+    // A link's own name goes through the same check.
+    let e = create_symlink(s(&d.join("a.txt")), in_dir(d.path(), "a:b")).unwrap_err();
+    assert_eq!(e.kind, Kind::BadName);
+    let e = create_hard_link(s(&d.join("a.txt")), in_dir(d.path(), "a:b")).unwrap_err();
+    assert_eq!(e.kind, Kind::BadName);
     // A new case of the same name is a name Windows takes.
     rename_entry(s(&d.join("a.txt")), s(&d.join("A.TXT"))).unwrap();
     // `all` makes the app's own folders, whose names it chose.
