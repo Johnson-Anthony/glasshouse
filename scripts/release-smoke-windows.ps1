@@ -101,9 +101,13 @@ $allowed = @($env:LOCALAPPDATA, $env:APPDATA) | ForEach-Object { '^file:' + [reg
 # nothing of anyone's. A key with anything in it must stay.
 $harmlessGone = @('^reg:[^|]* \(empty\)$')
 
+# The snapshot's lines, also written to the artifacts (an empty file when
+# there are none). PowerShell turns an empty array returned from a function
+# into $null, so callers wrap the call in @(); on a clean machine the first
+# snapshot is empty.
 function Get-Snapshot([string]$Name) {
-  $lines = @(Get-FileSnapshot -Roots $fileRoots) + @(Get-RegistrySnapshot -Roots $registryRoots)
-  $lines | Set-Content -Path (Join-Path $Artifacts "snapshot-$Name.txt")
+  [string[]]$lines = @(Get-FileSnapshot -Roots $fileRoots) + @(Get-RegistrySnapshot -Roots $registryRoots)
+  [System.IO.File]::WriteAllLines((Join-Path $Artifacts "snapshot-$Name.txt"), $lines)
   return $lines
 }
 
@@ -145,7 +149,7 @@ function Invoke-Flow([string]$Round, [string]$Exe) {
 function Invoke-Round {
   param([string]$Round, [string]$Installer, [scriptblock]$Install, [string]$Exe, [string]$UninstallRoot, [scriptblock]$Uninstall)
   Write-Host "::group::$Round ($Installer): install"
-  $before = Get-Snapshot "$Round-before"
+  $before = @(Get-Snapshot "$Round-before")
   # A folder from an earlier install would be taken for this one's, and its
   # removal for a loss. (installers-check.ps1 uninstalls in place, with _?=,
   # which leaves the NSIS folder: run it after this script.)
@@ -162,7 +166,7 @@ function Invoke-Round {
     Add-Failure $Round "installing failed: $_"
     return
   }
-  $installed = Get-Snapshot "$Round-installed"
+  $installed = @(Get-Snapshot "$Round-installed")
   Write-Host 'The install added:'
   (Compare-Snapshot -Before $before -After $installed).Left | ForEach-Object { Write-Host "  + $_" }
   Write-Host '::endgroup::'
@@ -202,7 +206,7 @@ function Invoke-Round {
   } catch {
     Add-Failure $Round "uninstalling failed: $_"
   }
-  $after = Get-Snapshot "$Round-uninstalled"
+  $after = @(Get-Snapshot "$Round-uninstalled")
   Write-Host '::endgroup::'
   $diff = Compare-Snapshot -Before $before -After $after -Allowed $allowed -HarmlessGone $harmlessGone
   foreach ($line in $diff.Kept) { Write-Host "${Round}: kept, the app's own data: $line" }

@@ -59,6 +59,17 @@ pub fn name_ok(name: &str) -> bool {
         && !is_device_name(name)
 }
 
+/// The last name in `raw`, a path as the caller wrote it, for checking a
+/// new entry's name. Split on the separators by hand (`/`, and `\` when
+/// `windows`), not with `Path`: on Windows a `Path` reads a leading `a:` as
+/// a drive, so the name of `a:b` would be `b`, and `dir.join("a:b")` is
+/// `a:b` alone. Trailing separators are ignored. Empty for an empty path.
+pub fn last_name(raw: &str, windows: bool) -> &str {
+    let sep = |c: char| c == '/' || (windows && c == '\\');
+    let trimmed = raw.trim_end_matches(sep);
+    trimmed.rsplit(sep).next().unwrap_or(trimmed)
+}
+
 /// Why `name_ok` refuses `name`, worded as `windowsNameProblem` in
 /// `src/winNames.ts` words it: "a name can't contain : on this drive".
 /// `place` ends the sentence. None when it takes the name.

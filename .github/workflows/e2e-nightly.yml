@@ -78,20 +78,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # weston 13 (ubuntu-24.04) dropped the app's connection during
+          # split view's tab drag in run 50405291704 ("unmapped surface or
+          # view in the layer list"); weston 14 passes here, and is
+          # ubuntu-latest's (26.04).
           - compositor: weston
+            runner: ubuntu-latest
             packages: weston
             skip: "the OS clipboard|an app it starts gets a startup ID"
           - compositor: mutter
+            runner: ubuntu-24.04
             packages: mutter
             skip: "the OS clipboard|a folder with entries its destination can't hold"
           - compositor: kwin
+            runner: ubuntu-24.04
             packages: kwin-wayland
             skip: "the OS clipboard"
           - compositor: sway
+            runner: ubuntu-24.04
             packages: sway grim
             skip: "the OS clipboard"
     name: wayland (${{ matrix.compositor }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -99,7 +107,11 @@ jobs:
         timeout-minutes: 15
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb dbus wl-clipboard xclip x11-utils imagemagick git fuse-overlayfs fuse3 ${{ matrix.packages }}
+          # Ubuntu 26.04 renamed webkit2gtk-driver to webkitgtk-webdriver.
+          driver=webkit2gtk-driver
+          apt-cache policy "$driver" | grep -q "Candidate: [0-9]" || driver=webkitgtk-webdriver
+          sudo apt-get install -y libwebkit2gtk-4.1-0 "$driver" xvfb dbus wl-clipboard xclip x11-utils imagemagick git fuse-overlayfs fuse3 ${{ matrix.packages }}
+          echo "WEBDRIVER_PACKAGE=$driver" >> "$GITHUB_ENV"
       # A path in the workspace: in a container job, runner.temp names the
       # host's folder, not the one the container sees.
       - uses: actions/download-artifact@v5
@@ -112,12 +124,16 @@ jobs:
           echo "E2E_APP=$PWD/e2e-app/glasshouse" >> "$GITHUB_ENV"
           echo "E2E_TAURI_DRIVER=$PWD/e2e-app/tauri-driver" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v4
+      # No pnpm install here, so no package cache: setup-node v5 turns one on
+      # from package.json's packageManager, and its save fails on the
+      # missing store.
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Versions
         run: |
-          dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver ${{ matrix.packages }} | tee -a "$GITHUB_STEP_SUMMARY"
+          dpkg-query -W libwebkit2gtk-4.1-0 "$WEBDRIVER_PACKAGE" ${{ matrix.packages }} | tee -a "$GITHUB_STEP_SUMMARY"
       # `pnpm e2e`'s command, with the flows in `skip` left out (Node 22's
       # --test-skip-pattern; they're listed in the job summary instead).
       - name: Smoke test (${{ matrix.compositor }}, Wayland, some flows skipped)
@@ -175,8 +191,11 @@ jobs:
           [ "$(id -u)" = 0 ] || sudo=sudo
           if command -v apt-get >/dev/null; then
             $sudo apt-get update
-            $sudo apt-get install -y libwebkit2gtk-4.1-0 webkit2gtk-driver xvfb xauth dbus xclip imagemagick git tar xz-utils
-            dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver | tee -a "$GITHUB_STEP_SUMMARY"
+            # Ubuntu 26.04 renamed webkit2gtk-driver to webkitgtk-webdriver.
+            driver=webkit2gtk-driver
+            apt-cache policy "$driver" | grep -q "Candidate: [0-9]" || driver=webkitgtk-webdriver
+            $sudo apt-get install -y libwebkit2gtk-4.1-0 "$driver" xvfb xauth dbus xclip imagemagick git tar xz-utils
+            dpkg-query -W libwebkit2gtk-4.1-0 "$driver" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             # Fedora ships WebKitWebDriver only in webkitgtk6.0, the GTK 4
             # build of the same WebKit release. Whether it drives a 4.1 app
@@ -202,9 +221,12 @@ jobs:
             echo "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1" >> "$GITHUB_ENV"
           fi
       - uses: pnpm/action-setup@v4
+      # No package cache, as in the wayland job: in the containers its save
+      # failed the job after the tests had passed (run 50405291704).
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Smoke test (${{ matrix.name }}, Xvfb)
         timeout-minutes: 10
         run: pnpm e2e

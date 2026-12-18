@@ -20,7 +20,7 @@ pub fn make_dir(path: String, all: Option<bool>) -> Result<(), AppError> {
     let made = if all.unwrap_or(false) {
         std::fs::create_dir_all(&path)
     } else {
-        if let Some(why) = name_problem_at(Path::new(&path)) {
+        if let Some(why) = name_problem_at(&path) {
             return Err(AppError::bad_name(Action::Create, &path, &why));
         }
         std::fs::create_dir(&path)
@@ -31,7 +31,7 @@ pub fn make_dir(path: String, all: Option<bool>) -> Result<(), AppError> {
 /// Rename, refusing a target that already exists instead of replacing it.
 #[tauri::command(async)]
 pub fn rename_entry(from: String, to: String) -> Result<(), AppError> {
-    if let Some(why) = name_problem_at(Path::new(&to)) {
+    if let Some(why) = name_problem_at(&to) {
         return Err(AppError::bad_name(Action::Rename, &from, &why));
     }
     rename_no_replace(Path::new(&from), Path::new(&to)).map_err(|e| transfer_err(Action::Rename, &from, &to, &e))
@@ -40,16 +40,26 @@ pub fn rename_entry(from: String, to: String) -> Result<(), AppError> {
 /// Why the drive can't take the name of a new entry at `path` as written,
 /// if it can't: Windows' name rules apply on Windows, and on Linux in a
 /// folder whose file system has them (FAT, exFAT, SMB; `Rules::for_dest`).
-/// The page checks first (`src/names.ts`); this holds for any caller.
-fn name_problem_at(path: &Path) -> Option<String> {
-    name_problem_where(path, Rules::for_dest(path).win_names)
+/// The page checks first (`src/names.ts`); this holds for any caller. The
+/// name is the last one in `path` as written (`winpath::last_name`), never
+/// what a `Path` makes of it: on Windows `…\a:b` must be refused for its
+/// colon, not reach NTFS as a file `a` with a stream `b`.
+fn name_problem_at(path: &str) -> Option<String> {
+    name_problem_where(path, Rules::for_dest(Path::new(path)).win_names, cfg!(windows))
 }
 
-/// `name_problem_at` once it's known whether Windows' rules apply there.
-pub(super) fn name_problem_where(path: &Path, win_names: bool) -> Option<String> {
-    let name = path.file_name().filter(|_| win_names)?;
-    let place = if cfg!(windows) { "on Windows" } else { "on this drive" };
-    crate::winpath::name_problem(&name.to_string_lossy(), place)
+/// `name_problem_at` once it's known whether Windows' rules apply there and
+/// whether this is Windows (where `\` separates names too).
+pub(super) fn name_problem_where(path: &str, win_names: bool, windows: bool) -> Option<String> {
+    if !win_names {
+        return None;
+    }
+    let name = crate::winpath::last_name(path, windows);
+    if name.is_empty() {
+        return None;
+    }
+    let place = if windows { "on Windows" } else { "on this drive" };
+    crate::winpath::name_problem(name, place)
 }
 
 /// The error for a create or rename whose target is taken, in the wording
@@ -1012,7 +1022,7 @@ pub fn write_text(path: String, content: String, overwrite: Option<bool>) -> Res
     if overwrite.unwrap_or(false) {
         return std::fs::write(&path, content).map_err(|e| AppError::io(Action::Save, &path, &e));
     }
-    if let Some(why) = name_problem_at(Path::new(&path)) {
+    if let Some(why) = name_problem_at(&path) {
         return Err(AppError::bad_name(Action::Create, &path, &why));
     }
     let mut file = std::fs::File::create_new(&path).map_err(|e| AppError::io(Action::Create, &path, &e))?;
