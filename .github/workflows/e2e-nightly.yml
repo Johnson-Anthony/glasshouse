@@ -68,7 +68,7 @@ jobs:
   # wl-clipboard. `skip` names flows that can't pass there for a reason
   # outside the app (docs/decisions/2026-12-18-e2e-nightly-matrix-legs.md):
   # - the OS clipboard: WebDriver's keys don't come through the compositor,
-  #   so the app's clipboard serial goes stale and Wayland refuses its copy;
+  #   so the app has no fresh input serial and Wayland refuses its copy;
   # - weston has no xdg-activation, so a started app gets no startup ID;
   # - mutter has no data-control, so wl-copy can't fill its clipboard, which
   #   flow 8 does at its end.
@@ -167,6 +167,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install WebKitGTK, its WebDriver, Xvfb and the tools the flows use
         timeout-minutes: 15
+        env:
+          # A container has no terminal to answer tzdata's questions on.
+          DEBIAN_FRONTEND: noninteractive
         run: |
           sudo=""
           [ "$(id -u)" = 0 ] || sudo=sudo
@@ -179,7 +182,7 @@ jobs:
             # build of the same WebKit release. Whether it drives a 4.1 app
             # is unverified; this leg's first run tells.
             dnf install -y webkit2gtk4.1 /usr/bin/WebKitWebDriver /usr/bin/xvfb-run /usr/bin/xauth /usr/bin/dbus-run-session xclip ImageMagick git tar xz
-            rpm -q webkit2gtk4.1 && rpm -qf /usr/bin/WebKitWebDriver | tee -a "$GITHUB_STEP_SUMMARY"
+            rpm -q webkit2gtk4.1 webkitgtk6.0 | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           grep PRETTY_NAME /etc/os-release | tee -a "$GITHUB_STEP_SUMMARY"
       # A path in the workspace: in a container job, runner.temp names the
