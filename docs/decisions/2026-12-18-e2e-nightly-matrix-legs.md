@@ -30,8 +30,28 @@ GitHub's runner docs (read on 2026-12-18) list these as standard runners, free a
 The containers run as root without user namespaces, so WebKit's bubblewrap sandbox can't start there; those two legs set `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`. They have no FUSE, so the devices flow skips itself with a note. The new legs don't set `E2E_NEED_FUSE`: `e2e.yml` already makes FUSE a must on 22.04, and here a missing FUSE should be a note, not a red leg.
 
 ### Wayland
-RESULTS-PLACEHOLDER
+The harness got `E2E_COMPOSITOR` (see ARCHITECTURE's e2e section): the compositor starts in the scratch environment on a private bus, and the app gets `GDK_BACKEND=wayland` and no `DISPLAY`, so a pass can't come from an X11 fallback (the app's log says `unknown desktop (wayland)`). Tried on this machine (Debian 13 arm64, WebKitGTK 2.54.0) on 2026-12-18, with weston 14.0.2, mutter 48.7, kwin 6.3.6 and sway 1.10.1, each started from the scratch environment with the GPU's device nodes hidden (`bwrap --tmpfs /dev/dri`; headless mutter opened the render node otherwise, and CI runners have no GPU):
+- **tauri-driver and WebKitWebDriver work on all four.** Sessions start, scripts run, screenshots work, WebDriver's keys and pointer actions reach the app, new windows and tab tear-off work, F11 full screen works (a compositor is a window manager), and an app the user starts gets an `XDG_ACTIVATION_TOKEN` wherever the compositor has xdg-activation.
+- **weston's headless backend has no seat** (no `wl_seat` global). GTK logs a thousand `gdk_seat_get_keyboard` criticals and the app died on the first Ctrl+C. So weston runs on its X11 backend instead, in a window on the run's Xvfb display, which gives it Xvfb's keyboard and pointer. Weston has no xdg-activation, so the startup-ID flow can't pass there.
+- **The OS clipboard flow can't pass on Wayland as the suite drives it.** A Wayland client may set the clipboard only with the serial of an input event the compositor sent it, and only while it has keyboard focus. WebDriver's keys are made inside the app's process and never pass through the compositor. On sway and mutter (no keyboard on the headless seat) and weston, the first Copy never reached the clipboard. On kwin, whose seat has a keyboard, Copy and Cut worked until wl-copy (another client) took the clipboard; after that the app's Cut was refused, which also broke later flows that cut and paste. A plain GTK 3 window setting the clipboard on a timer confirmed it (`wl-paste` saw nothing on sway, the text on kwin). Giving sway a virtual keyboard with `wtype` made it worse: wtype's keymap holds only the keys it types, and GTK maps WebDriver's keys through the seat's keymap, so every typed key broke.
+- **mutter has no data-control protocol**, so `wl-copy` can't fill the clipboard there; flow 8 does that at its very end.
+- **sway:** RESULT-SWAY
+- **kwin:** RESULT-KWIN
+- **weston:** RESULT-WESTON
+- **mutter:** RESULT-MUTTER
+
+So each Wayland leg skips (Node 22's `--test-skip-pattern`, listed in the job summary) the flows that can't pass there: the clipboard flow on all four, the startup ID on weston, flow 8 on mutter. Everything else must pass. Skipping beats letting them fail every night: a leg that's always red gets ignored, and on kwin the clipboard failure also broke the flows after it. To prove the clipboard on Wayland, a test would type its Ctrl+C, Ctrl+X and Ctrl+V through the compositor (a virtual keyboard with a full keymap, or the compositor's own input injection); that's a follow-up for the test code, not this workflow.
+
+The default `pnpm e2e` (Xvfb, X11) doesn't change: the option is off unless set.
+
+### Making e2e blocking: a recommendation, not a change
+This task changes no repository settings. The record on 2026-12-18:
+- `e2e.yml` has run on main since 2026-11-20. From the end of its bring-up (11-20 12:43) to 12-04, 33 runs finished. The Linux leg passed in all 33. The Windows leg failed 3 times: the clipboard flow (11-23, 12-04), the menu-items flow (12-04 twice), and on 12-04 also thumbnails and folder size. Task 26 is fixing those waits.
+- No e2e run happened between 12-04 and 12-18, so there are no two calendar weeks of green runs yet.
+- main has no branch protection and no rulesets. `e2e.yml` runs only on pushes to main, so it can't be a required check for pull requests as it stands. Changes reach main as local merges pushed by the lead, which `merge-checks.sh` already runs e2e for before the push.
+
+What the owner would change, when ready: add `pull_request` to `e2e.yml`'s triggers (a code change), then add a ruleset on main that requires the `smoke (ubuntu-22.04)` check, and `smoke (windows-latest)` once it has two green weeks after task 26. A required check also rejects direct pushes of commits that haven't passed it, so the owner would list themself as a bypass actor or move merges to pull requests. The Linux leg's record justifies requiring it now; the Windows leg's doesn't yet. The nightly workflow stays non-blocking: it runs after the fact, not on a commit, and none of its legs has a record yet. A leg that stays green for a few weeks can move into `e2e.yml`.
 
 ## Not done
-- `ci.yml`'s `backend` and `installers` jobs still save cache entries from every branch and pull request (no `save-if`); that's the main reason the cache is over its limit. Adding `save-if: ${{ github.ref == 'refs/heads/main' }}` there is a one-line change per job, left out because this task doesn't edit `ci.yml`.
+- `ci.yml`'s `backend` and `installers` jobs still save cache entries from every branch and pull request (no `save-if`). On 2026-12-18 the repository's cache held 10.5 GB in 13 entries, and 5.8 GB of it came from two Dependabot pull requests (`refs/pull/21` and `22`). Adding `save-if: ${{ github.ref == 'refs/heads/main' }}` to those two jobs' `rust-cache` steps is a one-line change each, left out because this task doesn't edit `ci.yml`.
 - macOS isn't a goal (survey-3 D6).
