@@ -33,6 +33,7 @@ Each one is fixed at its cause, in the test or in the code when the test found a
   - vitest: 5 runs, 0 failures.
   - e2e: 5 runs on the final code, 0 failures (22 pass; flow 14 skips here, where de_DE isn't installed). Before that: 2 green runs after the first merge of main, one with `E2E_LC_TIME=de_DE.UTF-8` where flow 14 ran and passed, and one with a deliberately failing flow where every later flow passed.
 - After main's `c29f679` (the nightly matrix) was merged: flow 14 fails on a missing locale only where `E2E_NEED_LOCALE` is set (e2e.yml), because the nightly legs don't install de_DE. Then 2 more e2e runs, and one with `E2E_LC_TIME=de_DE.UTF-8 E2E_NEED_LOCALE=1` (23 pass, flow 14 included).
+- Main merged once more at `713c9c1` (small-fixes); 2 more e2e runs after it, 0 failures.
 - Checks on the final, merged code: `pnpm build`, `pnpm test`, `pnpm check:wiring`, `pnpm notices --check`, `actionlint`, `pnpm site:build` (the demo rebuilt and committed), `pnpm site:capture check`, clippy with `-D warnings`, `cargo test`, the debug build and `pnpm e2e` all pass.
 - Not run here: anything Windows. `win32.rs` was only type-checked; the Windows hard-link and `change_owner` tests run first on CI.
 - Follow-ups: the demo file with a direction control and a `system_locale` capture; a hand check of the date column under a non-default Windows regional format.
