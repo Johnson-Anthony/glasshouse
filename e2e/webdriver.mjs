@@ -111,7 +111,29 @@ export class Session {
     }
   }
 
-  click(el) {
+  /** Element Click, once nothing else is over the element's centre (it's
+   *  the element there, or inside it, or holds it). The driver refuses a
+   *  click another element would get ("element click intercepted"): on the
+   *  slower CI runners a toast or a closing panel was often still over the
+   *  target when the click came. An element that's gone, or off screen
+   *  (the driver scrolls to it), is left to the driver at once. */
+  async click(el, { timeoutMs = 15_000 } = {}) {
+    const end = Date.now() + timeoutMs;
+    for (;;) {
+      const over = await this.execute(e => {
+        const r = e.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (r.width === 0 || r.height === 0 || x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return null;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || hit === e || e.contains(hit) || hit.contains(e)) return null;
+        const text = (hit.getAttribute("aria-label") ?? hit.textContent ?? "").trim().slice(0, 60);
+        const cls = hit.getAttribute("class");
+        return `<${hit.tagName.toLowerCase()}${cls ? ` class="${cls}"` : ""}> "${text}"`;
+      }, el);
+      if (over === null) break;
+      if (Date.now() >= end) throw new Error(`timed out after ${timeoutMs / 1000} s waiting for the element to click to be uncovered: ${over} is over it`);
+      await sleep(100);
+    }
     return this.cmd("POST", `/element/${el[ELEMENT]}/click`, {});
   }
 

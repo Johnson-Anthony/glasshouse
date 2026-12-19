@@ -113,6 +113,17 @@ async function toKnownState() {
     await session.chord([Keys.CONTROL, "\\"]);
     await waitFor("one pane", async () => (await session.execute(() => document.querySelectorAll(".split-pane").length)) <= 1);
   }
+  // A sticky toast stays until its "dismiss" (flow 8 leaves two), and the
+  // stack covered the middle of the window (the Trash dialog's ×, flow 16
+  // on ubuntu-22.04).
+  if (await session.execute(() => {
+    const dismiss = [...document.querySelectorAll(".toasts [data-toast-id] button")].filter(b => b.textContent.trim() === "dismiss");
+    for (const b of dismiss) b.click();
+    return dismiss.length > 0;
+  })) {
+    await waitFor("no sticky toast", () => session.execute(() =>
+      ![...document.querySelectorAll(".toasts [data-toast-id] button")].some(b => b.textContent.trim() === "dismiss")));
+  }
   // The terminal drawer (flow 18) takes rows from the list.
   if (await session.execute(() => !!document.querySelector(".term-drawer.open"))) {
     await session.execute(() => document.querySelector(".pane")?.focus());
@@ -2203,10 +2214,13 @@ test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, as
   await session.chord([Keys.ESCAPE]);
   await waitFor("Preferences closed", () => session.execute(() => !document.querySelector(".prefs")));
 
-  // Zoom In (Ctrl+=), one step: 110%. Reset Zoom (Ctrl+0). The step is
-  // measured by the window's width in CSS pixels, which page zoom changes
-  // in every engine; devicePixelRatio follows page zoom in WebView2 and in
-  // WebKitGTK 2.54, but may not in older WebKitGTK (ubuntu-22.04 has 2.50).
+  // Zoom In (Ctrl+=), one step: 110%. Reset Zoom (Ctrl+0). Engines show
+  // page zoom differently: WebKitGTK 2.54 raises devicePixelRatio and
+  // narrows the width in CSS pixels, WebKitGTK 2.50 (ubuntu-22.04) only
+  // narrows the width, and WebView2 (windows-latest) raised
+  // devicePixelRatio but didn't narrow the width by a step. So either
+  // signal confirms the step, each exact, and a double step by either
+  // fails (WebView2's own Ctrl+= on top of the app's would be one).
   const size = () => session.execute(() => ({ w: window.innerWidth, dpr: window.devicePixelRatio }));
   const zoomSaved = () => session.execute(() => JSON.parse(localStorage.getItem("glasshouse.tweaks") ?? "{}").zoom ?? null);
   t.after(async () => {
@@ -2214,15 +2228,18 @@ test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, as
     if (session && (await zoomSaved()) !== 1) await session.chord([Keys.CONTROL, "0"]);
   });
   const before = await size();
+  const steps = now => ({ dpr: now.dpr / before.dpr, width: before.w / now.w });
+  let last = before;
   await session.chord([Keys.CONTROL, "="]);
   const zoomed = await waitFor("the window zoomed in", async () => {
-    const now = await size();
-    return now.w < before.w / 1.05 ? now : null;
-  });
-  const shown = { before, zoomed };
-  assert.ok(Math.abs(before.w / zoomed.w - 1.1) < 0.01, `one step of zoom, 110%: ${JSON.stringify(shown)}`);
-  const dprStep = zoomed.dpr / before.dpr;
-  assert.ok(Math.abs(dprStep - 1) < 0.001 || Math.abs(dprStep - 1.1) < 0.02, `devicePixelRatio unchanged or one step up: ${JSON.stringify(shown)}`);
+    last = await size();
+    const s = steps(last);
+    return s.dpr > 1.05 || s.width > 1.05 ? last : null;
+  }).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ before, last })}`); });
+  const s = steps(zoomed);
+  const shown = JSON.stringify({ before, zoomed });
+  assert.ok(Math.abs(s.dpr - 1.1) < 0.02 || Math.abs(s.width - 1.1) < 0.01, `one step of zoom, 110%, by devicePixelRatio or by width: ${shown}`);
+  assert.ok(s.dpr < 1.15 && s.width < 1.15, `not two steps by either: ${shown}`);
   assert.equal(await zoomSaved(), 1.1);
   await session.chord([Keys.CONTROL, "0"]);
   await waitFor("the zoom reset", async () => {
