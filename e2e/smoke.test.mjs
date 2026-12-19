@@ -195,13 +195,25 @@ beforeEach(async () => {
   if (session && rendered) await toKnownState();
 }, { timeout: 60_000 });
 
+/** Set when a screenshot got no answer. WebKitWebDriver on ubuntu-22.04
+ *  (WebKitGTK 2.50) often never answers one, and each then took the
+ *  command's 30 s: about 5 minutes of the suite's 8 at 7082203, and the
+ *  10-minute step ran out once flows 15 to 23 came. */
+let screenshotsStall = false;
+
 afterEach(async t => {
   if (!session) return;
+  // After one stalled, only a failed flow's screenshot is worth the wait.
+  if (screenshotsStall && t.passed) return;
   const name = t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   try {
     writeFileSync(join(ARTIFACTS, `webview-${name}.png`), await session.screenshot());
   } catch (e) {
     notes.push(`webview screenshot after "${t.name}" failed: ${e.message}`);
+    if (/no answer in/.test(e.message) && !screenshotsStall) {
+      screenshotsStall = true;
+      notes.push("screenshots stall here: from now on only a failed flow's is taken");
+    }
   }
 });
 
@@ -2152,7 +2164,7 @@ test("git on a fixture repository", { timeout: 90_000 }, async t => {
 // command from the palette, a setting changed in Preferences (applied at
 // once and saved), and Zoom In and Reset Zoom (the webview's own zoom, by
 // exactly one step: a second zoom from WebView2's own keys would show).
-test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, async () => {
+test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, async t => {
   const dir = join(scratch, "look flow");
   mkdirSync(dir);
   for (const name of ["a.txt", "b.txt", "c.txt"]) writeFileSync(join(dir, name), `${name}\n`);
@@ -2191,17 +2203,26 @@ test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, as
   await session.chord([Keys.ESCAPE]);
   await waitFor("Preferences closed", () => session.execute(() => !document.querySelector(".prefs")));
 
-  // Zoom In (Ctrl+=), one step: 110%. Reset Zoom (Ctrl+0).
+  // Zoom In (Ctrl+=), one step: 110%. Reset Zoom (Ctrl+0). The step is
+  // measured by the window's width in CSS pixels, which page zoom changes
+  // in every engine; devicePixelRatio follows page zoom in WebView2 and in
+  // WebKitGTK 2.54, but may not in older WebKitGTK (ubuntu-22.04 has 2.50).
   const size = () => session.execute(() => ({ w: window.innerWidth, dpr: window.devicePixelRatio }));
   const zoomSaved = () => session.execute(() => JSON.parse(localStorage.getItem("glasshouse.tweaks") ?? "{}").zoom ?? null);
+  t.after(async () => {
+    // A failed step leaves the zoom on for the flows after this one.
+    if (session && (await zoomSaved()) !== 1) await session.chord([Keys.CONTROL, "0"]);
+  });
   const before = await size();
   await session.chord([Keys.CONTROL, "="]);
   const zoomed = await waitFor("the window zoomed in", async () => {
     const now = await size();
-    return now.dpr > before.dpr * 1.05 ? now : null;
+    return now.w < before.w / 1.05 ? now : null;
   });
-  assert.ok(Math.abs(zoomed.dpr / before.dpr - 1.1) < 0.02, `one step of zoom, 110%: ${JSON.stringify({ before, zoomed })}`);
-  assert.ok(zoomed.w < before.w, "fewer CSS pixels across");
+  const shown = { before, zoomed };
+  assert.ok(Math.abs(before.w / zoomed.w - 1.1) < 0.01, `one step of zoom, 110%: ${JSON.stringify(shown)}`);
+  const dprStep = zoomed.dpr / before.dpr;
+  assert.ok(Math.abs(dprStep - 1) < 0.001 || Math.abs(dprStep - 1.1) < 0.02, `devicePixelRatio unchanged or one step up: ${JSON.stringify(shown)}`);
   assert.equal(await zoomSaved(), 1.1);
   await session.chord([Keys.CONTROL, "0"]);
   await waitFor("the zoom reset", async () => {
