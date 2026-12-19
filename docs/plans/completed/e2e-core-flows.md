@@ -72,6 +72,15 @@ The second run (50538654271, main at 9be162f) passed flow 21 on both systems and
 - **Flow 20 on Windows:** the zoom wait timed out on the width. WebView2 raised `devicePixelRatio` (the old measure passed there) but didn't narrow the width by a step. Either measure now confirms the step, each exact, and two steps by either fail; a timed-out wait prints the sizes it saw.
 - **Flow 16 on ubuntu-22.04:** "element click intercepted" on the Trash dialog's ×. The screenshot shows it under the toast stack: two sticky toasts from flow 8 plus the burst from flows 15 and 16, 14 in all, reaching below the window's middle. `Session.click` now waits until the element is what's at its own centre, for every flow, and `toKnownState` dismisses sticky toasts. A person can be blocked the same way: toasts are above dialogs (z-index 350), ordinary ones last 2.6 s, and sticky ones stay until dismissed. That went to the lead and isn't changed here.
 
-After these, on main at 9be162f: `pnpm e2e` passed 10 of 10 (31 pass, 1 skip; 58 to 68 s per run). No app code changed, so no new build or vitest run was needed.
+The third run (50540531587, main at c53c02c) passed on ubuntu-22.04. On Windows, flow 20 saw no zoom at all: `{"before":{"dpr":1,"w":960},"last":{"dpr":1,"w":960}}`. The first run's flow 20 passed there, and between the two only menu-keys, the `TabShell` layout effect and the e2e changes came in; none of them touches the keymap, the zoom command or `applyZoom`. The artifacts can't tell where it stopped: the screenshot comes after the reset, and the test didn't look at console errors. So a timed-out zoom wait now reports, for the next run:
+- each keydown the page saw, with its target and whether a handler took it;
+- the focus and whether the document has it;
+- any overlay or modal panel;
+- the saved zoom and the sizes;
+- the same report after one more Ctrl+= with the file list focused.
+
+Checked here by skipping the first key in a scratch copy: the report showed the Shift keydown not taken, then the second Ctrl+= taken and the zoom at 1.1.
+
+After the second run's fixes, on main at 9be162f: `pnpm e2e` passed 10 of 10 (31 pass, 1 skip; 58 to 68 s per run). No app code changed, so no new build or vitest run was needed.
 
 Checks after the first run's fixes, on main at 9b747f5 (with menu-keys): the debug build passed (`-D warnings`, including `pnpm build`), and so did `pnpm test` (120 files, 1730 passed, 2 skipped). `pnpm e2e` passed 10 of 10 (31 pass, 1 skip; 59 to 67 s per run). No workflow changed.
