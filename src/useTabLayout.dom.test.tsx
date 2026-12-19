@@ -223,4 +223,49 @@ describe("useTabLayout", () => {
     expect(api.layout.panes).toHaveLength(1);
     expect(Object.keys(api.handles)).toHaveLength(1);
   });
+
+  // The toolbar's folder filter is an input the window draws from the tab's
+  // state. React puts a controlled input back to the value it last drew as
+  // soon as the keystroke's event ends, so the tab's new text has to reach
+  // the window within that event. When it came a task later, a key typed in
+  // between landed in the emptied box and the letters before it were lost:
+  // "apr" became "r" on the CI runners (e2e flow 21).
+  it("a keystroke in a box drawn from the tab's state stays in it", async () => {
+    function Filter() {
+      api = useTabLayout(() => "/home", false);
+      return (
+        <>
+          {api.shells}
+          <input
+            value={api.activeHandle?.state.searchQuery ?? ""}
+            onChange={e => api.activeHandle?.actions.setSearchQuery(e.target.value)}
+          />
+        </>
+      );
+    }
+    await act(() => root.render(<Filter />));
+    start(["/a"]);
+    const input = host.querySelector("input")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    // As a browser types: the box takes the text, then the input event
+    // runs. Outside act(), so React schedules its work as it does in the app.
+    const type = (text: string) => {
+      setValue.call(input, input.value + text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      type("a");
+      expect(input.value).toBe("a");
+      type("p");
+      type("r");
+      expect(input.value).toBe("apr");
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    await act(async () => { /* let everything scheduled run */ });
+    expect(input.value).toBe("apr");
+    expect(api.activeHandle?.state.searchQuery).toBe("apr");
+  });
 });

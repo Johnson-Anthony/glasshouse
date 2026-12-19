@@ -5,7 +5,7 @@
 // Moved out of App.tsx for split view; see
 // docs/decisions/2026-11-21-split-and-tear-off-session.md.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { registerTabListMutator, useTabState, type TabSeed, type UseTabResult } from "./state";
 import { makeTab, moveTab as moveTabIn, tabLabel, type TabRecord } from "./tabs";
 import {
@@ -50,8 +50,15 @@ interface TabShellProps {
 function TabShell({ id, initialPath, initialSort, seed, isPrivate, active, onReady }: TabShellProps) {
   const tab = useTabState(initialPath, !!isPrivate, active, initialSort, seed);
   const onReadyRef = useRef(onReady);
-  useEffect(() => { onReadyRef.current = onReady; });
-  useEffect(() => {
+  // A layout effect, so the window has the tab's new state before the event
+  // that changed it ends. The toolbar's folder filter is an input drawn from
+  // it, and React puts such an input back to what it last drew when the
+  // event ends: with a passive effect the window drew the new text a task
+  // later, and a key typed in between lost the letters before it.
+  useLayoutEffect(() => {
+    onReadyRef.current = onReady;
+  });
+  useLayoutEffect(() => {
     onReadyRef.current(id, tab);
   }, [id, tab]);
   useEffect(() => () => onReadyRef.current(id, null), [id]);

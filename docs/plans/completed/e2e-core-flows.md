@@ -59,5 +59,13 @@ Not run here:
 - Windows. windows-latest is the first run of flows 15 to 23 there. That covers the `D:\` move across volumes (required when `CI` is set), the Recycle Bin restore, pwsh through ConPTY, git with the runner's autocrlf, Ctrl+= under WebView2, Notepad in Open With, and the restart through msedgedriver.
 
 Follow-ups worth a task:
-- Key `MenuList`'s items by label, and keep a keyboard highlight on its item when a loaded list arrives.
+- Key `MenuList`'s items by label, and keep a keyboard highlight on its item when a loaded list arrives. (Done since, as menu-keys.)
 - A note, or a check, for the trash crate's restore placeholder: if the rename fails, an empty file is left at the original path.
+
+## The first CI run (e2e run 50534836996, main at c3e7e43)
+Windows passed every new flow but 21. ubuntu-22.04 failed 20 and 21 and ran out of its 10-minute step before 22 and 23.
+- **Flow 21, both systems: an app bug, fixed.** The Windows screenshot shows the folder filter holding "r" after "apr" was typed. The filter box is an input App draws from the tab's state, and `TabShell` passed that state up in a passive effect, whose update React runs a task later. React puts a controlled input back to its last drawn value when the event ends, so a key typed before App caught up landed in an emptied box. `TabShell` now passes its state up in a layout effect. `src/useTabLayout.dom.test.tsx` types into such a box outside `act()` and failed before the change. A 30% CPU cap didn't bring it out in e2e here, since it slows the keys as much as the page.
+- **The 10-minute limit: the harness.** WebKitWebDriver on ubuntu-22.04 (WebKitGTK 2.50.4) often never answers a screenshot, and the screenshot after each test waited out its 30 s. That was 14 tests and about 7 minutes in the last green run (464 s in all), so the new flows' half minute was enough to run out. After one screenshot stalls, only failed tests get one. The leg should now take a few minutes, so the limit stays.
+- **Flow 20 on ubuntu-22.04: the test, most likely.** Its 47 s is a 15 s wait plus a stalled screenshot, and the run ended before the error was printed. The likeliest wait is the zoom step, which waited for `devicePixelRatio` to rise; WebKitGTK 2.50 may not change it for page zoom (2.54 here does). The step is now measured by the width in CSS pixels, with `devicePixelRatio` allowed to stay or rise by one step. If it fails, Ctrl+0 resets the zoom for the flows after it. The next run prints the error whatever it is.
+
+Checks after these changes, on main at 9b747f5 (with menu-keys): the debug build passed (`-D warnings`, including `pnpm build`), and so did `pnpm test` (120 files, 1730 passed, 2 skipped). `pnpm e2e` passed 10 of 10 (31 pass, 1 skip; 59 to 67 s per run). No workflow changed.
