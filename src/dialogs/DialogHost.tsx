@@ -139,7 +139,7 @@ type OpenDialog =
   | { kind: "pick"; opts: PickOptions; resolve: (v: number | null) => void };
 type DialogState = OpenDialog | null;
 
-interface ToastState {
+export interface ToastState {
   id: number;
   message: string;
   variant: DialogVariant;
@@ -210,11 +210,40 @@ function variantColor(v: DialogVariant | undefined): string {
   }
 }
 
-/** A button on a toast, outlined in `edge`. */
+/** A button on a toast, outlined in `edge`. The stack lets clicks through
+ *  everywhere else, toasts included: only their buttons take them. */
 const toastBtn = (edge: string): React.CSSProperties => ({
   marginLeft: 10, background: "transparent", border: `1px solid ${edge}`,
   color: "var(--fg-0)", padding: "1px 8px", borderRadius: 2, cursor: "pointer", font: "inherit",
+  pointerEvents: "auto",
 });
+
+/** How many toasts show at once. A new one past it pushes out the oldest
+ *  that isn't sticky (each was read out as it came); sticky ones stay. */
+export const TOAST_CAP = 4;
+
+/** The toast stack's layer: above the app's menus and panels, and under
+ *  every dialog while one is open (the lowest dialog backdrop is 100), so a
+ *  burst of toasts never covers a dialog's buttons. */
+export const TOAST_Z = 350;
+export const TOAST_Z_UNDER_DIALOG = 90;
+
+const plainToast = (t: ToastState) => !t.sticky && !t.action;
+
+/** The toasts after `t` is added to `prev`. A repeat of a plain message
+ *  (no button, not sticky) takes the earlier one's place; then, past
+ *  `TOAST_CAP`, the oldest that isn't sticky goes. `keep` (the toast with
+ *  the focus in it) goes by neither. */
+export function addToast(prev: ToastState[], t: ToastState, keep: number | null = null): ToastState[] {
+  const repeat = (x: ToastState) => plainToast(t) && plainToast(x) && x.message === t.message && x.variant === t.variant;
+  const next = [...prev.filter((x) => x.id === keep || !repeat(x)), t];
+  let over = next.length - TOAST_CAP;
+  return over <= 0 ? next : next.filter((x) => {
+    if (over <= 0 || x.sticky || x.id === keep || x === t) return true;
+    over--;
+    return false;
+  });
+}
 
 export function DialogHost() {
   const [state, setState] = useState<DialogState>(null);
@@ -253,6 +282,14 @@ export function DialogHost() {
     if (last) (last.querySelector<HTMLElement>("button") ?? last).focus();
     else goHome();
   }, [toasts]);
+  // Whether any dialog is open (this host's or another's): the stack goes
+  // under it while one is.
+  const [underDialog, setUnderDialog] = useState(() => openDialogPanels() > 0);
+  useEffect(() => {
+    const look = () => setUnderDialog(openDialogPanels() > 0);
+    look();
+    return onDialogPanels(look);
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -317,7 +354,10 @@ export function DialogHost() {
           sticky: opts.sticky ?? false,
           action: opts.action,
         };
-        setToasts((prev) => [...prev, t]);
+        // The one with the focus in it stays, as it does past its time.
+        const at = document.activeElement?.closest?.("[data-toast-id]");
+        const keep = at && toastsRef.current?.contains(at) ? Number(at.getAttribute("data-toast-id")) : null;
+        setToasts((prev) => addToast(prev, t, keep));
         // A sticky one has no timer: only its "dismiss" button closes it.
         if (t.sticky) return;
         const ms = opts.timeout ?? 2600;
@@ -656,10 +696,10 @@ export function DialogHost() {
       {/* Always in the page, also when empty: a screen reader only reads
           what's added to a live region that was already there. */}
       {(
-        <div ref={toastsRef} className="toasts" role="status" aria-live="polite" aria-atomic="false" aria-label="Notifications" data-region="toasts" style={{
+        <div ref={toastsRef} className="toasts" role="status" aria-live="polite" aria-atomic="false" aria-label="Notifications" data-region="toasts" data-under-dialog={underDialog || undefined} style={{
           position: "fixed",
           right: 16, bottom: 44,
-          zIndex: 350,
+          zIndex: underDialog ? TOAST_Z_UNDER_DIALOG : TOAST_Z,
           display: "flex", flexDirection: "column", gap: 6,
           pointerEvents: "none",
         }}>
@@ -674,7 +714,6 @@ export function DialogHost() {
               fontSize: 12,
               maxWidth: "60ch",
               boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
-              pointerEvents: t.action || t.sticky ? "auto" : undefined,
             }}>
               <span aria-hidden="true" style={{ color: variantColor(t.variant), marginRight: 6 }}>●</span>
               {t.message}
