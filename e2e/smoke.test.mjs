@@ -2229,13 +2229,51 @@ test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, as
   });
   const before = await size();
   const steps = now => ({ dpr: now.dpr / before.dpr, width: before.w / now.w });
+  const grown = now => steps(now).dpr > 1.05 || steps(now).width > 1.05;
+  // The keydowns the page sees from here, for a failure's report: where
+  // each went, and whether a handler took it (preventDefault, as the
+  // keymap does). windows-latest once saw no zoom at all from Ctrl+=.
+  await session.execute(() => {
+    const log = (window.__e2eKeys = []);
+    document.addEventListener("keydown", e => {
+      const t = e.target;
+      const entry = { key: e.key, code: e.code, ctrl: e.ctrlKey, target: t?.tagName ? `${t.tagName.toLowerCase()}${t.id ? `#${t.id}` : ""}${t.getAttribute("class") ? `.${t.getAttribute("class").split(/\s+/).join(".")}` : ""}` : String(t) };
+      log.push(entry);
+      setTimeout(() => { entry.taken = e.defaultPrevented; }, 0);
+    }, true);
+  });
+  const report = async () => ({
+    size: await size(),
+    savedZoom: await zoomSaved(),
+    overlay: await session.execute(openOverlay),
+    page: await session.execute(() => {
+      const a = document.activeElement;
+      return {
+        focus: a ? `${a.tagName.toLowerCase()}${a.getAttribute("class") ? `.${a.getAttribute("class").split(/\s+/).join(".")}` : ""}${a.getAttribute("aria-label") ? ` "${a.getAttribute("aria-label")}"` : ""}` : null,
+        documentHasFocus: document.hasFocus(),
+        modalPanels: document.querySelectorAll('[aria-modal="true"], .prefs, .prefs-backdrop').length,
+        keys: window.__e2eKeys,
+      };
+    }),
+  });
   let last = before;
   await session.chord([Keys.CONTROL, "="]);
   const zoomed = await waitFor("the window zoomed in", async () => {
     last = await size();
-    const s = steps(last);
-    return s.dpr > 1.05 || s.width > 1.05 ? last : null;
-  }).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ before, last })}`); });
+    return grown(last) ? last : null;
+  }).catch(async e => {
+    // Where the chain broke, in one run: no keydown (the key never reached
+    // the page), a keydown not taken (the keymap passed: a modal, a text
+    // field), taken with the saved zoom unchanged (the command), or the
+    // saved zoom at 1.1 with the window as it was (applying it). Then the
+    // same key once more, with the file list focused.
+    const first = await report();
+    await session.execute(() => document.querySelector(".pane")?.focus());
+    await session.chord([Keys.CONTROL, "="]);
+    await waitFor("a zoom from the second Ctrl+=", async () => grown(await size()) || (await zoomSaved()) === 1.1, { timeoutMs: 5_000 }).catch(() => null);
+    const second = await report();
+    throw new Error(`${e.message}: ${JSON.stringify({ before, first, afterCtrlEqualsWithTheListFocused: second })}`);
+  });
   const s = steps(zoomed);
   const shown = JSON.stringify({ before, zoomed });
   assert.ok(Math.abs(s.dpr - 1.1) < 0.02 || Math.abs(s.width - 1.1) < 0.01, `one step of zoom, 110%, by devicePixelRatio or by width: ${shown}`);
