@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MENUS, type MenuItemDef } from "./data";
 import {
-  fitPath, firstIndex, isContextMenuKey, lastIndex, menuKey, mnemonics, nextByLetter, step,
+  fitPath, firstIndex, isContextMenuKey, itemKeys, keepPath, lastIndex, menuKey, mnemonics, nextByLetter, step,
   titleForKey, TypeAhead, TYPE_AHEAD_MS, typeAheadMatch, type MenuPath,
 } from "./menuNav";
 
@@ -125,6 +125,57 @@ describe("fitPath", () => {
     expect(fitPath(MENU, [4, 7])).toEqual([4]);
     expect(fitPath(MENU, [3, 0])).toEqual([3]);
     expect(fitPath(MENU, [-1])).toEqual([]);
+  });
+});
+
+describe("itemKeys", () => {
+  it("keeps an entry's key when entries arrive before it", () => {
+    const before = [item("Open"), { kind: "dynamic", source: "ssh-hosts" }, SEP, item("Trash")] as MenuItemDef[];
+    const after = [item("Open"), item("alpha"), item("beta"), SEP, item("Trash")];
+    const [kb, ka] = [itemKeys(before), itemKeys(after)];
+    expect(ka[4]).toBe(kb[3]);
+    expect(ka[0]).toBe(kb[0]);
+    expect(new Set(ka).size).toBe(ka.length);
+  });
+
+  it("tells repeats apart, and a branch by its action rather than its current-branch mark", () => {
+    expect(new Set(itemKeys([item("a"), item("a"), SEP, SEP])).size).toBe(4);
+    const branch = (label: string): MenuItemDef => ({ kind: "item", label, action: "git-branch:main" });
+    expect(itemKeys([branch("* main")])).toEqual(itemKeys([branch("  main")]));
+  });
+
+  it("tells apart two profiles with one label by their ids", () => {
+    const prof = (id: string): MenuItemDef => ({
+      kind: "item", label: "box", payload: { type: "run-profile", profile: { id, label: "box", kind: "ssh", exec: "ssh", args: [] } },
+    });
+    expect(itemKeys([prof("ssh:a")])[0]).not.toBe(itemKeys([prof("ssh:b")])[0]);
+  });
+});
+
+describe("keepPath", () => {
+  const FROM: MenuItemDef[] = [item("Open"), { kind: "dynamic", source: "ssh-hosts" }, SEP, item("Trash"), item("Previous Location")];
+
+  it("follows the highlighted item when entries arrive above it, or the list shrinks", () => {
+    expect(keepPath(FROM, [item("Open"), item("a"), item("b"), SEP, item("Trash"), item("Previous Location")], [3])).toEqual([4]);
+    expect(keepPath(FROM, [item("Open"), SEP, item("Trash"), item("Previous Location")], [3])).toEqual([2]);
+    expect(keepPath(FROM, FROM, [3])).toEqual([3]);
+    expect(keepPath(FROM, FROM, [])).toEqual([]);
+  });
+
+  it("follows each level of an open submenu", () => {
+    const from = [item("x"), sub("Hosts", [{ kind: "dynamic", source: "ssh-hosts" }, SEP, item("Manage")])];
+    const to = [item("x"), sub("Hosts", [item("a"), item("b"), SEP, item("Manage")])];
+    expect(keepPath(from, to, [1, 2])).toEqual([1, 3]);
+    // Open with nothing highlighted in it stays so.
+    expect(keepPath(from, to, [1, -1])).toEqual([1, -1]);
+  });
+
+  it("moves to the nearest item still there when the highlighted one is gone", () => {
+    const from = [item("a"), item("b"), SEP, item("c")];
+    expect(keepPath(from, [item("a"), SEP, item("c")], [1])).toEqual([2]);
+    expect(keepPath(from, [item("a"), item("b")], [3])).toEqual([1]);
+    expect(keepPath(from, [item("z")], [1])).toEqual([]);
+    expect(keepPath([sub("s", [item("q")])], [sub("s", [])], [0, 0])).toEqual([0, -1]);
   });
 });
 

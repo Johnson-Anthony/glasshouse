@@ -8,13 +8,19 @@ import { ContextMenu, Menubar, itemName, resolveChecked, type MenuToggleState } 
 import { CONTEXT_EMPTY, MENUS, hiddenCommands, type MenuItemDef } from "./data";
 import { holdModal } from "./dialogs/modal";
 import type { TweakState } from "./components";
+import type { ShellProfile } from "./api";
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.reject(new Error("no tauri")) }));
+/** What the menus' loaded lists get; a test can hold one back. */
+const loads = vi.hoisted(() => ({
+  profiles: async (): Promise<import("./api").ShellProfile[]> => [],
+  pins: async (): Promise<string[]> => [],
+}));
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
   gitBranchList: async () => [],
-  listShellProfiles: async () => [],
-  readPins: async () => [],
+  listShellProfiles: () => loads.profiles(),
+  readPins: () => loads.pins(),
   readRecent: async () => [],
 }));
 
@@ -29,6 +35,8 @@ const onCommand = vi.fn();
 const reachedWindow = vi.fn();
 
 beforeEach(() => {
+  loads.profiles = async () => [];
+  loads.pins = async () => [];
   onCommand.mockReset();
   reachedWindow.mockReset();
   window.addEventListener("keydown", reachedWindow);
@@ -670,5 +678,140 @@ describe("a context menu for a screen reader", () => {
     await press("ArrowDown");
     await press("ArrowDown");
     expect(nameOf(activeOf(menu))).toBe("Manage");
+  });
+});
+
+// ─── lists that arrive while the menu is open ──────────────────────────────
+
+/** A load that ends when the test says. */
+function heldBack<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>(r => { resolve = r; });
+  return { promise, resolve };
+}
+const sshHost = (label: string): ShellProfile => ({ id: `ssh:${label}`, label, kind: "ssh", exec: "ssh", args: [label] });
+/** Ends a held-back load and lets the menu take the list. */
+const arrive = <T,>(load: { resolve: (v: T) => void }, v: T) => act(async () => {
+  load.resolve(v);
+  await new Promise(r => setTimeout(r, 0));
+});
+const shown = () => [...host.querySelectorAll(".mi")].map(labelOf);
+// Go's shape: the SSH hosts load as the menu opens, above Trash.
+const WITH_HOSTS: MenuItemDef[] = [
+  item("Open"),
+  { kind: "dynamic", source: "ssh-hosts" },
+  { kind: "sep" },
+  item("Trash"),
+  item("Previous Location"),
+];
+
+describe("a menu whose list arrives while it's open", () => {
+  it("keeps the keyboard highlight on its item as entries arrive above it, and Enter runs that item", async () => {
+    const hosts = heldBack<ShellProfile[]>();
+    loads.profiles = () => hosts.promise;
+    await act(async () => root.render(<CtxHost keyboard items={WITH_HOSTS} />));
+    await press("End");
+    await press("ArrowUp");
+    expect(highlighted()).toEqual(["Trash"]);
+    const node = mi("Trash");
+    await arrive(hosts, [sshHost("alpha"), sshHost("beta"), sshHost("gamma")]);
+    expect(shown()).toEqual(["Open", "alpha", "beta", "gamma", "Trash", "Previous Location"]);
+    expect(highlighted()).toEqual(["Trash"]);
+    // The same node still shows Trash, and the menu names it.
+    expect(mi("Trash")).toBe(node);
+    expect(ctxMenu()!.getAttribute("aria-activedescendant")).toBe(node.id);
+    await press("Enter");
+    expect(onCommand).toHaveBeenCalledTimes(1);
+    expect(onCommand).toHaveBeenCalledWith("Trash");
+  });
+
+  it("keeps a highlight the pointer set", async () => {
+    const hosts = heldBack<ShellProfile[]>();
+    loads.profiles = () => hosts.promise;
+    await act(async () => root.render(<CtxHost items={WITH_HOSTS} />));
+    const node = mi("Trash");
+    await hover(node);
+    expect(highlighted()).toEqual(["Trash"]);
+    await arrive(hosts, [sshHost("alpha"), sshHost("beta")]);
+    expect(highlighted()).toEqual(["Trash"]);
+    expect(mi("Trash")).toBe(node);
+    expect(node.classList.contains("hover")).toBe(true);
+    await press("Enter");
+    expect(onCommand).toHaveBeenCalledWith("Trash");
+  });
+
+  it("keeps each item in its node, and a group in its node", async () => {
+    const hosts = heldBack<ShellProfile[]>();
+    const pins = heldBack<string[]>();
+    loads.profiles = () => hosts.promise;
+    loads.pins = () => pins.promise;
+    const items: MenuItemDef[] = [
+      { kind: "dynamic", source: "ssh-hosts" },
+      item("Manage"),
+      { kind: "grouplabel", label: "PINNED" },
+      { kind: "dynamic", source: "bookmarks-pinned" },
+      { kind: "grouplabel", label: "LATER" },
+      item("Last"),
+    ];
+    await act(async () => root.render(<CtxHost items={items} />));
+    const manage = mi("Manage");
+    const last = mi("Last");
+    const group = () => ctxMenu()!.querySelector("[role=group][aria-label=Later]");
+    const later = group();
+    expect(later).toBeTruthy();
+    await act(async () => { hosts.resolve([sshHost("alpha")]); });
+    await arrive(pins, ["/home/u/a", "/home/u/b"]);
+    expect(shown()).toEqual(["alpha", "Manage", "/home/u/a", "/home/u/b", "Last"]);
+    expect(mi("Manage")).toBe(manage);
+    expect(mi("Last")).toBe(last);
+    expect(group()).toBe(later);
+  });
+
+  it("in the menubar: Go's Trash stays highlighted when the SSH hosts come back empty", async () => {
+    const hosts = heldBack<ShellProfile[]>();
+    loads.profiles = () => hosts.promise;
+    await mountBar();
+    await altLetter("g");
+    expect(openTitle()).toBe("Go");
+    await press("t");
+    expect(highlighted()).toEqual(["Trash"]);
+    const node = mi("Trash");
+    // No hosts: the list loses the placeholder above Trash.
+    await arrive(hosts, []);
+    expect(highlighted()).toEqual(["Trash"]);
+    expect(mi("Trash")).toBe(node);
+    expect(bar().getAttribute("aria-activedescendant")).toBe(node.id);
+    await press("Enter");
+    expect(onCommand).toHaveBeenCalledWith("Trash");
+  });
+
+  it("in the menubar: Go's Trash stays highlighted when SSH hosts arrive above it", async () => {
+    const hosts = heldBack<ShellProfile[]>();
+    loads.profiles = () => hosts.promise;
+    await mountBar();
+    await altLetter("g");
+    await press("t");
+    const node = mi("Trash");
+    await arrive(hosts, [sshHost("alpha"), sshHost("beta")]);
+    expect(mi("alpha")).toBeTruthy();
+    expect(highlighted()).toEqual(["Trash"]);
+    expect(mi("Trash")).toBe(node);
+    await press("ArrowDown");
+    expect(highlighted()).toEqual(["Previous Location"]);
+    await press("ArrowUp");
+    await press("Enter");
+    expect(onCommand).toHaveBeenCalledWith("Trash");
+  });
+
+  it("a new set of items (another right-click) starts on its own first item", async () => {
+    const first: MenuItemDef[] = [item("One"), item("Two"), item("Three")];
+    const second: MenuItemDef[] = [item("Alpha"), item("Beta")];
+    const close = () => {};
+    await act(async () => root.render(<ContextMenu items={first} x={10} y={10} keyboard onClose={close} onCommand={onCommand} />));
+    await press("ArrowDown");
+    expect(highlighted()).toEqual(["Two"]);
+    await act(async () => root.render(<ContextMenu items={second} x={10} y={10} keyboard onClose={close} onCommand={onCommand} />));
+    expect(highlighted()).toEqual(["Alpha"]);
+    expect(shown()).toEqual(["Alpha", "Beta"]);
   });
 });

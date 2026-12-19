@@ -8,7 +8,7 @@ import { SORT_KEY_OF, layoutOf, savedDisplayMode } from "./handlers/view";
 import type { SortDir, SortKey } from "./state";
 import type { SplitDir } from "./tabLayout";
 import { isModalOpen } from "./dialogs/modal";
-import { firstIndex, fitPath, lastIndex, menuKey, mnemonics, titleForKey, type MenuPath } from "./menuNav";
+import { firstIndex, fitPath, itemKeys, keepPath, lastIndex, menuKey, mnemonics, titleForKey, type MenuPath } from "./menuNav";
 
 // ─── dynamic menu expansion ────────────────────────────────────────────────
 // Menu trees include `{ kind: "dynamic", source: … }` sentinel nodes. When a
@@ -84,7 +84,10 @@ async function loadDynamic(source: DynamicSource, path?: string): Promise<MenuIt
 }
 
 function useExpandedItems(items: MenuItemDef[], trigger: unknown): MenuItemDef[] {
-  const [expanded, setExpanded] = useState<MenuItemDef[]>(items);
+  // Tagged with the items it was made from: a new set of items shows at once,
+  // not the last set's entries until its own load ends.
+  const [state, setState] = useState({ from: items, list: items });
+  const setExpanded = (list: MenuItemDef[]) => setState({ from: items, list });
 
   useEffect(() => {
     let cancelled = false;
@@ -131,7 +134,23 @@ function useExpandedItems(items: MenuItemDef[], trigger: unknown): MenuItemDef[]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trigger, items]);
 
-  return expanded;
+  return state.from === items ? state.list : items;
+}
+
+/** Keeps the highlight on its item when the menu's list changes under it,
+ *  as when its loaded entries arrive: `path` is by position. Before paint,
+ *  so a key can't act on the old position. */
+function useKeepHighlight(list: MenuItemDef[], path: MenuPath, setPath: (path: MenuPath) => void): void {
+  const shown = useRef(list);
+  useLayoutEffect(() => {
+    const from = shown.current;
+    shown.current = list;
+    if (from === list) return;
+    const next = keepPath(from, list, path);
+    if (next.length !== path.length || next.some((n, i) => n !== path[i])) setPath(next);
+    // Only a change of list moves the highlight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list]);
 }
 
 // ============= Menu items =============
@@ -281,14 +300,16 @@ interface MenuListProps {
 
 /** One list of a menu: a dropdown, a context menu or a submenu. The mouse
  *  moves the same highlight the keys do. The items after a group label, up
- *  to the next separator or label, are a group named by it. */
+ *  to the next separator or label, are a group named by it. Each item keeps
+ *  its node when entries arrive around it. */
 function MenuList(props: MenuListProps) {
+  const keys = itemKeys(props.items);
   const out: React.ReactNode[] = [];
-  let group: { at: number; label: string; items: React.ReactNode[] } | null = null;
+  let group: { key: string; label: string; items: React.ReactNode[] } | null = null;
   const endGroup = () => {
     if (!group) return;
     out.push(
-      <div key={`g${group.at}`} role="group" aria-label={groupName(group.label)}>
+      <div key={group.key} role="group" aria-label={groupName(group.label)}>
         <div className="group-label" aria-hidden="true">{group.label}</div>
         {group.items}
       </div>,
@@ -298,11 +319,11 @@ function MenuList(props: MenuListProps) {
   props.items.forEach((it, i) => {
     if (it.kind === "grouplabel") {
       endGroup();
-      group = { at: i, label: it.label, items: [] };
+      group = { key: keys[i], label: it.label, items: [] };
       return;
     }
     if (it.kind === "sep") endGroup();
-    const node = <MenuItem key={i} {...props} item={it} index={i} />;
+    const node = <MenuItem key={keys[i]} {...props} item={it} index={i} />;
     if (group) group.items.push(node);
     else out.push(node);
   });
@@ -442,6 +463,7 @@ function MenubarDropdown({
 }) {
   const expanded = useExpandedItems(items, items);
   useLayoutEffect(() => { itemsRef.current = expanded; }, [expanded, itemsRef]);
+  useKeepHighlight(expanded, list.path, list.setPath);
   const path = fitPath(expanded, list.path);
   const active = activeItemId(list.idBase, path);
   useLayoutEffect(() => {
@@ -713,6 +735,7 @@ export interface ContextMenuProps {
 export function ContextMenu({ items, x, y, keyboard, onClose, onCommand, onPayload, toggles, label }: ContextMenuProps) {
   const expanded = useExpandedItems(items, items);
   const [path, setPath] = useState<MenuPath>([]);
+  useKeepHighlight(expanded, path, setPath);
   // Another right-click while the menu is open starts the new menu over.
   useLayoutEffect(() => { setPath(keyboard ? [firstIndex(items)] : []); }, [items, keyboard]);
   const ref = useRef<HTMLDivElement>(null);

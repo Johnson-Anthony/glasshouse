@@ -73,6 +73,75 @@ export function fitPath(items: MenuItemDef[], path: MenuPath): MenuPath {
   return out;
 }
 
+/** What makes an entry the same entry when its list changes: its label (or
+ *  the action it sends, which a branch's "* " mark doesn't change) and its
+ *  payload's target. */
+function identity(it: MenuItemDef): string {
+  switch (it.kind) {
+    case "item": {
+      const p = it.payload;
+      const target = !p ? "" : p.type === "run-profile" ? p.profile.id : p.type === "open-with-app" ? p.app.id : p.path;
+      return `item\0${it.action ?? it.label}\0${target}`;
+    }
+    case "sub": return `sub\0${it.label}`;
+    case "grouplabel": return `group\0${it.label}`;
+    case "dynamic": return `dynamic\0${it.source}\0${it.path ?? ""}`;
+    case "sep": return "sep";
+  }
+}
+
+/** A key for each entry of `items` that stays with the entry when entries
+ *  are added or taken away around it, as when a menu's loaded entries
+ *  arrive: its identity, numbered when it repeats. A separator goes by the
+ *  entry before it. */
+export function itemKeys(items: MenuItemDef[]): string[] {
+  const seen = new Map<string, number>();
+  let prev = "";
+  return items.map(it => {
+    const id = it.kind === "sep" ? `sep\0${prev}` : identity(it);
+    const n = seen.get(id) ?? 0;
+    seen.set(id, n + 1);
+    const key = n ? `${id}\0${n}` : id;
+    if (it.kind !== "sep") prev = key;
+    return key;
+  });
+}
+
+/** `path`, made for the menu `from`, moved onto `to`, the same menu with
+ *  entries added or taken away (its loaded entries arrived): each level
+ *  stays on the same item. When a highlighted item is gone, the highlight
+ *  goes to the nearest item after it that's still there, else before it;
+ *  with none left, nothing at that level is highlighted. */
+export function keepPath(from: MenuItemDef[], to: MenuItemDef[], path: MenuPath): MenuPath {
+  const out: MenuPath = [];
+  let a = from;
+  let b = to;
+  for (let l = 0; l < path.length; l++) {
+    const i = path[l];
+    if (i < 0) { out.push(i); break; }
+    const was = a[i];
+    if (!was) break;
+    const ka = itemKeys(a);
+    const kb = itemKeys(b);
+    const j = kb.indexOf(ka[i]);
+    if (j < 0) {
+      const still = (k: number) => isActionable(a[k]) && kb.includes(ka[k]);
+      let k = i + 1;
+      while (k < a.length && !still(k)) k++;
+      if (k >= a.length) for (k = i - 1; k >= 0 && !still(k); k--);
+      if (k >= 0) out.push(kb.indexOf(ka[k]));
+      else if (l > 0) out.push(-1);
+      break;
+    }
+    out.push(j);
+    const now = b[j];
+    if (was.kind !== "sub" || now.kind !== "sub") break;
+    a = was.children;
+    b = now.children;
+  }
+  return out;
+}
+
 const labelOf = (it: MenuItemDef | undefined): string =>
   it && (it.kind === "item" || it.kind === "sub") ? it.label : "";
 
