@@ -15,15 +15,20 @@
 // startup ID. Flow 11 (Linux): a zip opened as a read-only folder. Flow 12:
 // a folder's size, added up in Properties and on a click in the Inspector.
 // Flow 13: thumbnails in the Grid mode (and, with E2E_THUMB_BENCH_DIR,
-// their scrolling benchmark). Linux:
+// their scrolling benchmark). Flow 14 (Linux): dates in the regional
+// format. Flows 15 to 23, what a release must not break, each checked on
+// disk: new items and rename with undo; copy and move onto taken names and
+// to another drive; the trash and Restore; the terminal; git; menus by
+// keys, the palette, Preferences and zoom; search; Open With; and the app
+// restarted on the same profile, with its tabs and split back. Linux:
 // `pnpm e2e` (Xvfb and a private bus). Windows: run
 // this file directly with `node --test` in an interactive session, with a
 // msedgedriver that matches the WebView2 Runtime (e2e/edgedriver.ps1).
 // Artifacts go to e2e/artifacts/ whatever the outcome.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { basename as posixBasename, join, win32 } from "node:path";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { basename as posixBasename, dirname as posixDirname, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 import { after, afterEach, before, beforeEach, test } from "node:test";
@@ -32,12 +37,16 @@ import { ARTIFACTS, IS_WINDOWS, ROOT, SESSION_DEADLINE_MS, appEnv, appPath, capa
 import { Keys, Session, WebDriverError, waitFor } from "./webdriver.mjs";
 
 const basename = IS_WINDOWS ? win32.basename : posixBasename;
+const dirname = IS_WINDOWS ? win32.dirname : posixDirname;
 const samePath = (a, b) => (IS_WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 let scratch, home, fixture, fat, wm, driver, session;
 /** The environment the app was started with (Linux: its scratch XDG folders). */
 let appVars;
 const notes = [];
+/** Uncaught errors from an app the suite has since restarted (flow 23):
+ *  "no uncaught errors" counts them with the running app's. */
+const earlierErrors = [];
 /** Every browser-log entry read so far: the driver hands each out once. */
 const browserLog = [];
 
@@ -104,6 +113,12 @@ async function toKnownState() {
     await session.chord([Keys.CONTROL, "\\"]);
     await waitFor("one pane", async () => (await session.execute(() => document.querySelectorAll(".split-pane").length)) <= 1);
   }
+  // The terminal drawer (flow 18) takes rows from the list.
+  if (await session.execute(() => !!document.querySelector(".term-drawer.open"))) {
+    await session.execute(() => document.querySelector(".pane")?.focus());
+    await session.chord([Keys.CONTROL, "`"]);
+    await waitFor("the terminal drawer closed", () => session.execute(() => !document.querySelector(".term-drawer.open")));
+  }
 }
 
 /** Clicks the row `name` (in split pane `pane`, or anywhere) and waits until
@@ -124,6 +139,18 @@ async function selectRow(name, pane = null) {
     return selected.length === 1 && selected[0] === n;
   }, scope, name));
   return row;
+}
+
+/** A new WebDriver session, which starts the app. */
+function startSession(app) {
+  const start = { deadlineMs: SESSION_DEADLINE_MS };
+  return Session.create(driver.base, capabilities(app), start).catch(async e => {
+    // The log preference is a nice-to-have; a driver that refuses it
+    // shouldn't stop the run.
+    if (!(e instanceof WebDriverError && e.error === "invalid argument" && IS_WINDOWS)) throw e;
+    notes.push(`browser log not available: ${e.message}`);
+    return Session.create(driver.base, capabilities(app, { browserLog: false }), start);
+  });
 }
 
 before(async () => {
@@ -147,15 +174,8 @@ before(async () => {
   wm = await startWindowManager(env, join(ARTIFACTS, "window-manager.log"));
   if (wm) notes.push(`window manager: ${wm.name}`);
   driver = await startDriver({ env, wrap, logFile: join(ARTIFACTS, "driver-and-app.log") });
-  const start = { deadlineMs: SESSION_DEADLINE_MS };
   try {
-    session = await Session.create(driver.base, capabilities(app), start).catch(async e => {
-      // The log preference is a nice-to-have; a driver that refuses it
-      // shouldn't stop the run.
-      if (!(e instanceof WebDriverError && e.error === "invalid argument" && IS_WINDOWS)) throw e;
-      notes.push(`browser log not available: ${e.message}`);
-      return Session.create(driver.base, capabilities(app, { browserLog: false }), start);
-    });
+    session = await startSession(app);
   } catch (e) {
     const hint = IS_WINDOWS
       ? "a msedgedriver that doesn't match the WebView2 Runtime hangs here (e2e/edgedriver.ps1), and an elevated app fails with \"DevToolsActivePort file doesn't exist\" (e2e/unelevated.ps1)"
@@ -1693,10 +1713,707 @@ test("dates in the system's regional format", { timeout: 60_000, skip: IS_WINDOW
   assert.match(shown, /^04\.03\.2026,? 15:06$/, `the list's date under LC_TIME=${lcTime}`);
 });
 
+// ===== Flows 15 to 23 (survey-3 task 44): what a release must not break,
+// above all where files can be lost. Each works in a folder of its own and
+// checks the disk, not only the window. They keep to the app's own
+// clipboard (no osClipboard), so they run on the nightly Wayland legs too.
+
+const BIN = IS_WINDOWS ? "Recycle Bin" : "Trash";
+
+const crumbNow = () => session.execute(() => document.querySelector(".breadcrumb .crumb.last")?.textContent ?? null);
+
+/** The names the list shows, in split pane `pane` or in every pane. The
+ *  list draws only the rows near the screen, so these flows keep their
+ *  folders small. */
+const rowNames = (pane = null) => session.execute(p => [...document.querySelectorAll(p === null ? ".pane .row .name" : `.split-pane[data-tab-pane="${p}"] .pane .row .name`)]
+  .map(n => n.textContent.trim()), pane);
+
+/** The input of the open prompt that asks `message`. */
+const promptFor = message => waitFor(`the prompt "${message}"`, () => session.execute(want => {
+  const div = [...document.querySelectorAll("div")].find(d => d.textContent === want);
+  return div?.parentElement?.querySelector("input") ?? null;
+}, message));
+
+/** Types `text` over what the prompt `message` holds, and presses Enter. */
+async function answerPrompt(message, text) {
+  await session.sendKeys(await promptFor(message), `${Keys.CONTROL}a${Keys.CONTROL}${text}${Keys.ENTER}`);
+}
+
+/** Go to Path in the focused pane, until it lists `path` with `want` in it. */
+async function goToPath(path, want = []) {
+  await session.chord([Keys.CONTROL, "l"]);
+  await answerPrompt("path to navigate to:", path);
+  await waitFor(`a listing of ${path}`, async () => {
+    const listed = await rowNames();
+    return (await crumbNow()) === basename(path) && want.every(w => listed.includes(w));
+  }, { timeoutMs: 45_000 });
+}
+
+/** The question that's open: its title, text and buttons; or null. */
+const questionNow = () => session.execute(() => {
+  const panel = document.querySelector('[role="alertdialog"]');
+  const message = panel?.querySelector("#dialog-message")?.textContent ?? null;
+  return message === null ? null : {
+    title: panel.querySelector("span").textContent,
+    message,
+    buttons: [...panel.querySelectorAll("button")].map(b => b.textContent),
+  };
+});
+
+/** Waits for a question and answers it with `label`, pressed until the
+ *  question goes: one that arrives unasked takes no answer in its first
+ *  half second (flow 8). Returns the question. */
+async function answerQuestion(label) {
+  const q = await waitFor("a question", questionNow);
+  await waitFor(`"${label}" to answer "${q.title}"`, async () => {
+    const button = await session.execute(want =>
+      [...document.querySelectorAll('[role="alertdialog"] button')].find(b => b.textContent === want) ?? null, label);
+    if (button) await session.click(button);
+    return (await questionNow())?.message !== q.message;
+  });
+  return q;
+}
+
+const toastSays = text => waitFor(`a toast saying "${text}"`, () => session.execute(want =>
+  [...document.querySelectorAll(".toasts > div")].some(t => t.textContent.includes(want)), text));
+
+/** Opens the menu bar's `menu` and clicks through `path` (a submenu opens
+ *  on its item's click). Only for items that keep their place: a menu with
+ *  a list it loads as it opens (Go's SSH hosts, Bookmarks, Terminal's
+ *  profiles) draws its fixed items first, and React gives their nodes to
+ *  other items once the list is in, so a node found at once can be another
+ *  item by the time it's clicked (Go → Trash clicked Previous Location).
+ *  Those go through the palette (paletteRun). */
+async function menuRun(menu, ...path) {
+  await session.click(await waitFor(`the ${menu} menu`, () => session.execute(n =>
+    [...document.querySelectorAll(".menubar-item")].find(m => m.textContent.trim() === n) ?? null, menu)));
+  for (const label of path) {
+    await session.click(await waitFor(`${label} in the ${menu} menu`, () => session.execute(l =>
+      [...document.querySelectorAll(".dropdown .mi")].find(e => e.querySelector(":scope > span:nth-child(2)")?.textContent === l) ?? null, label)));
+  }
+}
+
+/** Runs `label` (from the menu `where`, as the palette names it: "Go",
+ *  "View › Display Mode") through the palette. Enter goes only once that
+ *  entry is the highlighted one, so a near match never runs instead. */
+async function paletteRun(label, where) {
+  await session.chord([Keys.CONTROL, "p"]);
+  const input = await waitFor("the palette", () => session.execute(() => document.querySelector(".palette input")));
+  await session.sendKeys(input, label);
+  await waitFor(`${where} › ${label} highlighted in the palette`, () => session.execute((l, w) => {
+    const row = document.querySelector('.palette [role="option"][aria-selected="true"]');
+    return row?.querySelector(".name > span:first-child")?.textContent === l && row.querySelector(".where")?.textContent === w;
+  }, label, where));
+  await session.sendKeys(input, Keys.ENTER);
+  await waitFor("the palette closed", () => session.execute(() => !document.querySelector(".palette")));
+}
+
+/** Clicks the button with the text `text` among `selector`'s, scrolled into
+ *  view first: the driver doesn't scroll a dialog's own scroll box. */
+async function clickButton(selector, text) {
+  const button = await waitFor(`the button "${text}"`, () => session.execute((sel, t) => {
+    const b = [...document.querySelectorAll(sel)].find(x => x.textContent.trim() === t);
+    b?.scrollIntoView({ block: "center" });
+    return b ?? null;
+  }, selector, text));
+  await session.click(button);
+}
+
+/** A text file's contents, as UTF-8 or (with its mark) UTF-16, which
+ *  Windows PowerShell 5 writes. */
+function readText(path) {
+  const buf = readFileSync(path);
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
+  return buf.toString("utf8").replace(/^\uFEFF/, "");
+}
+
+/** Whether `path` is a file holding `text`. A restore from the trash
+ *  first makes an empty file at the original path, to claim the name, then
+ *  renames the trashed file over it (the trash crate's restore_all), so a
+ *  file that exists may still be empty for a moment. */
+function holds(path, text) {
+  try {
+    return readFileSync(path, "utf8") === text;
+  } catch {
+    return false;
+  }
+}
+
+/** Linux: whether the scratch XDG_DATA_HOME's trash holds an item that
+ *  came from `original` (its .trashinfo's Path). */
+function trashedFrom(original) {
+  const info = join(appVars.XDG_DATA_HOME, "Trash", "info");
+  if (!existsSync(info)) return false;
+  return readdirSync(info).some(name => {
+    const path = /^Path=(.*)$/m.exec(readFileSync(join(info, name), "utf8"))?.[1];
+    return path !== undefined && decodeURIComponent(path) === original;
+  });
+}
+
+/** Go → Trash (Recycle Bin on Windows): the item that came from
+ *  `original` is listed there with its folder, and Restore puts it back,
+ *  holding `text`. */
+async function restoreFromTrash(original, text) {
+  await paletteRun(BIN, "Go");
+  const row = await waitFor(`${basename(original)} in the ${BIN} dialog`, () => session.execute((o, win) =>
+    [...document.querySelectorAll('[role="dialog"] [data-trash-row]')].find(r => (win ? r.title.toLowerCase() === o.toLowerCase() : r.title === o)) ?? null,
+  original, IS_WINDOWS), { timeoutMs: 30_000 });
+  const shown = await session.execute(r => r.innerText, row);
+  assert.ok(shown.includes(basename(original)) && shown.includes(dirname(original)), `the row names the item and its folder: ${shown}`);
+  await session.click(row);
+  await clickButton('[role="dialog"] button:not([disabled])', "restore");
+  await waitFor(`${original} restored`, () => holds(original, text));
+  await toastSays("restored 1 item");
+  await clickButton('[role="dialog"] button', "×");
+  await waitFor(`the ${BIN} dialog closed`, () => session.execute(b => !document.querySelector(`[role="dialog"][aria-label="${b}"]`), BIN));
+}
+
+/** A folder on another drive than the scratch folder, for a move that has
+ *  to copy and delete: on Linux in /dev/shm when that's another device, on
+ *  Windows on D: (GitHub's runners have one). Null when there's none. */
+function otherDriveFolder() {
+  try {
+    const path = IS_WINDOWS
+      ? (existsSync("D:\\") && !/^D:/i.test(scratch) ? mkdtempSync("D:\\glasshouse-e2e-") : null)
+      : realpathSync.native(mkdtempSync("/dev/shm/glasshouse-e2e-move-"));
+    if (path && statSync(path).dev === statSync(scratch).dev) {
+      rmSync(path, { recursive: true, force: true });
+      return null;
+    }
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+// Flow 15. New Folder and New Text File by their prompts, which refuse a
+// taken name, then Rename, each with Undo and Redo, checked on disk.
+test("new folder, new file and rename, with undo", { timeout: 90_000 }, async () => {
+  const dir = join(scratch, "new items flow");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "taken.txt"), "taken\n");
+  const folder = join(dir, "made folder");
+  const made = join(dir, "made note.txt");
+  const renamed = join(dir, "renamed note.txt");
+  await goToPath(dir, ["taken.txt"]);
+
+  // New Folder (Ctrl+Shift+D). A name that's taken is refused in the
+  // prompt, and the file with it is left alone.
+  await session.chord([Keys.CONTROL, Keys.SHIFT, "d"]);
+  await answerPrompt("folder name:", "taken.txt");
+  await waitFor("the prompt to refuse the taken name", () => session.execute(() =>
+    document.querySelector('[role="dialog"]')?.innerText.includes('"taken.txt" already exists here') ?? false));
+  assert.equal(readFileSync(join(dir, "taken.txt"), "utf8"), "taken\n");
+  await answerPrompt("folder name:", "made folder");
+  await waitFor("the new folder on disk", () => existsSync(folder) && statSync(folder).isDirectory());
+  await waitFor("the new folder listed", async () => (await rowNames()).includes("made folder"));
+
+  // File → New → Text File: an empty file.
+  await menuRun("File", "New", "Text File");
+  await answerPrompt("file name:", "made note.txt");
+  await waitFor("the new file on disk", () => existsSync(made));
+  assert.equal(statSync(made).size, 0);
+  await waitFor("the new file listed", async () => (await rowNames()).includes("made note.txt"));
+
+  // Rename (F2), Undo, Redo.
+  await selectRow("made note.txt");
+  await session.chord([Keys.F2]);
+  await answerPrompt('rename "made note.txt" to:', "renamed note.txt");
+  await waitFor("the rename on disk", () => existsSync(renamed) && !existsSync(made));
+  await waitFor("the renamed row", async () => (await rowNames()).includes("renamed note.txt"));
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the rename undone", () => existsSync(made) && !existsSync(renamed));
+  await session.chord([Keys.CONTROL, "y"]);
+  await waitFor("the rename redone", () => existsSync(renamed) && !existsSync(made));
+
+  // Undo, in turn: the rename, the new file, the new folder.
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the rename undone again", () => existsSync(made) && !existsSync(renamed));
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the new file undone", () => !existsSync(made));
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the new folder undone", () => !existsSync(folder));
+  assert.deepEqual(readdirSync(dir), ["taken.txt"]);
+  await waitFor("the list as it began", async () => (await rowNames()).join() === "taken.txt");
+});
+
+// Flow 16. A paste onto a taken name asks (transfer.ts,
+// docs/decisions/2026-11-08-paste-conflicts-policy.md): "keep both" makes a
+// "(copy)"; "replace" puts the old file in the trash first, never
+// overwriting it, and Undo of that paste takes the new one away and leaves
+// the old one in the trash, from which it's restored. A cut pasted on
+// another drive moves (a copy and a delete), and Undo moves it back.
+test("copy and move onto taken names, and to another drive", { timeout: 120_000 }, async t => {
+  const dir = join(scratch, "conflicts flow");
+  const into = join(dir, "into");
+  mkdirSync(into, { recursive: true });
+  writeFileSync(join(dir, "report.txt"), "the new report\n");
+  writeFileSync(join(dir, "moving.txt"), "moving\n");
+  const old = join(into, "report.txt");
+  writeFileSync(old, "the old report\n");
+  const copy = join(into, "report (copy).txt");
+
+  await goToPath(dir, ["into", "report.txt", "moving.txt"]);
+  await selectRow("report.txt");
+  await session.chord([Keys.CONTROL, "c"]);
+  await selectRow("into");
+  await session.chord([Keys.ENTER]);
+  await waitFor("into opened", async () => (await crumbNow()) === "into" && (await rowNames()).includes("report.txt"));
+
+  // Keep both.
+  await session.chord([Keys.CONTROL, "v"]);
+  const asked = await answerQuestion("keep both");
+  assert.equal(asked.title, "already exists");
+  assert.match(asked.message, /^"report\.txt" already exists in into\./);
+  assert.deepEqual(asked.buttons, ["×", "cancel", "skip", "replace", "keep both"]);
+  await waitFor("the copy beside the taken name", () => holds(copy, "the new report\n"));
+  assert.equal(readFileSync(old, "utf8"), "the old report\n", "keep both leaves the old file as it was");
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the copy undone", () => !existsSync(copy));
+  assert.equal(readFileSync(old, "utf8"), "the old report\n");
+
+  // Replace: the old file to the trash, then the copy in its place.
+  await session.chord([Keys.CONTROL, "v"]);
+  await answerQuestion("replace");
+  await waitFor("the new contents under the old name", () => existsSync(old) && readFileSync(old, "utf8") === "the new report\n");
+  await toastSays(`replaced 1 (old in the ${BIN})`);
+  if (!IS_WINDOWS) assert.ok(trashedFrom(old), "the replaced file is in the scratch trash");
+  assert.ok(!existsSync(copy), "replace makes no (copy)");
+  // Undo takes the copy away. The old file stays in the trash, by the
+  // decision above, and comes back from there whole.
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the replacing copy undone", () => !existsSync(old));
+  await restoreFromTrash(old, "the old report\n");
+  assert.equal(readFileSync(join(dir, "report.txt"), "utf8"), "the new report\n", "a copy leaves its source");
+  await waitFor("the restored file listed", async () => (await rowNames()).includes("report.txt"));
+
+  // A cut pasted on another drive.
+  const other = otherDriveFolder();
+  if (!other) {
+    assert.ok(!process.env.CI, "CI has another drive (/dev/shm on Linux, D: on Windows)");
+    notes.push("no other drive here: the move across drives went unchecked");
+    return;
+  }
+  t.after(() => rmSync(other, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  await goToPath(dir, ["moving.txt"]);
+  await selectRow("moving.txt");
+  await session.chord([Keys.CONTROL, "x"]);
+  await goToPath(other);
+  await session.chord([Keys.CONTROL, "v"]);
+  await waitFor("the file moved to the other drive", () => holds(join(other, "moving.txt"), "moving\n") && !existsSync(join(dir, "moving.txt")), { timeoutMs: 30_000 });
+  await waitFor("the moved file listed", async () => (await rowNames()).includes("moving.txt"));
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the move undone", () => holds(join(dir, "moving.txt"), "moving\n") && !existsSync(join(other, "moving.txt")), { timeoutMs: 30_000 });
+});
+
+// Flow 17. Move to Trash (Delete) puts the file in the trash: the scratch
+// XDG_DATA_HOME's on Linux, the Recycle Bin on Windows. Undo brings it
+// back; Go → Trash lists it with its folder, and Restore brings it back
+// too; Undo and Redo of that Restore trash it and restore it again.
+test("the trash, and Restore", { timeout: 90_000 }, async () => {
+  const dir = join(scratch, "trash flow");
+  mkdirSync(dir);
+  const file = join(dir, "precious.txt");
+  writeFileSync(file, "precious\n");
+  writeFileSync(join(dir, "neighbour.txt"), "neighbour\n");
+  await goToPath(dir, ["precious.txt", "neighbour.txt"]);
+
+  await selectRow("precious.txt");
+  await session.chord([Keys.DELETE]);
+  await waitFor("the file gone to the trash", () => !existsSync(file));
+  await waitFor("its row gone", async () => !(await rowNames()).includes("precious.txt"));
+  if (!IS_WINDOWS) assert.ok(trashedFrom(file), "it's in the scratch trash");
+  assert.ok(existsSync(join(dir, "neighbour.txt")), "only the selected file went");
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the trashing undone, the file whole", () => holds(file, "precious\n"));
+  if (!IS_WINDOWS) assert.ok(!trashedFrom(file), "the trash no longer holds it");
+
+  await selectRow("precious.txt");
+  await session.chord([Keys.DELETE]);
+  await waitFor("the file in the trash again", () => !existsSync(file));
+  await restoreFromTrash(file, "precious\n");
+  await waitFor("its row back", async () => (await rowNames()).includes("precious.txt"));
+  await session.chord([Keys.CONTROL, "z"]);
+  await waitFor("the restore undone", () => !existsSync(file));
+  await session.chord([Keys.CONTROL, "y"]);
+  await waitFor("the restore redone, the file whole", () => holds(file, "precious\n"));
+  if (!IS_WINDOWS) assert.ok(!trashedFrom(file));
+});
+
+// Flow 18. The terminal drawer (Ctrl+`) runs the platform's shell (bash on
+// Linux here, PowerShell through ConPTY on Windows) in the pane's folder: a
+// typed command writes a file there. With Follow Folder (on by default) the
+// shell goes where the pane goes.
+test("the terminal runs commands in the pane's folder", { timeout: 90_000 }, async () => {
+  const dir = join(scratch, "terminal flow");
+  const sub = join(dir, "sub folder");
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(join(dir, "here.txt"), "here\n");
+  await goToPath(dir, ["here.txt", "sub folder"]);
+
+  await session.chord([Keys.CONTROL, "`"]);
+  const shellText = () => session.execute(() => document.querySelector(".term-drawer.open .xterm-rows")?.textContent ?? "");
+  // Typed once the shell has drawn something (its prompt).
+  const typing = await waitFor("the shell in the drawer", async () => ((await shellText()).trim()
+    ? session.execute(() => document.querySelector(".term-drawer.open textarea")) : null), { timeoutMs: 30_000 });
+  // One word: PowerShell's echo puts each argument on a line of its own.
+  await session.sendKeys(typing, `echo terminal-was-here > from-terminal.txt${Keys.ENTER}`);
+  const made = join(dir, "from-terminal.txt");
+  await waitFor("the command's file in the pane's folder", () => existsSync(made) && readText(made).trim() === "terminal-was-here", { timeoutMs: 30_000 });
+  await waitFor("the file listed", async () => (await rowNames()).includes("from-terminal.txt"));
+
+  // The pane opens a folder; the shell follows (its cd shows in the
+  // drawer), and the next command runs there.
+  await selectRow("sub folder");
+  await session.chord([Keys.ENTER]);
+  await waitFor("the pane in the sub folder", async () => (await crumbNow()) === "sub folder");
+  await waitFor("the shell to follow", async () => (await shellText()).includes("sub folder"), { timeoutMs: 30_000 });
+  await session.sendKeys(typing, `echo followed > followed.txt${Keys.ENTER}`);
+  await waitFor("the next command's file in the sub folder", () => existsSync(join(sub, "followed.txt")), { timeoutMs: 30_000 });
+  assert.ok(!existsSync(join(dir, "followed.txt")));
+
+  await session.execute(() => document.querySelector(".pane")?.focus());
+  await session.chord([Keys.CONTROL, "`"]);
+  await waitFor("the drawer closed", () => session.execute(() => !document.querySelector(".term-drawer.open")));
+});
+
+// Flow 19. Git on a repository the test makes: the branch in the
+// breadcrumb, the status column, Git → Stage Selected and Unstage
+// Selected, and Git → Commit…, which commits only what's staged; each
+// checked with git itself.
+test("git on a fixture repository", { timeout: 90_000 }, async t => {
+  const dir = join(scratch, "git flow");
+  mkdirSync(dir);
+  // The test's own git reads no user config; the app's reads the repo's.
+  const emptyConfig = join(scratch, "empty.gitconfig");
+  writeFileSync(emptyConfig, "");
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], {
+      cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: emptyConfig, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+    if (r.error) return null;
+    assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout;
+  };
+  if (git("--version") === null) {
+    assert.ok(!process.env.CI, "git isn't installed, and CI has it");
+    notes.push("no git here: the git flow didn't run");
+    t.skip("no git");
+    return;
+  }
+  git("init", "-q");
+  git("config", "user.name", "glasshouse e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  writeFileSync(join(dir, "tracked.txt"), "one\n");
+  git("add", "tracked.txt");
+  git("commit", "-q", "-m", "first");
+  // A change of size: an edit of the same size in the commit's second can
+  // look unchanged to git.
+  writeFileSync(join(dir, "tracked.txt"), "one\ntwo\n");
+  writeFileSync(join(dir, "new.txt"), "new\n");
+  const status = () => git("status", "--porcelain").split("\n").filter(Boolean).sort();
+  const marks = () => session.execute(() => Object.fromEntries([...document.querySelectorAll(".pane .row")]
+    .map(r => [r.querySelector(".name").textContent.trim(), r.getAttribute("data-git")])));
+
+  await goToPath(dir, ["tracked.txt", "new.txt"]);
+  await waitFor("the status column", async () => {
+    const m = await marks();
+    return m["tracked.txt"] === "M" && m["new.txt"] === "?";
+  });
+  assert.match(await session.execute(() => document.querySelector(".git-branch")?.textContent ?? ""), /^⎇ main\b/);
+
+  await selectRow("tracked.txt");
+  await menuRun("Git", "Stage Selected");
+  await waitFor("tracked.txt staged", () => status().includes("M  tracked.txt"));
+  await menuRun("Git", "Unstage Selected");
+  await waitFor("tracked.txt unstaged", () => status().includes(" M tracked.txt"));
+
+  await selectRow("new.txt");
+  await menuRun("Git", "Stage Selected");
+  await waitFor("new.txt staged", () => status().includes("A  new.txt"));
+  await waitFor("the status column says added", async () => (await marks())["new.txt"] === "A");
+  await menuRun("Git", "Commit…");
+  const box = await waitFor("the commit message box", () => session.execute(() => document.querySelector('[aria-label="commit message"]')));
+  const shown = await session.execute(() => document.querySelector('[role="dialog"]')?.innerText ?? "");
+  assert.match(shown, /staged \(1\)/);
+  assert.match(shown, /1 change not staged/);
+  await session.sendKeys(box, "add new.txt from the e2e flow");
+  await session.chord([Keys.CONTROL, Keys.ENTER]);
+  await waitFor("the commit", () => git("log", "-1", "--format=%s").trim() === "add new.txt from the e2e flow");
+  assert.equal(git("show", "--name-only", "--format=", "HEAD").trim(), "new.txt", "only what was staged");
+  assert.deepEqual(status(), [" M tracked.txt"]);
+  await waitFor("new.txt clean in the status column", async () => {
+    const m = await marks();
+    return !m["new.txt"] && m["tracked.txt"] === "M";
+  });
+});
+
+// Flow 20. A menu run by keys alone (Alt+letter, the arrows, Enter), a
+// command from the palette, a setting changed in Preferences (applied at
+// once and saved), and Zoom In and Reset Zoom (the webview's own zoom, by
+// exactly one step: a second zoom from WebView2's own keys would show).
+test("menus by keys, the palette, Preferences and zoom", { timeout: 90_000 }, async () => {
+  const dir = join(scratch, "look flow");
+  mkdirSync(dir);
+  for (const name of ["a.txt", "b.txt", "c.txt"]) writeFileSync(join(dir, name), `${name}\n`);
+  await goToPath(dir, ["a.txt"]);
+  const mode = () => session.execute(() => document.documentElement.getAttribute("data-display-mode"));
+
+  // View → Display Mode → Compact List. The pointer goes to the status
+  // bar first: a submenu that opens under it takes the highlight from the
+  // keys (a run failed with Compact List highlighted before Down).
+  await session.moveMouse(await session.execute(() => [4, window.innerHeight - 4]));
+  await session.chord([Keys.ALT, "v"]);
+  const hot = () => session.execute(() => [...document.querySelectorAll(".dropdown .mi.hover")]
+    .map(m => m.querySelector(":scope > span:nth-child(2)")?.textContent).join(" › "));
+  await waitFor("the View menu open on its first item", async () => (await hot()) === "Layout");
+  for (const [key, want] of [[Keys.ARROW_DOWN, "Split"], [Keys.ARROW_DOWN, "Display Mode"], [Keys.ARROW_RIGHT, "Display Mode › Details (rows)"], [Keys.ARROW_DOWN, "Display Mode › Compact List"]]) {
+    await session.chord([key]);
+    await waitFor(`${want} highlighted`, async () => (await hot()) === want);
+  }
+  await session.chord([Keys.ENTER]);
+  await waitFor("the Compact List mode", async () => (await mode()) === "compact-list");
+  assert.equal(await session.execute(() => !!document.querySelector(".dropdown")), false, "the menu closed");
+
+  // The palette.
+  await paletteRun("Tiles", "View › Display Mode");
+  await waitFor("the Tiles mode", async () => (await mode()) === "tiles");
+  await session.chord([Keys.CONTROL, "1"]);
+  await waitFor("the Details mode", async () => (await mode()) === "details-rows");
+
+  // Preferences (Ctrl+,): one theme, Dracula.
+  await session.chord([Keys.CONTROL, ","]);
+  await clickButton('.prefs [role="group"][aria-label="theme mode"] button', "one theme");
+  await clickButton('.prefs [role="group"][aria-label="theme"] button', "Dracula");
+  await waitFor("the theme applied", () => session.execute(() => document.documentElement.getAttribute("data-theme") === "dracula"));
+  const saved = await session.execute(() => JSON.parse(localStorage.getItem("glasshouse.tweaks") ?? "{}").theme ?? null);
+  assert.equal(saved, "dracula", "the setting is saved");
+  await session.chord([Keys.ESCAPE]);
+  await waitFor("Preferences closed", () => session.execute(() => !document.querySelector(".prefs")));
+
+  // Zoom In (Ctrl+=), one step: 110%. Reset Zoom (Ctrl+0).
+  const size = () => session.execute(() => ({ w: window.innerWidth, dpr: window.devicePixelRatio }));
+  const zoomSaved = () => session.execute(() => JSON.parse(localStorage.getItem("glasshouse.tweaks") ?? "{}").zoom ?? null);
+  const before = await size();
+  await session.chord([Keys.CONTROL, "="]);
+  const zoomed = await waitFor("the window zoomed in", async () => {
+    const now = await size();
+    return now.dpr > before.dpr * 1.05 ? now : null;
+  });
+  assert.ok(Math.abs(zoomed.dpr / before.dpr - 1.1) < 0.02, `one step of zoom, 110%: ${JSON.stringify({ before, zoomed })}`);
+  assert.ok(zoomed.w < before.w, "fewer CSS pixels across");
+  assert.equal(await zoomSaved(), 1.1);
+  await session.chord([Keys.CONTROL, "0"]);
+  await waitFor("the zoom reset", async () => {
+    const now = await size();
+    return now.dpr === before.dpr && now.w === before.w;
+  });
+  assert.equal(await zoomSaved(), 1);
+});
+
+// Flow 21. The folder filter (/) narrows the list as it's typed and Escape
+// clears it; Find in Files (Ctrl+Shift+F) finds a file by a word in it,
+// folders down, and a click on the line opens its folder with it selected.
+test("search", { timeout: 90_000 }, async () => {
+  const dir = join(scratch, "search flow");
+  const deeper = join(dir, "deep", "deeper");
+  mkdirSync(deeper, { recursive: true });
+  for (const name of ["apple.txt", "apricot.txt", "banana.txt", "cherry.md"]) writeFileSync(join(dir, name), `${name}\n`);
+  writeFileSync(join(deeper, "needle.txt"), "line one\nthe quokka is here\n");
+  const all = ["deep", "apple.txt", "apricot.txt", "banana.txt", "cherry.md"];
+  await goToPath(dir, all);
+
+  await session.chord(["/"]);
+  const filter = await waitFor("the folder filter focused", () => session.execute(() =>
+    document.activeElement?.getAttribute("aria-label") === "Find in this folder" ? document.activeElement : null));
+  await session.sendKeys(filter, "apr");
+  await waitFor("the list narrowed to apricot.txt", async () => (await rowNames()).join() === "apricot.txt");
+  await session.chord([Keys.ESCAPE]);
+  await waitFor("every row back", async () => (await rowNames()).length === all.length);
+  assert.equal(await crumbNow(), "search flow");
+
+  await session.chord([Keys.CONTROL, Keys.SHIFT, "f"]);
+  const query = await waitFor("Find in Files", () => session.execute(() => document.querySelector('[role="dialog"] input[placeholder="search text…"]')));
+  await session.sendKeys(query, "quokka");
+  const line = await waitFor("the matching line", () => session.execute(() => {
+    const d = document.querySelector('[role="dialog"]');
+    if (!d?.innerText.includes(["deep", "deeper", "needle.txt"].join("/")) && !d?.innerText.includes(["deep", "deeper", "needle.txt"].join("\\"))) return null;
+    return [...d.querySelectorAll("div")].find(e => e.children.length === 2 && e.children[1].textContent === "the quokka is here") ?? null;
+  }), { timeoutMs: 30_000 });
+  assert.equal(await session.execute(el => el.children[0].textContent.trim(), line), "2", "the line's number");
+  await session.click(line);
+  await waitFor("the file's folder, with the file selected", async () => (await crumbNow()) === "deeper" &&
+    (await session.execute(() => [...document.querySelectorAll(".pane .row.selected .name")].map(n => n.textContent.trim()).join())) === "needle.txt");
+});
+
+/** Windows: the Notepad processes whose command line names `path`. */
+function notepadsWith(path) {
+  const out = execFileSync("powershell.exe", ["-NoProfile", "-Command",
+    "@(Get-CimInstance Win32_Process -Filter \"Name='notepad.exe'\" | Select-Object ProcessId, CommandLine) | ConvertTo-Json -Compress"],
+  { encoding: "utf8", timeout: 60_000 }).trim();
+  const list = out ? [JSON.parse(out)].flat() : [];
+  return list.filter(p => (p.CommandLine ?? "").toLowerCase().includes(path.toLowerCase())).map(p => p.ProcessId);
+}
+
+// Flow 22. Open With, from the file's menu: on Linux a desktop entry the
+// test puts in the scratch XDG_DATA_HOME, which records what it was
+// started with; on Windows Notepad, found by its command line, then closed.
+test("open with", { timeout: 90_000 }, async t => {
+  const dir = join(scratch, "open with flow");
+  mkdirSync(dir);
+  const file = join(dir, "letter.txt");
+  writeFileSync(file, "dear reader\n");
+  let app, started;
+  if (IS_WINDOWS) {
+    app = "Notepad";
+    started = async () => {
+      const pids = await waitFor("Notepad with the file", () => {
+        const found = notepadsWith(file);
+        return found.length > 0 ? found : null;
+      }, { timeoutMs: 30_000 });
+      return { pids };
+    };
+    t.after(() => {
+      for (const pid of notepadsWith(file)) spawnSync("taskkill", ["/PID", String(pid), "/F"]);
+    });
+  } else {
+    app = "E2E Recorder";
+    const out = join(scratch, "opened-with.txt");
+    const script = join(scratch, "record-open-with.sh");
+    writeFileSync(script, `#!/bin/sh\n{ pwd; printf '%s\\n' "$@"; } > '${out}.part' && mv '${out}.part' '${out}'\n`, { mode: 0o755 });
+    const apps = join(appVars.XDG_DATA_HOME, "applications");
+    mkdirSync(apps, { recursive: true });
+    writeFileSync(join(apps, "glasshouse-e2e-open-with.desktop"),
+      `[Desktop Entry]\nType=Application\nName=${app}\nExec="${script}" %f\nMimeType=text/plain;\n`);
+    started = async () => {
+      const text = await waitFor("the app to start", () => (existsSync(out) ? readFileSync(out, "utf8") : null), { timeoutMs: 20_000 });
+      const [cwd, arg] = text.split("\n");
+      assert.equal(arg, file, "it gets the file");
+      assert.equal(cwd, dir, "it starts in the file's folder");
+      return { cwd, arg };
+    };
+  }
+
+  await goToPath(dir, ["letter.txt"]);
+  await selectRow("letter.txt");
+  await session.execute(() => {
+    const r = document.querySelector(".pane .row.selected");
+    const b = r.getBoundingClientRect();
+    r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 5 }));
+  });
+  await session.click(await waitFor("Open With in the file's menu", () => session.execute(() =>
+    [...document.querySelectorAll(".ctx-menu .mi")].find(m => m.querySelector(":scope > span:nth-child(2)")?.textContent === "Open With →") ?? null)));
+  // The apps are listed once they're read; an entry found then stays put.
+  const entry = await waitFor(`${app} among the apps`, () => session.execute(name =>
+    [...document.querySelectorAll(".ctx-menu .mi")].find(m => {
+      const label = m.querySelector(":scope > span:nth-child(2)")?.textContent ?? "";
+      return label === name || label.startsWith(`${name} (`);
+    }) ?? null, app), { timeoutMs: 30_000 });
+  await session.click(entry);
+  await started();
+  assert.equal(readFileSync(file, "utf8"), "dear reader\n");
+});
+
+/** Whether the app's process is still running: on Linux one with this
+ *  run's scratch HOME, on Windows any glasshouse.exe. */
+function appRunning() {
+  const exeName = basename(appPath());
+  if (IS_WINDOWS) {
+    const out = execFileSync("tasklist", ["/FI", `IMAGENAME eq ${exeName}`, "/FO", "CSV", "/NH"], { encoding: "utf8", timeout: 30_000 });
+    return out.toLowerCase().includes(`"${exeName.toLowerCase()}"`);
+  }
+  return readdirSync("/proc").filter(p => /^\d+$/.test(p)).some(pid => {
+    try {
+      return posixBasename(readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0")[0]) === exeName &&
+        readFileSync(`/proc/${pid}/environ`, "utf8").includes(`HOME=${home}\0`);
+    } catch {
+      return false; // gone, or not ours
+    }
+  });
+}
+
+// Flow 23, the last before "no uncaught errors". The app is closed (the
+// session deleted) and started again by a new session through the same
+// tauri-driver, on the same profile: it comes back with its tabs, its
+// split and their folders (session.json, src-tauri/src/session.rs). The
+// setting (a theme, in localStorage) is checked on Linux only: on Windows
+// msedgedriver gives each session a new WebView2 profile.
+test("the app restarted on the same profile", { timeout: 180_000 }, async () => {
+  const first = join(scratch, "restart flow", "first");
+  const second = join(scratch, "restart flow", "second");
+  mkdirSync(first, { recursive: true });
+  mkdirSync(second, { recursive: true });
+  writeFileSync(join(first, "in-first.txt"), "first\n");
+  writeFileSync(join(second, "in-second.txt"), "second\n");
+  const titleTabs = () => session.execute(() => document.querySelectorAll(".titlebar [data-tab-bar] [data-tab-index]").length);
+
+  // A new tab on the first folder, a split with the second in its pane.
+  const tabs = await titleTabs();
+  await session.chord([Keys.CONTROL, "t"]);
+  await waitFor("a new tab", async () => (await titleTabs()) === tabs + 1);
+  await goToPath(first, ["in-first.txt"]);
+  await session.chord([Keys.CONTROL, "\\"]);
+  await waitFor("the split's pane focused", () => session.execute(() =>
+    document.querySelectorAll(".split-pane").length === 2 && document.querySelector('.split-pane[data-tab-pane="1"]')?.classList.contains("focused")));
+  await goToPath(second, ["in-second.txt"]);
+  await session.execute(t => window.dispatchEvent(new CustomEvent("glasshouse:set-theme", { detail: t })), "nord");
+  await waitFor("the theme set", () => session.execute(() => document.documentElement.getAttribute("data-theme") === "nord"));
+
+  /** Each pane's tabs, which is shown, and whether it has the focus. */
+  const layout = () => session.execute(() => [...document.querySelectorAll(".split-pane")].map(p => {
+    const bar = p.querySelector("[data-tab-bar]") ?? document.querySelector(".titlebar [data-tab-bar]");
+    const tabEls = [...bar.querySelectorAll("[data-tab-index]")];
+    return {
+      tabs: tabEls.map(t => t.querySelector(".label").textContent),
+      shown: tabEls.findIndex(t => t.classList.contains("active")),
+      focused: p.classList.contains("focused"),
+    };
+  }));
+  const was = await layout();
+  assert.equal(was.length, 2);
+  assert.ok(was[0].tabs.some(l => samePath(l, first)) && was[1].tabs.some(l => samePath(l, second)), JSON.stringify(was));
+
+  // Saved to session.json in the app's config folder.
+  const appId = JSON.parse(readFileSync(join(ROOT, "src-tauri", "tauri.conf.json"), "utf8")).identifier;
+  const sessionFile = join(IS_WINDOWS ? process.env.APPDATA : appVars.XDG_CONFIG_HOME, appId, "session.json");
+  await waitFor("the session saved", () => {
+    let saved;
+    try { saved = JSON.parse(readFileSync(sessionFile, "utf8")); } catch { return false; }
+    const s = saved.windows?.find(w => w.label === "main")?.session;
+    return !!s?.split && s.tabs.some(t => samePath(t.path, first) && !t.pane) && s.tabs.some(t => samePath(t.path, second) && t.pane === 1);
+  });
+
+  // Close the app. What went wrong in it so far still counts.
+  const seen = await session.execute(() => window.__e2e ?? null);
+  earlierErrors.push(...(seen?.errors ?? []).map(e => `before the restart: ${e}`));
+  if (IS_WINDOWS) await readBrowserLog();
+  const closing = session;
+  session = null;
+  await closing.delete();
+  // The next start would otherwise hand its window to this one and exit.
+  await waitFor("the app to exit", () => !appRunning(), { timeoutMs: 30_000 });
+
+  session = await startSession(appPath());
+  await waitFor("the restarted page to run scripts", () => session.execute(installErrorListeners), { timeoutMs: 30_000 });
+  mainWindow = await session.windowHandle();
+  const now = await waitFor("the window as it was", async () => {
+    const l = await layout();
+    return JSON.stringify(l) === JSON.stringify(was) ? l : null;
+  }, { timeoutMs: 45_000 });
+  assert.deepEqual(now, was);
+  await waitFor("each pane's folder listed", async () => (await rowNames(1)).includes("in-second.txt"), { timeoutMs: 45_000 });
+  assert.equal(await crumbNow(), "second", "the focused pane drives the breadcrumb");
+  if (IS_WINDOWS) {
+    notes.push("restart: the theme wasn't checked (msedgedriver gives each session a new WebView2 profile)");
+  } else {
+    assert.equal(await session.execute(() => document.documentElement.getAttribute("data-theme")), "nord", "the setting came back");
+  }
+});
+
 test("no uncaught errors", { timeout: 30_000 }, async () => {
   const seen = await session.execute(() => window.__e2e ?? null);
   assert.ok(seen, "the page was replaced after the error listeners went in, so what happened since went unwatched");
-  const errors = [...seen.errors];
+  const errors = [...earlierErrors, ...seen.errors];
   // msedgedriver's log has what happened before the listeners went in, and
   // Content Security Policy violations, which no page listener sees in time:
   // one blocked Tauri's IPC on Windows, where it's http://ipc.localhost.

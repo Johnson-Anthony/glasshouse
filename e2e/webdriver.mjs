@@ -143,6 +143,14 @@ export class Session {
     await this.cmd("DELETE", "/actions");
   }
 
+  /** Moves the mouse pointer to [x, y] in the viewport's CSS pixels, with
+   *  no button pressed. */
+  async moveMouse([x, y]) {
+    const actions = [{ type: "pointerMove", origin: "viewport", x: Math.round(x), y: Math.round(y), duration: 0 }];
+    await this.cmd("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
+    await this.cmd("DELETE", "/actions");
+  }
+
   /** The handle of the window commands go to. */
   windowHandle() {
     return this.cmd("GET", "/window");
