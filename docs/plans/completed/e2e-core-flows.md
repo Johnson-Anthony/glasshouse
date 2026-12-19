@@ -81,6 +81,16 @@ The third run (50540531587, main at c53c02c) passed on ubuntu-22.04. On Windows,
 
 Checked here by skipping the first key in a scratch copy: the report showed the Shift keydown not taken, then the second Ctrl+= taken and the zoom at 1.1.
 
+The next e2e run on main (50541521982, at be2b9d3, the same flow 20) passed on both systems, flow 20 in 1.1 s on Windows. So on Windows it is intermittent, not a steady regression: passed in runs 1 and 4, failed in 3, and unknown in 2 (that run measured the width only). One mechanism fits a key that comes and does nothing:
+- Preferences stays mounted while closed, so its modal hold (`useModal(open)`) is released in an effect cleanup and then a `setTimeout(0)` (`src/dialogs/modal.ts`).
+- Until that timer runs, App's keymap ignores every key, though `.prefs` is already gone, which is all the flow waits for.
+- Chromium can hold back timers in a page it counts as hidden, which would stretch that moment on a runner.
+- A person in a visible window wouldn't see it.
+
+This is a hypothesis. If it fails again, the report decides it: a Ctrl+= received but not taken, with no overlay and the focus on the list, means the hold was still pending.
+
+On main at be2b9d3 (toast-stack) after the merge: the debug build passed, and so did `pnpm test` (121 files, 1737 passed, 2 skipped). `pnpm e2e` passed 5 of 5 (56 to 68 s), and 5 of 5 before that merge with the report in.
+
 After the second run's fixes, on main at 9be162f: `pnpm e2e` passed 10 of 10 (31 pass, 1 skip; 58 to 68 s per run). No app code changed, so no new build or vitest run was needed.
 
 Checks after the first run's fixes, on main at 9b747f5 (with menu-keys): the debug build passed (`-D warnings`, including `pnpm build`), and so did `pnpm test` (120 files, 1730 passed, 2 skipped). `pnpm e2e` passed 10 of 10 (31 pass, 1 skip; 59 to 67 s per run). No workflow changed.
