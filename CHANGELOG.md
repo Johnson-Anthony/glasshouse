@@ -175,6 +175,7 @@ What changed in each release, for people using glasshouse. Downloads are on the 
 
 ### Fixed
 
+- **Letters typed quickly into the toolbar's folder filter are no longer lost.** On a slow or busy computer the box could empty itself between two keys, so typing "apr" left only "r".
 - **In menus that load part of their list as they open** (Go's SSH hosts, Bookmarks, Terminal profiles), **the highlighted item no longer changes when the list arrives**, so Enter runs the item you chose instead of its neighbour.
 - **Windows: deleting a file too big for the Recycle Bin no longer deletes it for good.** It stays where it is, and glasshouse says why. (Not yet tried by hand on Windows.)
 - **View → Layout → Single Pane (F7) hides the sidebar and the Inspector**, and Tree + Pane + Inspector (F3) shows them; the ✓ follows View → Sidebar and View → Inspector.
