@@ -52,6 +52,7 @@ Checks:
   - The clipboard flow failed on both, as ARCHITECTURE says it does on Wayland. Node 20 here has no `--test-skip-pattern`, so it ran.
   - On kwin, flows 6 and 8 failed after it. Main's own suite fails the same three on kwin with the same binary, so this isn't from this branch. The nightly leaves the clipboard flow out.
 - After merging main at 1db90e0: the debug build passed with `-D warnings`, and `pnpm e2e` passed 2 of 2 (31 pass, 1 skip; 65 and 68 s).
+- After merging main at 10bd3de (deps-bump: trash 5.4.2, git2 0.21, vite 7, vitest 4): `pnpm install`, the debug build and `pnpm test` passed, and `pnpm e2e` passed 3 of 3 (31 pass, 1 skip; 57, 62 and 67 s). trash 5.4.2 restores through the same empty placeholder as 5.2.5.
 - `pnpm build` (part of the debug build) and `pnpm test` passed: 120 files, 1717 passed, 2 skipped. `pnpm check:wiring` is clean. No workflow changed, so actionlint wasn't needed.
 
 Not run here:
