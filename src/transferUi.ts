@@ -109,7 +109,7 @@ export function reportTransfer(res: TransferResult, asked: TransferOp, onlyIfNot
       action: {
         label: "show skipped",
         run: () => {
-          // The toast is above the list it opened: a second press waits.
+          // A second press while the list is open doesn't line up another.
           if (listOpen) return;
           listOpen = true;
           const title = `skipped ${count(res.left.length, "item")}`;
