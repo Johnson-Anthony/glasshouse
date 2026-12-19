@@ -16,14 +16,14 @@ This page describes the current code. [CHANGELOG.md](CHANGELOG.md) lists what ea
 
 ## Features
 
-- **Tabs**, each with its own history. Private tabs aren't added to recent folders. The tabs you had open come back after a restart.
+- **Tabs, windows and split view**: each tab has its own history, a window can show two panes side by side, and tabs can be dragged between panes and windows. Private tabs aren't added to recent folders. Your windows and tabs come back after a restart.
 - **Terminal drawer** with several shell tabs that follow the folder you're browsing. Profiles cover your local shells, WSL distros on Windows, and ssh hosts from `~/.ssh/config`.
 - **Git status**: the path bar shows the branch, the file list has a status column, and the Git menu can stage, commit, blame, pull, push and switch branches.
-- **Archives**: create and extract `.zip`, `.tar.gz`, `.tar.zst` and `.7z`.
-- **Previews and details**: the Inspector shows a file's details and a preview (text, image, PDF, audio, hex).
+- **Archives**: create and extract `.zip`, `.tar.gz`, `.tar.zst` and `.7z`, and open a `.zip` like a folder.
+- **Previews and details**: the Inspector shows a file's details and a preview (text, image, PDF, audio, hex), Grid shows pictures as thumbnails, and Properties adds up a folder's size.
 - **Search**: fuzzy search in the current folder, find in files, and find and replace in files with undo.
 - **Undo and redo** for renames, moves, copies, Move to Trash and most other changes, and a Trash view with Restore.
-- **Drag and drop with other apps**, in and out.
+- **Copy, paste, drag and drop with other apps**, both ways.
 - **Tags and pins**, with tag filters in the sidebar.
 - **Themes**: 39 light and dark themes, a System theme that follows the OS's light or dark setting, and an editor for your own. Fonts, the window's buttons and the file list's look are all yours to set in Preferences.
 - **Keyboard first**: every menu works from the keyboard, and the command palette (Ctrl+P) finds every command.
@@ -40,12 +40,12 @@ Download a package from the [Releases page](https://github.com/Johnson-Anthony/g
 | `glasshouse_<version>_x64-setup.exe` | Installs for your account only, in `%LOCALAPPDATA%\glasshouse`. No admin rights needed. | **Most people: pick this one.** |
 | `glasshouse_<version>_x64_en-US.msi` | Installs for every user of the PC, in `Program Files\glasshouse`. Needs admin rights. | IT departments that deploy MSIs. |
 
-Use the `arm64` files instead of the `x64` ones on a PC with an Arm processor (Settings → System → About → "System type" says which). The arm64 installers start with the first release after 0.2.0.
+Use the `arm64` files instead of the `x64` ones on a PC with an Arm processor (Settings → System → About → "System type" says which). The arm64 installers start with 0.3.0.
 
 - **SmartScreen will warn you.** The installers aren't code-signed yet, so the first time you run one, Windows shows "Windows protected your PC": choose **More info → Run anyway**. The MSI's admin prompt says "Unknown publisher" for the same reason. To be sure a file is the real one, [check it](#checking-a-download) first.
 - **WebView2:** glasshouse draws its window with Microsoft's WebView2 Runtime. Windows 11 has it, and so do most Windows 10 PCs. If it's missing, the installer downloads and installs it, which needs an internet connection that once.
 - **Silent install:** `glasshouse_<version>_x64-setup.exe /S`, or `msiexec /i glasshouse_<version>_x64_en-US.msi /qn`.
-- **Updating:** Help → Check for Updates says when a new version is out, shows what's new, and on Install downloads the new installer of the same kind and runs it: the setup.exe closes every glasshouse window and starts glasshouse again, and the MSI asks for admin approval. Your settings stay. 0.2.0 can't do this yet: to update from it, run the new version's installer of the same kind yourself. Over a 0.2.0 setup.exe install, the new setup's "Uninstall before installing" may stop with "Unable to uninstall!". If it does, run the setup again and choose "Do not uninstall", which installs over 0.2.0.
+- **Updating:** Help → Check for Updates says when a new version is out, shows what's new, and on Install downloads the new installer of the same kind and runs it: the setup.exe closes every glasshouse window and starts glasshouse again, and the MSI asks for admin approval. Your settings stay. 0.2.0 has no update check: to update from it, run the new version's installer of the same kind yourself. Over a 0.2.0 setup.exe install, the new setup's "Uninstall before installing" may stop with "Unable to uninstall!". If it does, run the setup again and choose "Do not uninstall", which installs over 0.2.0.
 - Use one kind of installer, not both. To switch, uninstall the one you have first (your settings stay).
 
 ### Linux
@@ -58,7 +58,7 @@ Use the `arm64` files instead of the `x64` ones on a PC with an Arm processor (S
 `uname -m` says which processor you have: `x86_64` takes the `amd64` files, `aarch64` the `arm64` and `aarch64` ones.
 
 - **The .deb:** `sudo apt install ./glasshouse_<version>_amd64.deb`. apt also installs what it needs (WebKitGTK 4.1), and by default git, 7-Zip and xdg-utils, which some features use. To update, install the new .deb the same way: glasshouse isn't in an apt repository, so apt doesn't update it by itself. Help → Check for Updates tells you when there's a new one and links to it.
-- **The AppImage:** make it executable (`chmod +x glasshouse_*.AppImage`), then run it. It carries its own copy of WebKitGTK. AppImages need FUSE 2, which many distributions don't install by default: `sudo apt install libfuse2t64` on Ubuntu 24.04 and later and Debian 13 (`libfuse2` on older releases), `fuse-libs` on Fedora, `fuse2` on Arch. Without it, start the AppImage with `--appimage-extract-and-run`. An AppImage doesn't add itself to your app menu: turn on Preferences → Integration → Add glasshouse to the app menu, which adds a menu entry and icon for it, and removes them when turned off. To update, choose Help → Check for Updates: if the AppImage's folder is one you can write to, Install replaces the file, keeping its name, and restarts glasshouse (from the release after 0.2.0). Or replace the file with the new one yourself (if you've turned on [the integration settings](#use-it-as-your-file-manager) or the menu entry and the new file has another name or folder, delete the old one and start the new one once: the settings follow it).
+- **The AppImage:** make it executable (`chmod +x glasshouse_*.AppImage`), then run it. It carries its own copy of WebKitGTK. AppImages need FUSE 2, which many distributions don't install by default: `sudo apt install libfuse2t64` on Ubuntu 24.04 and later and Debian 13 (`libfuse2` on older releases), `fuse-libs` on Fedora, `fuse2` on Arch. Without it, start the AppImage with `--appimage-extract-and-run`. An AppImage doesn't add itself to your app menu: turn on Preferences → Integration → Add glasshouse to the app menu, which adds a menu entry and icon for it, and removes them when turned off. To update, choose Help → Check for Updates: if the AppImage's folder is one you can write to, Install replaces the file, keeping its name, and restarts glasshouse (from 0.3.0 on). Or replace the file with the new one yourself (if you've turned on [the integration settings](#use-it-as-your-file-manager) or the menu entry and the new file has another name or folder, delete the old one and start the new one once: the settings follow it).
 
 ### System requirements
 
@@ -107,7 +107,7 @@ glasshouse keeps your pins, tags, saved remotes, recent folders, window size and
 
 Thumbnails of your pictures are kept in a cache folder, so a folder shows them at once next time: `~/.cache/io.github.johnson-anthony.glasshouse/thumbnails` on Linux, and `thumbnails` in the `%LOCALAPPDATA%` folder above on Windows. It holds at most about 300 MB. A private tab adds nothing to it. Preferences → files → "clear thumbnail cache" empties it, and deleting the folder is safe.
 
-Up to 0.2.0 they were named `sh.glasshouse.viles`, and saved remotes were in `~/.glasshouse`. A newer version moves them the first time it starts.
+Up to 0.2.0 they were named `sh.glasshouse.viles`, and saved remotes were in `~/.glasshouse`. 0.3.0 and later move them the first time they start.
 
 **Uninstalling:**
 - **Windows:** uninstall it in Settings → Apps. Both uninstallers turn "Open folders with glasshouse" off. The setup.exe's uninstaller also deletes the two folders if you tick "Delete the application data"; the MSI's never does, so delete them yourself if you want them gone.
@@ -117,7 +117,7 @@ Otherwise the folders stay, so a reinstall starts where you left off.
 
 ## Checking a download
 
-Releases after 0.2.0 have a `SHA256SUMS` file with each package's SHA-256. Download it next to the package, then:
+From 0.3.0 on, each release has a `SHA256SUMS` file with each package's SHA-256. Download it next to the package, then:
 - **Linux:** `sha256sum -c SHA256SUMS --ignore-missing` in that folder. It prints `OK` for each file you have.
 - **Windows:** `Get-FileHash .\glasshouse_<version>_x64-setup.exe` in PowerShell, and compare the hash with that file's line in `SHA256SUMS`.
 
