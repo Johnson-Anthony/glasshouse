@@ -48,7 +48,7 @@
 <div class="wrap">
   <section id="themes">
     <h2>themes</h2>
-    <p class="lead">8 color themes. Pick one to recolor this page and the demo.</p>
+    <p class="lead">The app has 39 light and dark themes and an editor for your own. Pick one of these eight to recolor this page and the demo.</p>
     <div class="theme-picker" role="radiogroup" aria-label="Theme">
       <button class="chip" role="radio" aria-checked="true" data-choice="tokyo-night"><span class="swatch" data-theme="tokyo-night"><i></i><i></i><i></i><i></i></span>tokyo night</button>
       <button class="chip" role="radio" aria-checked="false" data-choice="catppuccin-mocha"><span class="swatch" data-theme="catppuccin-mocha"><i></i><i></i><i></i><i></i></span>catppuccin mocha</button>
@@ -129,7 +129,7 @@
     <div class="grid">
       <div class="card">
         <h3><span class="ic">▪</span>tabs</h3>
-        <p>Each tab has its own history. Private tabs aren't added to recent folders.</p>
+        <p>Each tab has its own history. Split a window into two panes, and drag tabs between panes and windows. Private tabs aren't added to recent folders.</p>
       </div>
       <div class="card">
         <h3><span class="ic">▪</span>embedded terminal</h3>
@@ -141,7 +141,7 @@
       </div>
       <div class="card">
         <h3><span class="ic">▪</span>archives</h3>
-        <p>Create and extract .zip, .tar.gz, .tar.zst and .7z from the file list. Zip is built in; the others use the system tar and 7-Zip.</p>
+        <p>Create and extract .zip, .tar.gz, .tar.zst and .7z from the file list, and open a .zip like a folder. Zip is built in; the others use the system tar and 7-Zip.</p>
       </div>
       <div class="card">
         <h3><span class="ic">▪</span>tags &amp; bookmarks</h3>
@@ -149,7 +149,7 @@
       </div>
       <div class="card">
         <h3><span class="ic">▪</span>themes</h3>
-        <p>8 color themes. Dialogs, context menus, prompts and notifications are drawn by the app, so they follow the theme. Layout and display settings export to a <code>.glasshouserc</code> file.</p>
+        <p>39 light and dark themes, a System theme that follows the OS, and an editor for your own. Dialogs, context menus, prompts and notifications are drawn by the app, so they follow the theme. Layout and display settings export to a <code>.glasshouserc</code> file.</p>
       </div>
       <div class="card">
         <h3><span class="ic">▪</span>keyboard</h3>
@@ -157,7 +157,7 @@
       </div>
       <div class="card">
         <h3><span class="ic">▪</span>small</h3>
-        <p>Built on Tauri 2: a Rust backend with the system webview (WebView2 or WebKitGTK) instead of a bundled browser. The release binary is about 15 MB.</p>
+        <p>Built on Tauri 2: a Rust backend with the system webview (WebView2 or WebKitGTK) instead of a bundled browser. The release binary is about 20 MB.</p>
       </div>
     </div>
   </section>
@@ -174,7 +174,7 @@
 <span class="p">$</span> pnpm tauri:dev    <span class="c"># dev mode</span>
 <span class="p">$</span> pnpm tauri:build  <span class="c"># windows installers</span>
 <span class="p">$</span> pnpm tauri build --bundles appimage,deb  <span class="c"># linux packages</span></pre>
-    <p class="note">Or download the <a href="https://github.com/Johnson-Anthony/glasshouse/releases/latest">pre-built binaries</a>: a Windows <code>.msi</code>/<code>.exe</code> installer and Linux <code>.AppImage</code>/<code>.deb</code> packages. They're unsigned, so Windows SmartScreen shows a warning the first time you run the installer.</p>
+    <p class="note">Or download the <a href="https://github.com/Johnson-Anthony/glasshouse/releases/latest">pre-built binaries</a>: Windows <code>.msi</code>/<code>.exe</code> installers and Linux <code>.AppImage</code>/<code>.deb</code> packages, for x64 and arm64. They're unsigned, so Windows SmartScreen shows a warning the first time you run the installer.</p>
   </section>
 
   <section id="stack">
@@ -186,7 +186,7 @@
       </div>
       <div class="card">
         <h3><span class="ic">◆</span>backend</h3>
-        <p>Rust and Tauri 2, with git2, notify (file watching), portable-pty, sysinfo and zip. About 70 commands are exposed to the frontend.</p>
+        <p>Rust and Tauri 2, with git2, notify (file watching), portable-pty, sysinfo and zip. About 140 commands are exposed to the frontend.</p>
       </div>
     </div>
     <p class="note">The demo on this page is the same React frontend, built with a stand-in for the Rust backend that keeps its files in memory.</p>
